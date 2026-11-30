@@ -16,7 +16,7 @@ import EmptyPlaceholder from "@/components/ArticleList/components/EmptyPlacehold
 import { settingsState } from "@/stores/settingsStore";
 import { cn } from "@/lib/utils.js";
 import { getArticleById } from "@/db/storage";
-import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsSinglePane } from "@/hooks/use-reader-layout.js";
 import { useArticleSwipeBack } from "@/hooks/useArticleSwipeBack.js";
 import {
   NAVIGATION_STATES,
@@ -65,7 +65,7 @@ const ArticleView = () => {
   const { reduceMotion, floatingSidebar } = useStore(settingsState);
   const scrollAreaRef = useRef(null);
   const articleSurfaceRef = useRef(null);
-  const { isMedium } = useIsMobile();
+  const isSinglePane = useIsSinglePane();
   const displayedArticle = String($activeArticle?.id) === articleId ? $activeArticle : null;
   if (displayedArticle) lastArticleRef.current = displayedArticle;
   const presentedArticle = displayedArticle ??
@@ -99,7 +99,7 @@ const ArticleView = () => {
   const startEntrance = useCallback(() => {
     const page = pageRef.current;
     const machine = navigationMachineRef.current;
-    if (!page || !isMedium || !isOpen || machine.state !== NAVIGATION_STATES.PREPARING) return false;
+    if (!page || !isSinglePane || !isOpen || machine.state !== NAVIGATION_STATES.PREPARING) return false;
     const width = page.clientWidth || window.innerWidth;
     if (!width) return false;
     const from = new DOMMatrix(getComputedStyle(page).transform).m41 || width;
@@ -134,7 +134,7 @@ const ArticleView = () => {
     });
     if (!completed) shellMotionCancelRef.current = cancel;
     return true;
-  }, [cancelDeferredResume, isMedium, isOpen, reduceMotion, resumeReadingAfterPaint, setNavigationState]);
+  }, [cancelDeferredResume, isSinglePane, isOpen, reduceMotion, resumeReadingAfterPaint, setNavigationState]);
 
   useLayoutEffect(() => {
     const page = pageRef.current;
@@ -142,7 +142,7 @@ const ArticleView = () => {
     wasOpenRef.current = isOpen;
     if (!page) return;
 
-    if (!isMedium) {
+    if (!isSinglePane) {
       shellMotionCancelRef.current?.();
       shellMotionCancelRef.current = null;
       cancelDeferredResume();
@@ -230,10 +230,10 @@ const ArticleView = () => {
       settling = false;
       if (!completed) shellMotionCancelRef.current = cancel;
     }
-  }, [cancelDeferredResume, isOpen, isMedium, reduceMotion, setNavigationState]);
+  }, [cancelDeferredResume, isOpen, isSinglePane, reduceMotion, setNavigationState]);
 
   useEffect(() => {
-    if (!isMedium || !isOpen) return;
+    if (!isSinglePane || !isOpen) return;
     const page = pageRef.current;
     if (!page) return;
 
@@ -254,7 +254,7 @@ const ArticleView = () => {
     window.addEventListener("nextflux:article-ready", tryStart);
     tryStart();
     return () => window.removeEventListener("nextflux:article-ready", tryStart);
-  }, [articleId, displayedArticle?.id, isMedium, isOpen, startEntrance]);
+  }, [articleId, displayedArticle?.id, isSinglePane, isOpen, startEntrance]);
 
   useEffect(() => {
     if (!reduceMotion) return;
@@ -346,7 +346,7 @@ const ArticleView = () => {
 
   useArticleSwipeBack({
     pageRef,
-    enabled: isMedium && isOpen && isArticleVisible && !continuousHandoff,
+    enabled: isSinglePane && isOpen && isArticleVisible && !continuousHandoff,
     onBack: handleBack,
     onTakeoverEntrance: handleTakeoverEntrance,
     onActiveChange: handleSwipeActive,
@@ -396,9 +396,9 @@ const ArticleView = () => {
       <div className="nextflux-transition-shadow" />
     </div>
     <div ref={pageRef} className={cn(
-      "nextflux-article-page min-w-0 flex-1 p-0 h-dvh fixed md:static inset-0 z-20 overflow-hidden",
-      !isOpen && !pageShown ? "hidden md:block" : "",
-      floatingSidebar ? "" : "md:pr-2 md:py-2",
+      "nextflux-article-page min-w-0 flex-1 p-0 h-dvh fixed reader:static inset-0 z-20 overflow-hidden",
+      !isOpen && !pageShown ? "hidden reader:block" : "",
+      floatingSidebar ? "" : "reader:pr-2 reader:py-2",
     )}>
       {!isArticleVisible ? <EmptyPlaceholder /> : <ScrollShadow ref={scrollAreaRef} isEnabled={false} className={cn(
         "article-scroll-area reader-surface h-full relative",
@@ -417,7 +417,7 @@ const ArticleView = () => {
           articleId={articleId}
           scrollAreaRef={scrollAreaRef}
           surfaceRef={articleSurfaceRef}
-          enabled={isMedium && isOpen && isArticleVisible && !pageMoving}
+          enabled={isSinglePane && isOpen && isArticleVisible && !pageMoving}
           reduceMotion={reduceMotion}
           onTransitionStateChange={handleContinuousState}
         />

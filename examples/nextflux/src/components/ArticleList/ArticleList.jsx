@@ -98,8 +98,8 @@ const ArticleList = () => {
     <div className="main-content flex">
       <div
         className={cn(
-          "nextflux-article-list-page bg-background w-full relative max-w-screen md:w-84 md:max-w-[30%] md:min-w-[18rem] h-dvh flex flex-col",
-          floatingSidebar ? "md:border-r" : "",
+          "nextflux-article-list-page nextflux-reader-list-pane bg-background w-full relative max-w-screen md:w-84 md:max-w-[30%] md:min-w-[18rem] h-dvh flex flex-col",
+          floatingSidebar ? "reader:border-r" : "",
         )}
         data-list-style={articleListStyle === "cards" ? "cards" : "lines"}
         style={{ "--nf-list-scale": Number.isFinite(listFontScale) ? Math.min(1.3, Math.max(0.85, listFontScale)) : 1 }}

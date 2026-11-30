@@ -1,11 +1,13 @@
 /** @type {import('tailwindcss').Config} */
 import typography from "@tailwindcss/typography";
 import safe from "tailwindcss-safe-area";
+import { READER_MIN_WIDTH } from "./src/reading/readerLayout.mjs";
 
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx,ts,tsx}"],
   theme: {
     extend: {
+      screens: { reader: `${READER_MIN_WIDTH}px` },
       colors: {},
       boxShadow: {
         custom: "var(--shadow-custom)",

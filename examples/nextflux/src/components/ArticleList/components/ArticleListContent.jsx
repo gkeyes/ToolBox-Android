@@ -11,7 +11,7 @@ import {
 } from "@/stores/articlesStore.js";
 import { useStore } from "@nanostores/react";
 import { Virtuoso } from "react-virtuoso";
-import { useIsMobile } from "@/hooks/use-mobile.jsx";
+import { useIsSinglePane } from "@/hooks/use-reader-layout.js";
 import { Button } from "@heroui/react";
 import {
   Loader2,
@@ -155,7 +155,7 @@ export default function ArticleListContent({
   const activeId = parseInt(articleId);
   const $filter = useStore(filter);
   const $isSyncing = useStore(isSyncing);
-  const { isMedium } = useIsMobile();
+  const isSinglePane = useIsSinglePane();
   const index = articles.findIndex(
     (article) => article.id === parseInt(articleId),
   );
@@ -255,7 +255,7 @@ export default function ArticleListContent({
   }, [$loading, reportCollapsed]);
 
   useEffect(() => {
-    if (isMedium) {
+    if (isSinglePane) {
       return;
     }
     if (index >= 0) {
@@ -264,7 +264,7 @@ export default function ArticleListContent({
         behavior: reduceMotion ? "auto" : "smooth",
       });
     }
-  }, [isMedium, index, reduceMotion, virtuosoRef]);
+  }, [isSinglePane, index, reduceMotion, virtuosoRef]);
 
   useEffect(() => {
     const requests = pageRequests.current;
