@@ -239,7 +239,7 @@ div.force-dark-code-theme .shiki span {
     rgb(0 0 0 / 0.075) 100%
   );
 }
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   .nextflux-transition-effect { display: none !important; }
   .nextflux-article-list-page { transform: none !important; }
   .nextflux-list-transition-cover { opacity: 0 !important; }
@@ -293,12 +293,12 @@ div.force-dark-code-theme .shiki span {
 .nextflux-continuous-progress-icon { font-size: 17px; line-height: 1; }
 .nextflux-continuous-progress-dock.ready { color: var(--accent); }
 .nextflux-continuous-layer[data-phase="handoff"] .nextflux-continuous-progress-dock { visibility: hidden; }
-@media (min-width: 768px) { .nextflux-continuous-layer { display: none; } }
+@media (min-width: 600px) { .nextflux-continuous-layer { display: none; } }
 
 
 /* ---------- Design system v2: reader surface ---------- */
 .reader-surface { background: var(--ds-reader, var(--background)); }
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   .reader-surface-card {
     background: var(--ds-card, var(--overlay));
     border-radius: var(--ds-radius-card, 24px);
@@ -312,7 +312,7 @@ div.force-dark-code-theme .shiki span {
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
 }
-@media (min-width: 768px) {
+@media (min-width: 600px) {
   .reader-topbar-card { background: color-mix(in srgb, var(--ds-card, var(--overlay)) 84%, transparent); }
 }
 .reader-topbar::after {

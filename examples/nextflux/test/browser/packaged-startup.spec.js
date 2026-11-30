@@ -72,10 +72,11 @@ test("packed production entry restores a signed-in account from its v3 cache", a
   expect(pageErrors).toEqual([]);
 });
 
-async function installPackedArticles(page, { imageArticle = null } = {}) {
+async function installPackedArticles(page, { imageArticle = null, interfaceFontSize = "16" } = {}) {
   const auth = { serverUrl: SERVER_URL, userId: 7, token: "fixed-synthetic-test-token", authType: "token" };
   const settings = {
     ...STORED_SETTINGS, syncInterval: "0", autoBoardEnabled: false, showFavicon: false,
+    interfaceFontSize: String(interfaceFontSize),
     ...(imageArticle && { cardImageSize: "none" }),
   };
   const seed = await page.context().newPage();
@@ -93,7 +94,7 @@ async function installPackedArticles(page, { imageArticle = null } = {}) {
         content: id === 4
           ? (imageArticle || "") + "<p>测试滚动正文。</p>".repeat(32) + "<p>正文最后一行。</p>"
           : `<p>双栏正文 ${id}</p>`,
-        status: "unread", starred: 0, url: `https://example.test/article/${id}`,
+        status: "unread", starred: 0, reading_time: 1, url: `https://example.test/article/${id}`,
         published_at: new Date(Date.parse(syncedAt) - id * 60_000).toISOString(), changed_at: syncedAt,
       }));
       await db.stageArticleSync(token, articles);
@@ -346,8 +347,8 @@ touchReaderTest("packed older host offers the image link from the viewer while t
   await expect(reader.locator(".article-title")).toHaveText("双栏文章 4");
 });
 
-async function openPackedReader(page, articleId) {
-  await installPackedArticles(page);
+async function openPackedReader(page, articleId, options) {
+  await installPackedArticles(page, options);
   await page.goto(PACKED_URL);
   await page.evaluate(() => {
     const request = window.ToolBox.network.request;
@@ -358,6 +359,65 @@ async function openPackedReader(page, articleId) {
   await page.locator(`.article-card[data-article-id="${articleId}"]`).tap();
   await expect(page.locator(".nextflux-continuous-current-surface .article-title")).toHaveText(`双栏文章 ${articleId}`);
 }
+
+// Foldable inner windows can be portrait and narrower than the old 768px
+// breakpoint. Exercise the shipped bundle, not a substituted reader fixture.
+for (const [width, interfaceFontSize] of [[600, 16], [696, 16], [767, 16], [600, 20]]) {
+  test(`packed portrait inner window ${width}px font ${interfaceFontSize} keeps the list beside its reader`, async ({ page }, info) => {
+    const errors = [];
+    page.on("pageerror", error => errors.push(error.message));
+    await page.setViewportSize({ width, height: 900 });
+    await openPackedReader(page, 2, { interfaceFontSize });
+    await expect(page.locator("html")).toHaveCSS("font-size", `${interfaceFontSize}px`);
+    const list = page.locator(".nextflux-article-list-page");
+    const reader = page.locator(".nextflux-article-page");
+    const dock = page.locator(".reader-dock");
+    await expect.poll(async () => {
+      const a = await list.boundingBox();
+      const b = await reader.boundingBox();
+      return a.width >= 220 && b.width >= 320 && b.x >= a.x + a.width - 1;
+    }, { message: "list and usable reader fit side by side" }).toBe(true);
+    await expect(reader).toHaveCSS("position", "static");
+    await expect(reader).not.toHaveAttribute("data-reading-motion", /./);
+    await expect(reader).toHaveCSS("transform", "none");
+    await withinReader(dock);
+    const bounds = await dock.boundingBox();
+    expect(bounds.y + bounds.height).toBeGreaterThan(850);
+    expect(await dock.evaluate(el => getComputedStyle(el, "::before").backdropFilter)).not.toBe("none");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
+    await list.locator('.article-card[data-article-id="3"]').tap();
+    await expect(reader.locator(".article-title")).toHaveText("双栏文章 3");
+    await expect(list.locator(".article-card.is-active")).toHaveAttribute("data-article-id", "3");
+    if (width === 696) await info.attach("fold-portrait-reader.png", {
+      body: await page.screenshot(), contentType: "image/png",
+    });
+    await dock.getByRole("button", { name: "更多", exact: true }).tap();
+    const more = page.getByRole("dialog", { name: "这篇文章" });
+    await expect(more).toBeVisible();
+    await withinReader(more);
+    expect(errors).toEqual([]);
+  });
+}
+
+test("packed fold and unfold preserves the active article and scroller without reloading", async ({ page }) => {
+  await page.setViewportSize({ width: 393, height: 852 });
+  await openPackedReader(page, 4);
+  const reader = page.locator(".nextflux-article-page");
+  const area = page.locator(".article-scroll-area");
+  await expect(reader).toHaveAttribute("data-navigation-state", "idle");
+  await area.evaluate(el => { window.__foldReader = el; el.scrollTop = 420; });
+  for (const [width, height] of [[696, 900], [900, 696], [599, 900], [600, 900], [393, 852]]) {
+    await page.setViewportSize({ width, height });
+    await expect(reader).toHaveCSS("position", width >= 600 ? "static" : "fixed");
+    await expect(reader.locator(".article-title")).toHaveText("双栏文章 4");
+    expect(await area.evaluate(el => el === window.__foldReader)).toBe(true);
+    expect(await area.evaluate(el => el.scrollTop)).toBeGreaterThan(100);
+    await expect(page).toHaveURL(/#\/article\/4$/);
+  }
+  await reader.locator(".nextflux-close-button").first().tap();
+  await expect(reader).toBeHidden();
+  await expect(page.locator('.article-card[data-article-id="4"]')).toBeVisible();
+});
 
 async function tapEdge(page, button, edge) {
   const { x, y, width, height } = await button.boundingBox();
@@ -378,7 +438,7 @@ touchReaderTest("packed touch reader keeps six glass controls in its pane across
   await openPackedReader(page, 2);
   await page.evaluate(() => document.documentElement.style.setProperty("--toolbox-safe-area-top", "32px"));
   const dock = page.locator(".reader-dock");
-  for (const [width, height] of [[393, 852], [740, 360], [768, 420], [769, 420], [920, 420], [1024, 724]]) {
+  for (const [width, height] of [[393, 852], [600, 900], [696, 900], [740, 360], [767, 900], [768, 420], [769, 420], [920, 420], [1024, 724]]) {
     await test.step(`touch ${width}×${height}`, async () => {
       await page.setViewportSize({ width, height });
       await page.emulateMedia({ colorScheme: width === 1024 ? "dark" : "light" });
@@ -421,7 +481,7 @@ touchReaderTest("packed touch reader keeps six glass controls in its pane across
   await tapEdge(page, dock.getByRole("button", { name: "AI 摘要" }), "left");
   const summary = page.getByRole("dialog", { name: "AI 摘要" });
   await expect(summary).toBeVisible();
-  for (const [width, height] of [[393, 852], [1024, 724]]) {
+  for (const [width, height] of [[393, 852], [600, 900], [696, 900], [1024, 724]]) {
     await page.setViewportSize({ width, height });
     await withinReader(summary);
     expect((await summary.boundingBox()).y).toBeGreaterThanOrEqual(32);

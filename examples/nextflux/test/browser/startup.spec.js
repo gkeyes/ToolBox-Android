@@ -938,25 +938,37 @@ for (const mode of ["token", "basic"]) {
   });
 }
 
-test("a closed source drawer leaves focus on visible controls in touch landscape", async ({ page }) => {
-  await page.setViewportSize({ width: 740, height: 360 });
-  await installNativeBoundary(page, {
-    auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
-    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+for (const [layout, width, height] of [["outer portrait", 393, 852], ["inner portrait", 696, 900], ["landscape", 740, 360]]) {
+  test(`a closed source drawer leaves focus on visible controls in touch ${layout}`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await installNativeBoundary(page, {
+      auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+      settings: { ...STORED_SETTINGS, syncInterval: "0" },
+    });
+    await page.goto(PRODUCTION_URL);
+    const toggle = page.locator('[data-sidebar="trigger"]');
+    const drawer = page.locator(".sidebar-mobile-panel");
+    await expect(drawer).toHaveAttribute("inert", "");
+    await expect(page.locator(".article-list-header")).toBeVisible();
+    expect((await page.locator(".main-content").boundingBox()).width).toBe(width);
+    const list = await page.locator(".nextflux-article-list-page").boundingBox();
+    if (width < 600) {
+      expect(list.width).toBe(width);
+    } else {
+      const reader = await page.locator(".nextflux-article-page").boundingBox();
+      expect(list.width).toBeGreaterThanOrEqual(248);
+      expect(reader.width).toBeGreaterThanOrEqual(320);
+      expect(reader.x).toBeCloseTo(list.x + list.width, 0);
+      expect(reader.x + reader.width).toBeCloseTo(width, 0);
+    }
+    await page.keyboard.press("Tab");
+    expect(await drawer.evaluate((panel) => panel.contains(document.activeElement))).toBe(false);
+    await toggle.tap();
+    await expect(drawer).toBeFocused();
+    await page.keyboard.press("Tab");
+    expect(await drawer.evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toHaveAttribute("inert", "");
+    await expect(toggle).toBeFocused();
   });
-  await page.goto(PRODUCTION_URL);
-  const toggle = page.locator('[data-sidebar="trigger"]');
-  const drawer = page.locator(".sidebar-mobile-panel");
-  await expect(drawer).toHaveAttribute("inert", "");
-  await expect(page.locator(".article-list-header")).toBeVisible();
-  expect((await page.locator(".nextflux-article-list-page").boundingBox()).width).toBe(740);
-  await page.keyboard.press("Tab");
-  expect(await drawer.evaluate((panel) => panel.contains(document.activeElement))).toBe(false);
-  await toggle.tap();
-  await expect(drawer).toBeFocused();
-  await page.keyboard.press("Tab");
-  expect(await drawer.evaluate((panel) => panel.contains(document.activeElement))).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect(drawer).toHaveAttribute("inert", "");
-  await expect(toggle).toBeFocused();
-});
+}

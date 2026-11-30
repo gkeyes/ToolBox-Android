@@ -454,7 +454,7 @@ export default function BoardPage() {
         ref={pageRef}
         className={cn(
           "nextflux-article-list-page nf-board-page bg-background w-full relative max-w-screen h-dvh flex flex-col",
-          articleId && "md:w-84 md:max-w-[30%] md:min-w-[18rem]",
+          articleId && "nextflux-reader-list-pane md:w-84 md:max-w-[30%] md:min-w-[18rem]",
         )}
         data-list-style={articleListStyle === "cards" ? "cards" : "lines"}
       >

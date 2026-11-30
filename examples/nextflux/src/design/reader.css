@@ -132,6 +132,22 @@
 }
 
 /* ---------- Reader toolbar: top bar + floating dock + "More" sheet ---------- */
+/* An unfolded portrait window needs a narrower list than the desktop's 18rem
+   minimum. Keep enough room for all six reader dock controls at 600px. The
+   board only opts in while an article is open, preserving its full-width home. */
+@media (600px <= width < 768px) {
+  .nextflux-reader-list-pane {
+    width: 36%;
+    min-width: 248px;
+    max-width: 276px;
+    flex-shrink: 0;
+  }
+  .nextflux-reader-list-pane .article-list-header.ds-topbar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+}
+
 .reader-dock { display: flex; align-items: center; }
 .reader-dock > .nextflux-toolbar-group { display: contents; }
 .reader-secondary { display: flex; align-items: center; }
@@ -253,7 +269,7 @@
 
 /* Article controls use normal application-modal focus/backdrop semantics.
    Their content occupies the reader pane; the backdrop still dismisses outside. */
-@media (768px <= width < 800px), (min-width: 768px) and (pointer: coarse), (min-width: 768px) and (pointer: none) {
+@media (600px <= width < 800px), (min-width: 600px) and (pointer: coarse), (min-width: 600px) and (pointer: none) {
   html :is(.modal__container, .drawer__content)[data-reader-overlay] {
     position: absolute;
     inset-block: 0;
