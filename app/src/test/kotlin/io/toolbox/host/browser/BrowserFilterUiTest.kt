@@ -35,8 +35,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [36], qualifiers = "w360dp-h800dp-mdpi")
 class BrowserFilterUiTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -78,7 +80,14 @@ class BrowserFilterUiTest {
             val action = compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
             val layouts = mutableListOf<TextLayoutResult>()
             action.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-            assertTrue("$label must fit on one line", layouts.single().let { it.lineCount == 1 && !it.hasVisualOverflow })
+            val layout = layouts.single()
+            val inkWidth = layout.getLineRight(0) - layout.getLineLeft(0)
+            // Match the existing screenshot suite: allow pixel rounding, but no dropped glyphs,
+            // wrapping or cropped line height. hasVisualOverflow also flags fractional rounding.
+            assertTrue("$label: lines=${layout.lineCount}, ink=$inkWidth, size=${layout.size}, height=${layout.multiParagraph.height}",
+                layout.lineCount == 1 && layout.getLineEnd(0, visibleEnd = true) == label.length &&
+                    !layout.isLineEllipsized(0) && inkWidth <= layout.size.width + 2f &&
+                    layout.multiParagraph.height <= layout.size.height + 2f)
             compose.onNodeWithText("保存").assertIsDisplayed()
             compose.onNodeWithContentDescription("退出选择").assertIsDisplayed()
         }
@@ -102,7 +111,7 @@ class BrowserFilterUiTest {
         showTimeout()
         compose.mainClock.advanceTimeBy(3_000)
         val second = BrowserFilterController.Notice(first.message)
-        compose.runOnIdle { notice = second }
+        updateNoticeState { notice = second }
         compose.mainClock.advanceTimeBy(3_000)
         compose.runOnIdle { assertSame(second, notice) }
         compose.mainClock.advanceTimeBy(2_100)
@@ -115,13 +124,14 @@ class BrowserFilterUiTest {
         notice = success
         showTimeout()
         compose.mainClock.advanceTimeBy(2_000)
-        compose.runOnIdle { resumed = false }
+        updateNoticeState { resumed = false }
         compose.mainClock.advanceTimeBy(20_000)
-        compose.runOnIdle { assertSame(success, notice); resumed = true }
+        compose.runOnIdle { assertSame(success, notice) }
+        updateNoticeState { resumed = true }
         compose.mainClock.advanceTimeBy(5_100)
         compose.runOnIdle { assertNull(notice) }
         val failure = BrowserFilterController.Notice("页面未响应，请稍后重试。", autoDismiss = false)
-        compose.runOnIdle { notice = failure }
+        updateNoticeState { notice = failure }
         compose.mainClock.advanceTimeBy(30_000)
         compose.runOnIdle { assertSame(failure, notice) }
     }
@@ -164,7 +174,6 @@ class BrowserFilterUiTest {
     }
 
     private fun showTimeout(accessibility: AccessibilityManager? = null) {
-        compose.mainClock.autoAdvance = false
         compose.setContent {
             CompositionLocalProvider(LocalAccessibilityManager provides accessibility) {
                 BrowserFilterNoticeTimeout(notice, resumed) { shown ->
@@ -172,6 +181,16 @@ class BrowserFilterUiTest {
                 }
             }
         }
-        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+    }
+
+    private fun updateNoticeState(update: () -> Unit) {
+        // Apply the state change and its LaunchedEffect before advancing a long interval.
+        // With autoAdvance disabled, runOnIdle alone leaves recomposition queued.
+        compose.mainClock.autoAdvance = true
+        compose.runOnIdle(update)
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
     }
 }

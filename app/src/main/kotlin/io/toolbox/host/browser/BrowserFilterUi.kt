@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -128,17 +129,19 @@ private fun BrowserFilterAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
+    val labelStyle = ToolBoxThemeTokens.textStyles.metadata
+    val height = maxOf(44.dp, with(LocalDensity.current) { labelStyle.lineHeight.toDp() } + 12.dp)
     ToolBoxGlassCapsule(
         onClick = onClick,
         modifier = modifier.widthIn(min = 44.dp),
         enabled = enabled,
-        height = 44.dp,
+        height = height,
         contentPadding = PaddingValues(horizontal = 8.dp),
     ) {
         ToolBoxText(
             label,
             maxLines = 1,
-            style = ToolBoxThemeTokens.textStyles.metadata.copy(
+            style = labelStyle.copy(
                 color = if (enabled) ToolBoxThemeTokens.colors.primary else ToolBoxThemeTokens.disabledContent,
             ),
         )
