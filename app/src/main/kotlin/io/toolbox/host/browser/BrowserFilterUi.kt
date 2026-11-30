@@ -166,6 +166,9 @@ private fun filterGlassModifier(): Modifier = Modifier
     // Reuse the browser's clear glass; don't capture or redraw the live WebView for blur.
     .toolBoxClearGlass(
         RoundedCornerShape(28.dp),
+        // The panel floats over arbitrary web content; use the shared legible panel tint,
+        // while its buttons keep their lighter glass wash.
+        tint = ToolBoxThemeTokens.materials.overlayFill,
         solidEdge = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
     )
     .padding(6.dp)
