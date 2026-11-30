@@ -47,7 +47,10 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     var picker by mutableStateOf(PickerState())
         private set
     var sheet by mutableStateOf(false)
-    var notice by mutableStateOf<String?>(null)
+    // Identity is intentional: showing the same success text again restarts its timeout.
+    class Notice(val message: String, val autoDismiss: Boolean = true)
+
+    var notice by mutableStateOf<Notice?>(null)
         private set
     private var undo: (() -> Unit)? = null
     val canUndo get() = undo != null
@@ -197,7 +200,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun startPicker() {
         if (!snapshot.active(site)) return
         sheet = false
-        notice = null
+        dismissNotice()
         val epoch = ++pickerEpoch
         pickerRequested = true
         applyToPage(forceInstall = true) { applied ->
@@ -208,7 +211,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             if (applied) command("start")
             else {
                 pickerRequested = false
-                notice = "当前页面暂不能点选，请加载完成后重试。"
+                notice = Notice("当前页面暂不能点选，请加载完成后重试。", autoDismiss = false)
             }
         }
     }
@@ -224,7 +227,6 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun poll() { if (picker.active && !pollPending) { pollPending = true; command("state") } }
     fun adjust(delta: Int) = command("adjust", if (delta > 0) "1" else "-1")
     fun preview() = command("preview")
-    fun editPicker(value: String) = command("edit", JSONObject.quote(value.take(BrowserFilterValidation.MAX_SELECTOR_LENGTH)))
 
     private fun evaluate(method: String, args: String = "", result: (JSONObject?) -> Unit) {
         val view = page ?: run { result(null); return }
@@ -252,7 +254,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun savePicker() {
         if (!picker.active || !picker.preview || picker.count <= 0) return
         save(BrowserFilterRule(site = site, value = picker.selector, source = BrowserFilterSource.Picker)) { failure ->
-            if (failure != null) notice = failure
+            if (failure != null) notice = Notice(failure, autoDismiss = false)
         }
     }
 
@@ -290,7 +292,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             undo = {
                 change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id } + listOfNotNull(previous)) }
             }
-            notice = "已对此网站生效"
+            notice = Notice("已对此网站生效")
             result(null)
         }
         if (rule.kind == BrowserFilterKind.Cosmetic && rule.site == site) {
@@ -312,7 +314,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun delete(rule: BrowserFilterRule) {
         change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id }) }
         undo = { change { state -> if (state.rules.any { it.id == rule.id }) state else state.copy(rules = state.rules + rule) } }
-        notice = "规则已删除"
+        notice = Notice("规则已删除")
     }
 
     fun resetPicked() {
@@ -320,7 +322,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         val removed = snapshot.rules.filter { it.site == host && it.source == BrowserFilterSource.Picker }
         change { state -> state.copy(rules = state.rules.filterNot { it.site == host && it.source == BrowserFilterSource.Picker }) }
         undo = { change { state -> state.copy(rules = (state.rules + removed).distinctBy { it.id }) } }
-        notice = "此网站的点选规则已清除"
+        notice = Notice("此网站的点选规则已清除")
     }
 
     fun undoLast() { val action = undo; undo = null; notice = null; action?.invoke() }

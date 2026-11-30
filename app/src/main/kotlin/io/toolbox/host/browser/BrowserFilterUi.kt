@@ -1,9 +1,9 @@
 package io.toolbox.host.browser
 
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -13,6 +13,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -22,6 +27,26 @@ import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import kotlinx.coroutines.delay
 import io.toolbox.core.ui.component.ToolBoxGlassIconButton
 
+/** Kept outside the scrolling chrome: hiding the toolbar must not restart the notice timer. */
+@Composable
+internal fun BrowserFilterNoticeTimeout(
+    notice: BrowserFilterController.Notice?,
+    resumed: Boolean,
+    onTimeout: (BrowserFilterController.Notice) -> Unit,
+) {
+    val accessibility = LocalAccessibilityManager.current
+    val timeout by rememberUpdatedState(onTimeout)
+    LaunchedEffect(notice, resumed, accessibility) {
+        if (notice == null || !notice.autoDismiss || !resumed) return@LaunchedEffect
+        val duration = accessibility?.calculateRecommendedTimeoutMillis(
+            originalTimeoutMillis = 5_000L,
+            containsText = true, containsIcons = true, containsControls = true,
+        ) ?: 5_000L
+        delay(duration)
+        timeout(notice)
+    }
+}
+
 @Composable
 fun BrowserFilterControls(filters: BrowserFilterController, resumed: Boolean) {
     val state = filters.picker
@@ -29,59 +54,121 @@ fun BrowserFilterControls(filters: BrowserFilterController, resumed: Boolean) {
         if (state.active && resumed) while (true) { filters.poll(); delay(350) }
     }
     if (state.active) {
-        var advanced by remember { mutableStateOf(false) }
-        var collapsed by remember { mutableStateOf(false) }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-                .clip(RoundedCornerShape(22.dp))
-                .background(ToolBoxThemeTokens.colors.surface)
-                .padding(horizontal = 12.dp, vertical = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(9.dp).clip(RoundedCornerShape(50))
-                        .background(ToolBoxThemeTokens.colors.primary)
-                )
-                Spacer(Modifier.width(10.dp))
-                ToolBoxText(if (state.count == 0) "点击网页中的广告区域" else "已选择 · 匹配 ${state.count} 处",
-                    Modifier.weight(1f), style = ToolBoxThemeTokens.textStyles.metadata)
-                ToolBoxIconButton(ToolBoxIconKey.More, if (collapsed) "展开操作条" else "收起操作条", { collapsed = !collapsed })
-                ToolBoxIconButton(ToolBoxIconKey.Close, "退出选择", filters::stopPicker)
-            }
-            if (!collapsed) {
-                if (state.warning.isNotBlank()) ToolBoxText(state.warning, maxLines = 2,
-                    style = ToolBoxThemeTokens.textStyles.metadata.copy(color = ToolBoxThemeTokens.colors.textSecondary))
-                // Four buttons in a row leave too little room for their labels on narrow phones or
-                // with large text; there they wrap into two rows of two.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val perRow = if (maxWidth / LocalDensity.current.fontScale < 360.dp) 2 else 4
-                    val buttons: List<@Composable RowScope.() -> Unit> = listOf(
-                        { ToolBoxTextButton("缩小", { filters.adjust(-1) }, Modifier.weight(1f), enabled = state.canShrink) },
-                        { ToolBoxTextButton("扩大", { filters.adjust(1) }, Modifier.weight(1f), enabled = state.canExpand) },
-                        { ToolBoxTextButton(if (state.preview) "返回" else "预览", filters::preview, Modifier.weight(1f), enabled = state.count > 0) },
-                        { ToolBoxTextButton("保存", filters::savePicker, Modifier.weight(1f), enabled = state.preview && !filters.saving, outlined = false) },
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        buttons.chunked(perRow).forEach { row ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) { row.forEach { it() } }
-                        }
-                    }
-                }
-                if (state.selector.isNotBlank()) {
-                    ToolBoxTextButton(if (advanced) "收起规则" else "高级编辑", { advanced = !advanced }, outlined = false)
-                    if (advanced) FilterField("CSS 选择器", state.selector, filters::editPicker)
-                }
-            }
-        }
+        BrowserFilterPickerBar(
+            state = state,
+            saving = filters.saving,
+            onShrink = { filters.adjust(-1) },
+            onExpand = { filters.adjust(1) },
+            onPreview = filters::preview,
+            onSave = filters::savePicker,
+            onClose = filters::stopPicker,
+        )
     }
-    filters.notice?.let { text ->
-        Row(Modifier.fillMaxWidth().background(ToolBoxThemeTokens.colors.surface).padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            ToolBoxText(text, Modifier.weight(1f), style = ToolBoxThemeTokens.textStyles.metadata)
-            if (filters.canUndo) ToolBoxTextButton("撤销", filters::undoLast, outlined = false)
-            ToolBoxIconButton(ToolBoxIconKey.Close, "关闭提示", filters::dismissNotice)
-        }
+    filters.notice?.let { notice ->
+        BrowserFilterNoticeBar(notice.message, filters.canUndo, filters::undoLast, filters::dismissNotice)
     }
 }
+
+@Composable
+internal fun BrowserFilterPickerBar(
+    state: BrowserFilterController.PickerState,
+    saving: Boolean,
+    onShrink: () -> Unit,
+    onExpand: () -> Unit,
+    onPreview: () -> Unit,
+    onSave: () -> Unit,
+    onClose: () -> Unit,
+) {
+    var showStatus by remember { mutableStateOf(false) }
+    val status = if (state.count == 0) "点击网页中的广告区域" else "已选择 · 匹配 ${state.count} 处"
+    Row(
+        filterGlassModifier().testTag("browser_filter_picker"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        // Keep Save and Close visible even at large font scales. The other controls scroll
+        // horizontally when needed, never wrap or squeeze their labels into a second line.
+        Row(
+            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            BrowserFilterAction(
+                label = if (state.warning.isNotBlank()) "提示" else if (state.count == 0) "点选" else "${state.count}处",
+                onClick = { showStatus = true },
+                modifier = Modifier.semantics {
+                    contentDescription = "选择状态"
+                    stateDescription = listOf(status, state.warning).filter { it.isNotBlank() }.joinToString("。")
+                    liveRegion = LiveRegionMode.Polite
+                },
+            )
+            BrowserFilterAction("缩小", onShrink, enabled = state.canShrink && !saving)
+            BrowserFilterAction("扩大", onExpand, enabled = state.canExpand && !saving)
+            BrowserFilterAction(if (state.preview) "返回" else "预览", onPreview, enabled = state.count > 0 && !saving)
+        }
+        BrowserFilterAction("保存", onSave, enabled = state.preview && state.count > 0 && !saving)
+        ToolBoxGlassIconButton(ToolBoxIconKey.Close, "退出选择", onClose)
+    }
+    if (showStatus) {
+        ToolBoxAlertDialog(
+            title = status,
+            message = state.warning.takeIf { it.isNotBlank() } ?: "点选广告后可缩小或扩大范围，预览确认后保存。",
+            confirmLabel = "知道了",
+            dismissLabel = null,
+            onConfirm = { showStatus = false },
+            onDismissRequest = { showStatus = false },
+        )
+    }
+}
+
+@Composable
+private fun BrowserFilterAction(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    ToolBoxGlassCapsule(
+        onClick = onClick,
+        modifier = modifier.widthIn(min = 44.dp),
+        enabled = enabled,
+        height = 44.dp,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+    ) {
+        ToolBoxText(
+            label,
+            maxLines = 1,
+            style = ToolBoxThemeTokens.textStyles.metadata.copy(
+                color = if (enabled) ToolBoxThemeTokens.colors.primary else ToolBoxThemeTokens.disabledContent,
+            ),
+        )
+    }
+}
+
+@Composable
+internal fun BrowserFilterNoticeBar(message: String, canUndo: Boolean, onUndo: () -> Unit, onClose: () -> Unit) {
+    Row(
+        filterGlassModifier().testTag("browser_filter_notice").semantics { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        ToolBoxText(message, Modifier.weight(1f).padding(horizontal = 8.dp),
+            style = ToolBoxThemeTokens.textStyles.metadata, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (canUndo) BrowserFilterAction("撤销", onUndo)
+        ToolBoxGlassIconButton(ToolBoxIconKey.Close, "关闭提示", onClose)
+    }
+}
+
+@Composable
+private fun filterGlassModifier(): Modifier = Modifier
+    .fillMaxWidth()
+    .padding(horizontal = 10.dp, vertical = 6.dp)
+    // Reuse the browser's clear glass; don't capture or redraw the live WebView for blur.
+    .toolBoxClearGlass(
+        RoundedCornerShape(28.dp),
+        solidEdge = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
+    )
+    .padding(6.dp)
 
 @Composable
 fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
@@ -252,7 +339,7 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                     }
                 }
                 filters.notice?.let { message ->
-                    ToolBoxText(message, style = ToolBoxThemeTokens.textStyles.metadata)
+                    ToolBoxText(message.message, style = ToolBoxThemeTokens.textStyles.metadata)
                     if (filters.canUndo) ToolBoxTextButton("撤销上次操作", filters::undoLast, outlined = false)
                 }
                 Spacer(Modifier.height(8.dp))

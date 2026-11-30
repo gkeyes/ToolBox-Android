@@ -48,6 +48,9 @@ internal fun BrowserScreen(
     hasBrowserPrompt: () -> Boolean,
     actions: BrowserScreenActions,
 ) {
+    BrowserFilterNoticeTimeout(filters.notice, state.resumed) { shown ->
+        if (filters.notice === shown) filters.dismissNotice()
+    }
     val colors = ToolBoxThemeTokens.colors
     val lightSystemBars = colors.background.luminance() > 0.5f
     LaunchedEffect(lightSystemBars) {
@@ -101,11 +104,16 @@ internal fun BrowserScreen(
                 }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                        .onSizeChanged { bottomBarHeight = it.height }
                         .graphicsLayer { translationY = size.height * (1f - chromeShown) },
                 ) {
                     BrowserFilterControls(filters, state.resumed)
-                    if (state.fullScreenView == null) BrowserBottomBar(state, filters, actions)
+                    // Only the address bar reserves page space. Filter glass floats over the page;
+                    // opening/closing it must not resize the WebView and move the selected advert.
+                    if (state.fullScreenView == null) {
+                        Box(Modifier.onSizeChanged { bottomBarHeight = it.height }) {
+                            BrowserBottomBar(state, filters, actions)
+                        }
+                    }
                 }
             }
         }
