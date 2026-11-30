@@ -28,7 +28,7 @@ the same hash-checked Tailwind Oxide archive, not independently upgraded.
 Original location fields describe the source inventory.
 Source inventory lockfile SHA-256: d9be22538f9a6060638f48035f90456611f71df2364ed106f86984fec2559de2
 
-Lockfile SHA-256: 9075395d1cbf50a829a063cbdbb5ec1034d853d5fad943f610cebdf8713bb204
+Lockfile SHA-256: 60640f1c5519a6270cf483451480b176f1b5199afdfc9357707a4c672e544b79
 Build-only cleanup removed unused direct dependencies and unreachable lock entries; the license inventory remains a conservative superset.
 Inventory entries: 240
 Distinct license/notice texts: 122
@@ -1515,11 +1515,11 @@ vfile-message@4.0.3
   Project: vfile/vfile-message
   License text SHA-256: dd1081884a92952802f4803110a6bb543acea9a814c786d58605b4c1219b5ebb
 
-vite@6.4.2
+vite@6.4.6
   Location: node_modules/vite
   Declared license: MIT
   Project: git+https://github.com/vitejs/vite.git
-  License text SHA-256: c6bfec08b0e78a198c5ec0c579e699d2843fd1bf81243f648620731d03f43593
+  License text SHA-256: 008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d
 
 void-elements@3.1.0
   Location: node_modules/void-elements
@@ -7214,7 +7214,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 ========================================================================
-TEXT SHA-256: c6bfec08b0e78a198c5ec0c579e699d2843fd1bf81243f648620731d03f43593
+TEXT SHA-256: 008938a3441801ca3960f8e3ccb4c0738e7996442a53063141d57d3769a7344d
 Sources:
   node_modules/vite/LICENSE.md
 
@@ -8565,7 +8565,7 @@ Repository: lydell/js-tokens
 ## launch-editor, launch-editor-middleware
 License: MIT
 By: Evan You
-Repositories: git+https://github.com/yyx990803/launch-editor.git, git+https://github.com/yyx990803/launch-editor.git
+Repositories: git+https://github.com/vitejs/launch-editor.git, git+https://github.com/vitejs/launch-editor.git
 
 > The MIT License (MIT)
 > 
