@@ -6,12 +6,6 @@ import { feeds, categories } from "@/stores/feedsStore.js";
 import MarkAllReadButton from "./MarkAllReadButton";
 import { isSyncing, syncProgress, error } from "@/stores/syncStore.js";
 import { useTranslation } from "react-i18next";
-import {
-  totalStarredCount,
-  totalUnreadCount,
-  getCategoryCount,
-  getFeedCount,
-} from "@/stores/feedsStore.js";
 import MenuButton from "./MenuButton";
 import FeedTitleFilterButton from "./FeedTitleFilterButton.jsx";
 import ArticleListTabs from "./ArticleListFooter.jsx";
@@ -95,110 +89,28 @@ function useTabsFit(ref, deps) {
   }, deps);
 }
 
-/** Title and status line shared by the collapsed top bar and the large title. */
-export function useArticleListTitle() {
-  const { feedId, categoryId } = useParams();
-  const $filter = useStore(filter);
-  const $feeds = useStore(feeds);
-  const $categories = useStore(categories);
-  const $isSyncing = useStore(isSyncing);
-  const $syncProgress = useStore(syncProgress);
-  const $syncError = useStore(error);
-  const $totalStarredCount = useStore(totalStarredCount);
-  const $totalUnreadCount = useStore(totalUnreadCount);
-  const $getCategoryCount = useStore(getCategoryCount);
-  const $getFeedCount = useStore(getFeedCount);
-  const { t } = useTranslation();
-
-  const getTitleText = () => {
-    if (feedId) {
-      const feed = $feeds.find((f) => f.id === parseInt(feedId));
-      return feed?.title || "";
-    }
-    if (categoryId) {
-      const category = $categories.find((c) => c.id === parseInt(categoryId));
-      return category?.title || "";
-    }
-    switch ($filter) {
-      case "unread":
-        return t("articleList.unread");
-      case "starred":
-        return t("articleList.starred");
-      default:
-        return t("articleList.all");
-    }
-  };
-
-  const getCountNumber = () => {
-    if (!feedId && !categoryId) {
-      return $filter === "starred" ? $totalStarredCount : $totalUnreadCount;
-    } else if (feedId) {
-      return $getFeedCount(feedId);
-    } else if (categoryId) {
-      return $getCategoryCount(categoryId);
-    }
-  };
-
-  const getFilteredCount = () => {
-    switch ($filter) {
-      case "starred": {
-        const starredCount = getCountNumber();
-        return starredCount > 0
-          ? `${starredCount} ${t("articleList.starredItems")}`
-          : `${t("articleList.noStarred")}`;
-      }
-      case "unread":
-      case "all": {
-        const unreadCount = getCountNumber();
-        return unreadCount > 0
-          ? `${unreadCount} ${t("articleList.unreadItems")}`
-          : `${t("articleList.noUnread")}`;
-      }
-      default:
-        return "";
-    }
-  };
-
-  return {
-    feedId,
-    categoryId,
-    title: getTitleText(),
-    status: $isSyncing ? $syncProgress || t("common.syncing") : $syncError?.message || getFilteredCount(),
-    // Only transient states need a line of their own (the tabs show names only).
-    transientStatus: $isSyncing ? $syncProgress || t("common.syncing") : $syncError?.message || "",
-    hasError: !$isSyncing && Boolean($syncError?.message),
-  };
-}
-
-/** Expanded 30px title. It scrolls with the list, so collapsing never re-lays out the list. */
-export function ArticleListLargeTitle() {
-  const { title, status, hasError } = useArticleListTitle();
-  return (
-    <div className="ds-large-title-block article-list-large-title">
-      <h1 className="ds-large-title line-clamp-2 break-words">{title}</h1>
-      <p
-        role="status"
-        className={hasError ? "ds-subhead ds-tnum mt-0.5 line-clamp-2 text-danger" : "ds-subhead ds-tnum mt-0.5 line-clamp-2"}
-      >
-        {status}
-      </p>
-    </div>
-  );
-}
-
-// Reader layout: the compact bar always carries the title and the live sync
-// status; there is no large title above the list. The hairline appears once
-// the list scrolls under the bar.
 // Reader layout. In the smart views (no feed/category) the tabs ARE the
 // title: one row — sidebar, 收藏 / 未读 N / 全部, actions. Inside a feed or
 // category, its name gets a compact row and the tabs sit below it. The count
 // appears only beside the active tab. Sync progress/errors show as a caption.
 export default function ArticleListHeader({ collapsed = false }) {
-  const { feedId, categoryId, title, transientStatus, hasError } = useArticleListTitle();
+  const { feedId, categoryId } = useParams();
+  const activeFilter = useStore(filter);
+  const feedList = useStore(feeds);
+  const categoryList = useStore(categories);
+  const syncing = useStore(isSyncing);
+  const progress = useStore(syncProgress);
+  const syncError = useStore(error);
+  const { t, i18n } = useTranslation();
   const scoped = Boolean(feedId || categoryId);
+  const filterTitle = activeFilter === "starred" || activeFilter === "unread" ? activeFilter : "all";
+  const title = scoped
+    ? (feedId ? feedList : categoryList).find((item) => item.id === parseInt(feedId || categoryId))?.title || ""
+    : t("articleList." + filterTitle);
+  const transientStatus = syncing ? progress || t("common.syncing") : syncError?.message;
+  const hasError = !syncing && Boolean(syncError?.message);
   const wrapRef = useRef(null);
   const tabsRef = useRef(null);
-  const { i18n } = useTranslation();
   // Not keyed on the filter: the tabs show names only, so a switch changes no
   // width, and the refit after each press keeps the selected tab in view.
   useTabsFit(tabsRef, [scoped, i18n.language]);

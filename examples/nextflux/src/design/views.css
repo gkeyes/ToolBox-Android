@@ -46,10 +46,7 @@
   .article-card .card-image { margin-block-start: 2px; }
 
   .article-list-header-wrap,
-  .article-list-header.ds-topbar,
-  .article-list-large-title { background: var(--ds-reader); }
-  .article-list-large-title { padding-block: 0 var(--ds-space-xs); }
-  .article-list-large-title .ds-subhead { font-size: var(--ds-text-caption); }
+  .article-list-header.ds-topbar { background: var(--ds-reader); }
   .article-list-empty { min-block-size: 50vh; }
 
   /* Floating filter: segmented control on a raised pill, indicator springs. */

@@ -1,11 +1,11 @@
+import { loadBoardArticles } from "./board-selection.js";
 import { atom } from "nanostores";
-import { getCachedArticleMetadata, getFeeds } from "@/db/storage.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { authState } from "@/stores/authStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
 import { markArticlesAsRead } from "@/stores/articlesStore.js";
 import { streamChat } from "@/api/openai.js";
-import { boardArticleIds, digestMessages, startOfDay, todaysUnread } from "./board.mjs";
+import { boardArticleIds, digestMessages, startOfDay } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { runtimeClosing } from "../foreground.js";
@@ -82,25 +82,6 @@ function clearTodayDigest() {
   }
 }
 
-async function todaysArticles() {
-  const settings = settingsState.get();
-  const feeds = new Map((await getFeeds())
-    .filter((feed) => settings.showHiddenFeeds || !feed.hide_globally)
-    .map((feed) => [feed.id, feed]));
-  const rows = todaysUnread(await getCachedArticleMetadata({ filter: "unread" }), {
-    isVisibleFeed: (id) => feeds.has(id),
-    hideDuplicates: settings.hideDuplicateArticles !== false,
-    duplicateMatch: settings.duplicateMatch,
-  });
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.titleText || row.title || "",
-    feedTitle: feeds.get(row.feedId)?.title || "",
-    text: row.previewText || "",
-    url: row.url || "", published_at: row.published_at, created_at: row.created_at,
-  }));
-}
-
 // Builds today's board. With `onlyIfNew`, it does nothing unless today's
 // unread articles include some the current board has not seen.
 export function refreshBoard({ onlyIfNew = false } = {}) {
@@ -139,7 +120,7 @@ async function generateTodayBoard({ onlyIfNew }) {
   let all = [];
   try {
     if (!aiConfiguration.aiApiKey) throw new Error("先在 NextFlux 设置里填好 AI 服务，才能生成今日看板。");
-    all = await todaysArticles();
+    all = await loadBoardArticles(settingsState.get(), { today: true });
     if (!live()) return;
     const known = new Set(keep || failed ? previous.ids : []);
     const fresh = all.filter((article) => !known.has(article.id));
@@ -361,7 +342,7 @@ function catchUp() {
   if (state.status === "idle" || state.historical) return;
   const account = accountKey();
   unsynced = false;
-  const pending = todaysArticles().then((articles) => {
+  const pending = loadBoardArticles(settingsState.get(), { today: true }).then((articles) => {
     if (accountKey() !== account || board.get().at !== state.at || board.get().historical) return;
     const known = new Set(state.ids);
     board.set({ ...board.get(), newAvailableCount: articles.filter((article) => !known.has(article.id)).length });

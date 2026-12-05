@@ -1,3 +1,4 @@
+import { openListArticle } from "@/lib/hashRoute.mjs";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
@@ -188,9 +189,7 @@ export default function ContinuousNextUnread({ articleId, scrollAreaRef, surface
         if (transitionRef.current !== target) return;
         const next = resolved ?? article;
         activeArticle.set(next);
-        const basePath = (window.location.hash.slice(1).split("?")[0] || "/").split("/article/")[0];
-        navigate(`${basePath === "/" ? "" : basePath}/article/${target.id}`);
-        if (next.status !== "read") void handleMarkRead(next);
+        void openListArticle(navigate, next, handleMarkRead);
       },
     });
   };

@@ -104,16 +104,18 @@ async function runNetworkOperation(operation, check) {
   }
 }
 
-// 获取所有订阅源
-export const getFeeds = async (check) => {
+// Keep failure diagnostics at the API boundary. UI callers own user-facing errors.
+async function logged(message, operation) {
   try {
-    const response = await runNetworkOperation(() => apiClient.get("/v1/feeds"), check);
-    return response.data;
+    return await operation();
   } catch (error) {
-    console.error("获取订阅源失败:", error);
+    console.error(message, error);
     throw error;
   }
-};
+}
+
+export const getFeeds = (check) => logged("获取订阅源失败:", async () =>
+  (await runNetworkOperation(() => apiClient.get("/v1/feeds"), check)).data);
 
 // 获取单个订阅源（用于并发安全的规则编辑）
 export const getFeed = async (feedId, check) => {
@@ -131,15 +133,9 @@ export const updateEntriesStatus = async (entryIds, status, check) => {
   }, check);
 };
 
-// 更新文章星标状态
-export const updateEntryStarred = async (entry, check) => {
-  try {
-    await runNetworkOperation(() => apiClient.put(`/v1/entries/${entry.id}/bookmark`), check);
-  } catch (error) {
-    console.error("更新文章星标状态失败:", error);
-    throw error;
-  }
-};
+export const updateEntryStarred = (entry, check) => logged("更新文章星标状态失败:", async () => {
+  await runNetworkOperation(() => apiClient.put(`/v1/entries/${entry.id}/bookmark`), check);
+});
 
 // 读取单篇文章在服务器上的当前状态（收藏切换后以服务器结果为准）
 export const getEntry = async (entryId, check) => {
@@ -277,25 +273,19 @@ export const getRecentEntries = (limit, check, onPage) => getEntriesInBatches("/
 
 // 优先同步自上次窗口以来仍为未读的文章；changed_after 也能覆盖
 // “旧文章被重新标为未读”的情况，而不必每次重拉全部未读历史。
-export const getUnreadChangedEntries = async (lastSyncTime, check, onPage) => {
-  const timestamp = Math.floor(new Date(lastSyncTime).getTime() / 1000);
+function changedEntries(status, lastSyncTime, check, onPage) {
   return getEntriesInBatches("/v1/entries", {
-    status: "unread",
-    changed_after: timestamp,
+    status, changed_after: Math.floor(new Date(lastSyncTime).getTime() / 1000),
   }, check, onPage);
-};
+}
 
-export const getReadChangedEntries = async (lastSyncTime, check, onPage) => {
-  const timestamp = Math.floor(new Date(lastSyncTime).getTime() / 1000);
-  return getEntriesInBatches("/v1/entries", {
-    status: "read",
-    changed_after: timestamp,
-  }, check, onPage);
-};
+export const getUnreadChangedEntries = (time, check, onPage) => changedEntries("unread", time, check, onPage);
+export const getReadChangedEntries = (time, check, onPage) => changedEntries("read", time, check, onPage);
 
-export const getAllUnreadEntries = (check, onPage) => getEntriesInBatches("/v1/entries", {
-  status: "unread",
-}, check, onPage);
+export const getAllUnreadEntries = (check, onPage, categoryId) => getEntriesInBatches(
+  categoryId === undefined ? "/v1/entries" : `/v1/categories/${categoryId}/entries`,
+  { status: "unread" }, check, onPage,
+);
 
 export async function getFeedUnreadEntries(feedId, check, onPage, { beforeEntryId } = {}) {
   if (!Number.isSafeInteger(feedId) || feedId <= 0) throw new Error("订阅编号无效。");
@@ -351,148 +341,47 @@ export const fetchEntryContent = async (entryId, { signal } = {}) => {
   }
 };
 
-// 删除订阅源
-export const deleteFeed = async (feedId) => {
-  try {
-    await apiClient.delete(`/v1/feeds/${feedId}`);
-  } catch (error) {
-    console.error("删除订阅源失败:", error);
-    throw error;
-  }
-};
+export const deleteFeed = (feedId) => logged("删除订阅源失败:", async () => {
+  await apiClient.delete(`/v1/feeds/${feedId}`);
+});
 
-// 更新订阅源
-export const updateFeed = async (feedId, data) => {
-  try {
-    const response = await apiClient.put(`/v1/feeds/${feedId}`, data);
-    return response.data;
-  } catch (error) {
-    console.error("更新订阅源失败:", error);
-    throw error;
-  }
-};
+export const updateFeed = (feedId, data) => logged("更新订阅源失败:", async () =>
+  (await apiClient.put(`/v1/feeds/${feedId}`, data)).data);
 
-// 创建订阅源
-export const createFeed = async (feedUrl, categoryId, params) => {
-  try {
-    const response = await apiClient.post("/v1/feeds", {
-      feed_url: feedUrl,
-      category_id: categoryId,
-      ...params,
-    });
-    return response.data;
-  } catch (error) {
-    console.error("创建订阅源失败:", error);
-    throw error;
-  }
-};
+export const createFeed = (feedUrl, categoryId, params) => logged("创建订阅源失败:", async () =>
+  (await apiClient.post("/v1/feeds", { feed_url: feedUrl, category_id: categoryId, ...params })).data);
 
-// 创建分类
-export const createCategory = async (title) => {
-  try {
-    const response = await apiClient.post("/v1/categories", {
-      title,
-    });
-    return response.data;
-  } catch (error) {
-    console.error("创建分类失败:", error);
-    throw error;
-  }
-};
+export const createCategory = (title) => logged("创建分类失败:", async () =>
+  (await apiClient.post("/v1/categories", { title })).data);
 
-// 删除分类
-export const deleteCategory = async (categoryId) => {
-  try {
-    await apiClient.delete(`/v1/categories/${categoryId}`);
-  } catch (error) {
-    console.error("删除分类失败:", error);
-    throw error;
-  }
-};
+export const deleteCategory = (categoryId) => logged("删除分类失败:", async () => {
+  await apiClient.delete(`/v1/categories/${categoryId}`);
+});
 
-// 更新分类
-export const updateCategory = async (categoryId, title) => {
-  try {
-    const response = await apiClient.put(`/v1/categories/${categoryId}`, {
-      title,
-    });
-    return response.data;
-  } catch (error) {
-    console.error("更新分类失败:", error);
-    throw error;
-  }
-};
+export const updateCategory = (categoryId, title) => logged("更新分类失败:", async () =>
+  (await apiClient.put(`/v1/categories/${categoryId}`, { title })).data);
 
-// 获取所有分类
-export const getCategories = async (check) => {
-  try {
-    const response = await runNetworkOperation(() => apiClient.get("/v1/categories"), check);
-    return response.data;
-  } catch (error) {
-    console.error("获取分类列表失败:", error);
-    throw error;
-  }
-};
+export const getCategories = (check) => logged("获取分类列表失败:", async () =>
+  (await runNetworkOperation(() => apiClient.get("/v1/categories"), check)).data);
 
-// 导入 OPML
-export const importOPML = async (file) => {
-  try {
-    const xml = typeof file === "string" ? file : await file.text();
-    const response = await apiClient.post("/v1/import", xml, {
-      headers: {
-        "Content-Type": "application/xml",
-      },
-    });
-    return response.data;
-  } catch (error) {
-    console.error("导入OPML失败:", error);
-    throw error;
-  }
-};
+export const importOPML = (file) => logged("导入OPML失败:", async () => {
+  const xml = typeof file === "string" ? file : await file.text();
+  return (await apiClient.post("/v1/import", xml, { headers: { "Content-Type": "application/xml" } })).data;
+});
 
-// 刷新订阅源
-export const refreshFeed = async (feedId) => {
-  try {
-    await apiClient.put(`/v1/feeds/${feedId}/refresh`);
-  } catch (error) {
-    console.error("刷新订阅源失败:", error);
-    throw error;
-  }
-};
+export const refreshFeed = (feedId) => logged("刷新订阅源失败:", async () => {
+  await apiClient.put(`/v1/feeds/${feedId}/refresh`);
+});
 
-// 检查是否启用了第三方集成
-export const checkIntegrations = async () => {
-  try {
-    const response = await apiClient.get("/v1/integrations/status");
-    return response.data.has_integrations;
-  } catch (error) {
-    console.error("检查第三方集成状态失败:", error);
-    throw error;
-  }
-};
+export const checkIntegrations = () => logged("检查第三方集成状态失败:", async () =>
+  (await apiClient.get("/v1/integrations/status")).data.has_integrations);
 
-// 保存文章到第三方服务
-export const saveToThirdParty = async (entryId) => {
-  try {
-    await apiClient.post(`/v1/entries/${entryId}/save`);
-  } catch (error) {
-    console.error("保存到第三方服务失败:", error);
-    throw error;
-  }
-};
+export const saveToThirdParty = (entryId) => logged("保存到第三方服务失败:", async () => {
+  await apiClient.post(`/v1/entries/${entryId}/save`);
+});
 
-// 发现订阅源
-export const discoverFeeds = async (url) => {
-  try {
-    const response = await apiClient.post("/v1/discover", {
-      url: url,
-    });
-    return response.data;
-  } catch (error) {
-    console.error("发现订阅源失败:", error);
-    throw error;
-  }
-};
+export const discoverFeeds = (url) => logged("发现订阅源失败:", async () =>
+  (await apiClient.post("/v1/discover", { url })).data);
 
 // 获取订阅源图标
 export const getIconByFeedId = async (feedId) => {

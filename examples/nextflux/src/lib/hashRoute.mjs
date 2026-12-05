@@ -11,6 +11,19 @@ export function parseHashRoute(hash) {
   return { basePath, feedId, categoryId, articleId };
 }
 
+// List cards only navigate. Stepping through the reader also acknowledges
+// unread articles, with the same idempotent action for keys, buttons and swipes.
+export function openListArticle(navigate, article, markRead) {
+  if (!article) return;
+  const { basePath } = parseHashRoute(window.location.hash);
+  navigate(`${basePath}/article/${article.id}`);
+  if (markRead && article.status !== "read") return markRead(article);
+}
+
+export function returnToList(navigate) {
+  navigate(parseHashRoute(window.location.hash).basePath || "/");
+}
+
 // Sidebar order used by the p/n shortcuts: all, then each category followed by
 // its feeds while that category is expanded.
 export function sidebarItems(feedsByCategory, expandedState, defaultExpand) {

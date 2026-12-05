@@ -972,3 +972,125 @@ for (const [layout, width, height] of [["outer portrait", 393, 852], ["inner por
     await expect(toggle).toBeFocused();
   });
 }
+
+for (const mode of ["add", "edit"]) {
+  test(mode + " feed submits its category and advanced rules through the native network", async ({ page }) => {
+    await installNativeBoundary(page, {
+      auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
+      settings: { ...STORED_SETTINGS, syncInterval: "0" },
+    });
+    await page.goto(PRODUCTION_URL);
+    await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+    await expect(page.locator("#splash-screen")).toHaveCount(0);
+    await page.evaluate(async (mode) => {
+      const { feeds, categories } = await import("/src/stores/feedsStore.js");
+      const modals = await import("/src/stores/modalStore.js");
+      categories.set([{ id: 5, title: "Fixture category" }]);
+      const url = "https://example.test/feed.xml";
+      const rules = { scraper_rules: ".old", keeplist_rules: "", blocklist_rules: "", rewrite_rules: "" };
+      feeds.set([{ id: 12, title: "Fixture", url, categoryId: 5, crawler: false, hide_globally: false, ...rules }]);
+      const original = window.ToolBox.network.request;
+      window.ToolBox.network.request = async (request) => {
+        const path = new URL(request.url).pathname;
+        if (path === "/v1/discover") return { status: 200, body: JSON.stringify([{ title: "Fixture", url }]) };
+        if ((path === "/v1/feeds" && request.method === "POST") || (path === "/v1/feeds/12" && request.method === "PUT")) {
+          window.__submittedFeed = JSON.parse(request.body);
+          return { status: 200, body: '{"feed_id":12}' };
+        }
+        return original(request);
+      };
+      if (mode === "add") modals.addFeedModalOpen.set(true);
+      else {
+        modals.currentFeedId.set(12);
+        modals.editFeedModalOpen.set(true);
+      }
+    }, mode);
+    const dialog = page.getByRole("dialog");
+    if (mode === "add") {
+      await dialog.getByRole("textbox").fill("https://example.test");
+      await dialog.getByRole("button", { name: "搜索" }).click();
+      await dialog.getByRole("button", { name: /分类/ }).click();
+      await page.getByRole("option", { name: "Fixture category" }).click();
+    }
+    await dialog.getByRole("button", { name: "高级选项" }).click();
+    const input = (name) => dialog.locator('[name="' + name + '"]');
+    await expect(input("scraper_rules")).toHaveValue(mode === "edit" ? ".old" : "");
+    const rules = { scraper_rules: ".article", keeplist_rules: "keep", blocklist_rules: "block", rewrite_rules: "rule1\nrule2" };
+    for (const [name, value] of Object.entries(rules)) await input(name).fill(value);
+    await dialog.getByText("抓取原始内容", { exact: true }).click();
+    const hide = dialog.getByText("隐藏订阅", { exact: true });
+    if (mode === "edit") await hide.click();
+    else await expect(hide).toHaveCount(0);
+    await page.locator('button[form="' + mode + '-feed-form"]').click();
+    const expected = mode === "edit" ? { title: "Fixture", hide_globally: true } : { feed_url: "https://example.test/feed.xml" };
+    await expect.poll(() => page.evaluate(() => window.__submittedFeed)).toEqual({ ...expected, category_id: 5, crawler: true, ...rules });
+  });
+}
+
+for (const scope of ["all", "category"]) {
+  test(`mark all read in ${scope} follows hidden-subscription visibility on the server and in the cache`, async ({ page }) => {
+    const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
+    await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0", showHiddenFeeds: false, markAsReadOnScroll: false } });
+    await page.goto(PRODUCTION_URL);
+    await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+    await page.evaluate(async (scope) => {
+      const db = await import("/src/db/storage.js");
+      const { loadFeeds } = await import("/src/stores/feedsStore.js");
+      const { loadArticles } = await import("/src/stores/articlesStore.js");
+      const at = "2026-10-01T00:00:00Z";
+      const feeds = [1, 2, 3, 4].map(id => ({ id, title: "订阅" + id, categoryId: id === 4 ? 6 : 5, hide_globally: id === 2 }));
+      const entries = feeds.map(feed => ({ id: feed.id, feedId: feed.id, title: "文章" + feed.id, status: "unread", starred: 0,
+        url: "https://example.test/" + feed.id, content: "<p>正文</p>", published_at: at, changed_at: at }));
+      const token = await db.prepareArticleSync({ syncedAt: at });
+      await db.stageArticleSync(token, entries);
+      await db.commitArticleSync(token, { feeds, categories: [{ id: 5, title: "分类五" }, { id: 6, title: "分类六" }] });
+      await loadFeeds();
+      await loadArticles();
+      if (scope === "category") window.location.hash = "/category/5";
+      const unread = new Map([[1, 1], [2, 2], [3, 3], [4, 4], [10, 1], [20, 2], [77, 99]]);
+      const writes = [];
+      window.__bulkRead = { writes, remaining: () => [...unread.keys()] };
+      const original = window.ToolBox.network.request;
+      window.ToolBox.network.request = async (request) => {
+        const path = new URL(request.url).pathname;
+        const reply = (data) => ({ status: 200, body: JSON.stringify(data), headers: {} });
+        if (request.method === "GET" && path === "/v1/me") return reply({ id: 7 });
+        if (request.method === "GET" && ["/v1/entries", "/v1/categories/5/entries"].includes(path)) {
+          const rows = [...unread].filter(([, feed]) => !path.includes("categories") || feed !== 4)
+            .map(([id, feed_id]) => ({ id, feed_id })).sort((a, b) => b.id - a.id);
+          return reply({ total: rows.length, entries: rows });
+        }
+        if (request.method === "PUT") {
+          const ids = path === "/v1/entries" ? JSON.parse(request.body).entry_ids :
+            [...unread].filter(([, feed]) => path === "/v1/users/7/mark-all-as-read" || (path === "/v1/categories/5/mark-all-as-read" && [1, 2, 3].includes(feed))).map(([id]) => id);
+          writes.push({ path, ids: [...ids].sort((a, b) => a - b) });
+          for (const id of ids) unread.delete(id);
+          return { status: 204, headers: {}, body: "" };
+        }
+        return original(request);
+      };
+    }, scope);
+    async function markFromMenu() {
+      await page.locator(".article-list-header").getByRole("button", { name: "全部标记为已读" }).click();
+      await page.getByRole("menuitem", { name: "全部标记为已读" }).click();
+    }
+    const cachedUnread = () => page.evaluate(async () => (await (await import("/src/db/storage.js")).getArticleIds({ filter: "unread" })).sort((a,b) => a-b));
+    const expected = scope === "all" ? [1, 3, 4, 10] : [1, 3, 10];
+    await markFromMenu();
+    await expect.poll(() => page.evaluate(() => window.__bulkRead.writes)).toEqual([{ path: "/v1/entries", ids: expected }]);
+    await expect.poll(cachedUnread).toEqual(scope === "all" ? [2] : [2, 4]);
+    expect(await page.evaluate(() => window.__bulkRead.remaining())).toEqual(scope === "all" ? [2, 20, 77] : [2, 4, 20, 77]);
+    // A stale direct link to a hidden feed must also be harmless.
+    const markFeed = (id) => page.evaluate(async (feedId) => (await import("/src/stores/articlesStore.js")).markAllAsRead("feed", feedId), id);
+    await markFeed(2);
+    expect(await page.evaluate(() => window.__bulkRead.writes.length)).toBe(1);
+    await markFeed(1);
+    expect(await page.evaluate(() => window.__bulkRead.writes.at(-1).path)).toBe("/v1/feeds/1/mark-all-as-read");
+    await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).updateSettings({ showHiddenFeeds: true }));
+    await markFromMenu();
+    await expect.poll(cachedUnread).toEqual(scope === "all" ? [] : [4]);
+    const last = await page.evaluate(() => window.__bulkRead.writes.at(-1));
+    expect(last.path).toBe(scope === "all" ? "/v1/users/7/mark-all-as-read" : "/v1/categories/5/mark-all-as-read");
+    expect(last.ids).toContain(20);
+  });
+}

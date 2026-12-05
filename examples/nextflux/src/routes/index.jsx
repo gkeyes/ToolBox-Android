@@ -24,38 +24,10 @@ export const router = createHashRouter(
       ),
       errorElement: <><ErrorPage /><SplashScreen /></>,
       children: [
-        {
-          path: "/",
-          element: <ArticleList />,
-        },
-        {
-          path: "feed/:feedId",
-          element: <ArticleList />,
-        },
-        {
-          path: "feed/:feedId/article/:articleId",
-          element: <ArticleList />,
-        },
-        {
-          path: "category/:categoryId",
-          element: <ArticleList />,
-        },
-        {
-          path: "category/:categoryId/article/:articleId",
-          element: <ArticleList />,
-        },
-        {
-          path: "article/:articleId",
-          element: <ArticleList />,
-        },
-        {
-          path: "board",
-          element: <BoardPage />,
-        },
-        {
-          path: "board/article/:articleId",
-          element: <BoardPage />,
-        },
+        ...["/", "feed/:feedId", "feed/:feedId/article/:articleId", "category/:categoryId",
+          "category/:categoryId/article/:articleId", "article/:articleId"].map((path) => ({ path, element: <ArticleList /> })),
+        { path: "board", element: <BoardPage /> },
+        { path: "board/article/:articleId", element: <BoardPage /> },
       ],
     },
   ],

@@ -1,5 +1,4 @@
 import { useEffect, Fragment } from "react";
-import { settingsState } from "@/stores/settingsStore";
 import {
   AlignCenter,
   AlignJustify,
@@ -13,7 +12,6 @@ import {
   UnfoldHorizontal,
   UnfoldVertical,
 } from "lucide-react";
-import { useStore } from "@nanostores/react";
 import {
   GroupItem,
   ItemWrapper,
@@ -23,9 +21,8 @@ import {
 } from "@/components/ui/settingItem.jsx";
 import { Button, Separator, Dropdown, Header, Label } from "@heroui/react";
 import { resetSettings } from "@/stores/settingsStore.js";
-import { useTranslation } from "react-i18next";
-import SettingIcon from "@/components/ui/SettingIcon";
-import { loadFont, getFontStatus, subscribeFontStatus, FONT_CATEGORIES, SYSTEM_FONTS } from "@/lib/fontLoader";
+import { useSettingFields } from "./useSettingFields.jsx";
+import { getFontConfig, loadFont, getFontStatus, subscribeFontStatus, FONT_CATEGORIES, SYSTEM_FONTS } from "@/lib/fontLoader";
 import { updateSettings } from "@/stores/settingsStore.js";
 import { useState } from "react";
 
@@ -48,33 +45,7 @@ function FontSelector({ label, icon, settingName, settingValue }) {
     setSelected(new Set([settingValue]));
   }, [settingValue]);
 
-  // 获取当前选中字体的名称
-  const getSelectedFontName = () => {
-    // 检查系统字体
-    const sysFont = SYSTEM_FONTS.find((f) => f.value === settingValue);
-    if (sysFont) return sysFont.name;
-
-    // 检查自定义字体
-    for (const category of Object.values(FONT_CATEGORIES)) {
-      const font = category.fonts.find((f) => f.value === settingValue);
-      if (font) return font.name;
-    }
-    return settingValue;
-  };
-
-  // 获取当前选中字体的预览文字
-  const getSelectedFontPreview = () => {
-    // 检查系统字体
-    const sysFont = SYSTEM_FONTS.find((f) => f.value === settingValue);
-    if (sysFont) return sysFont.preview;
-
-    // 检查自定义字体
-    for (const category of Object.values(FONT_CATEGORIES)) {
-      const font = category.fonts.find((f) => f.value === settingValue);
-      if (font) return font.preview;
-    }
-    return "Aa";
-  };
+  const selectedFont = SYSTEM_FONTS.find((font) => font.value === settingValue) || getFontConfig(settingValue);
 
   const handleSelectionChange = (keys) => {
     const value = keys.currentKey;
@@ -91,9 +62,9 @@ function FontSelector({ label, icon, settingName, settingValue }) {
         icon={icon}
         ariaLabel="Font selection"
         value={<>
-          {getSelectedFontName()}
+          {selectedFont?.name ?? settingValue}
           <span className="ml-1.5 opacity-60" style={{ fontFamily: `${settingValue}, system-ui, sans-serif` }}>
-            {getSelectedFontPreview()}
+            {selectedFont?.preview ?? "Aa"}
           </span>
         </>}
         selectedKeys={selected}
@@ -139,59 +110,26 @@ function FontSelector({ label, icon, settingName, settingValue }) {
 }
 
 export default function Readability() {
-  const {
-    lineHeight,
-    fontSize,
-    maxWidth,
-    alignJustify,
-    fontFamily,
-    titleFontSize,
-    titleAlignType,
-    articleTitleLines,
-    showLineNumbers,
-    forceDarkCodeTheme,
-  } = useStore(settingsState);
-  const { t } = useTranslation();
+  const { t, field } = useSettingFields();
 
   return (
     <>
       <ItemWrapper title={t("settings.readability.articleTitle")}>
         <GroupItem
-          label={t("settings.readability.titleAlign")}
-          icon={
-            <SettingIcon variant="green">
-              <AlignStartVertical />
-            </SettingIcon>
-          }
-          settingName="titleAlignType"
-          settingValue={titleAlignType}
+          {...field("titleAlignType", "settings.readability.titleAlign", AlignStartVertical, "green")}
           options={[
             { value: "left", icon: <AlignLeft className="size-4" /> },
             { value: "center", icon: <AlignCenter className="size-4" /> },
           ]}
         />
         <SliderItem
-          label={t("settings.readability.titleFontSize")}
-          icon={
-            <SettingIcon variant="purple">
-              <CaseSensitive />
-            </SettingIcon>
-          }
-          settingName="titleFontSize"
-          settingValue={titleFontSize}
+          {...field("titleFontSize", "settings.readability.titleFontSize", CaseSensitive, "purple")}
           max={3.0}
           min={1.0}
           step={0.2}
         />
         <SliderItem
-          label={t("settings.readability.articleTitleLines")}
-          icon={
-            <SettingIcon variant="purple">
-              <Rows3 />
-            </SettingIcon>
-          }
-          settingName="articleTitleLines"
-          settingValue={articleTitleLines}
+          {...field("articleTitleLines", "settings.readability.articleTitleLines", Rows3, "purple")}
           max={5}
           min={1}
           step={1}
@@ -199,60 +137,25 @@ export default function Readability() {
       </ItemWrapper>
       <ItemWrapper title={t("settings.readability.text")}>
         <FontSelector
-          label={t("settings.readability.font")}
-          icon={
-            <SettingIcon variant="blue">
-              <Type />
-            </SettingIcon>
-          }
-          settingName="fontFamily"
-          settingValue={fontFamily}
+          {...field("fontFamily", "settings.readability.font", Type, "blue")}
         />
         <SwitchItem
-          label={t("settings.readability.textAlignJustify")}
-          icon={
-            <SettingIcon variant="green">
-              <AlignJustify />
-            </SettingIcon>
-          }
-          settingName="alignJustify"
-          settingValue={alignJustify}
+          {...field("alignJustify", "settings.readability.textAlignJustify", AlignJustify, "green")}
         />
         <SliderItem
-          label={t("settings.readability.lineHeight")}
-          icon={
-            <SettingIcon variant="purple">
-              <UnfoldVertical />
-            </SettingIcon>
-          }
-          settingName="lineHeight"
-          settingValue={lineHeight}
+          {...field("lineHeight", "settings.readability.lineHeight", UnfoldVertical, "purple")}
           max={2.5}
           min={1.2}
           step={0.1}
         />
         <SliderItem
-          label={t("settings.readability.fontSize")}
-          icon={
-            <SettingIcon variant="purple">
-              <CaseSensitive />
-            </SettingIcon>
-          }
-          settingName="fontSize"
-          settingValue={fontSize}
+          {...field("fontSize", "settings.readability.fontSize", CaseSensitive, "purple")}
           max={24}
           min={14}
           step={2}
         />
         <SliderItem
-          label={t("settings.readability.maxWidth")}
-          icon={
-            <SettingIcon variant="purple">
-              <UnfoldHorizontal />
-            </SettingIcon>
-          }
-          settingName="maxWidth"
-          settingValue={maxWidth}
+          {...field("maxWidth", "settings.readability.maxWidth", UnfoldHorizontal, "purple")}
           max={80}
           min={50}
           step={5}
@@ -260,24 +163,10 @@ export default function Readability() {
       </ItemWrapper>
       <ItemWrapper title={t("settings.appearance.codeBlock")}>
         <SwitchItem
-          label={t("settings.appearance.showLineNumbers")}
-          icon={
-            <SettingIcon variant="default">
-              <ListOrdered />
-            </SettingIcon>
-          }
-          settingName="showLineNumbers"
-          settingValue={showLineNumbers}
+          {...field("showLineNumbers", "settings.appearance.showLineNumbers", ListOrdered)}
         />
         <SwitchItem
-          label={t("settings.appearance.forceDarkCodeTheme")}
-          icon={
-            <SettingIcon variant="default">
-              <SquareCode />
-            </SettingIcon>
-          }
-          settingName="forceDarkCodeTheme"
-          settingValue={forceDarkCodeTheme}
+          {...field("forceDarkCodeTheme", "settings.appearance.forceDarkCodeTheme", SquareCode)}
         />
       </ItemWrapper>
       <Button

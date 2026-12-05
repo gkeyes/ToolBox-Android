@@ -1,5 +1,4 @@
-import { settingsState, sidebarIconStyle as iconStyleOf } from "@/stores/settingsStore";
-import { useStore } from "@nanostores/react";
+import { sidebarIconStyle as iconStyleOf } from "@/stores/settingsStore";
 import {
   ItemWrapper,
   SelItem,
@@ -24,42 +23,16 @@ import {
   Shapes,
 } from "lucide-react";
 import Theme from "./components/Theme";
-import { useTranslation } from "react-i18next";
-import SettingIcon from "@/components/ui/SettingIcon";
+import { useSettingFields } from "./useSettingFields.jsx";
 
 export default function Appearance() {
-  const {
-    feedIconShape,
-    useGrayIcon,
-    cardImageSize,
-    articleListStyle,
-    showFavicon,
-    showReadingTime,
-    reduceMotion,
-    borderRadius,
-    interfaceFontSize,
-    textPreviewLines,
-    titleLines,
-    listFontScale,
-    feedFontScale,
-    showIndicator,
-    floatingSidebar,
-    sidebarIconStyle,
-  } = useStore(settingsState);
-  const { t } = useTranslation();
+  const { settings, t, field } = useSettingFields();
   return (
     <>
       <Theme />
       <ItemWrapper title={t("settings.appearance.display")}>
         <SelItem
-          label={t("settings.appearance.interfaceDisplay")}
-          icon={
-            <SettingIcon variant="green">
-              <MonitorCog />
-            </SettingIcon>
-          }
-          settingName="interfaceFontSize"
-          settingValue={interfaceFontSize}
+          {...field("interfaceFontSize", "settings.appearance.interfaceDisplay", MonitorCog, "green")}
           options={[
             { value: "14", label: t("settings.appearance.moreSpace") },
             { value: "16", label: t("settings.appearance.normal") },
@@ -67,14 +40,7 @@ export default function Appearance() {
           ]}
         />
         <SliderItem
-          label={t("settings.appearance.borderRadius")}
-          icon={
-            <SettingIcon variant="purple">
-              <SquareRoundCorner />
-            </SettingIcon>
-          }
-          settingName="borderRadius"
-          settingValue={borderRadius}
+          {...field("borderRadius", "settings.appearance.borderRadius", SquareRoundCorner, "purple")}
           max={0.5}
           min={0}
           step={0.1}
@@ -82,50 +48,22 @@ export default function Appearance() {
       </ItemWrapper>
       <ItemWrapper title={t("settings.appearance.favicons")}>
         <SelItem
-          label={t("settings.appearance.shape")}
-          icon={
-            <SettingIcon variant="blue">
-              {feedIconShape === "circle" ? <Circle /> : <Square />}
-            </SettingIcon>
-          }
-          settingName="feedIconShape"
-          settingValue={feedIconShape}
+          {...field("feedIconShape", "settings.appearance.shape", settings.feedIconShape === "circle" ? Circle : Square, "blue")}
           options={[
             { value: "circle", label: t("settings.appearance.circle") },
             { value: "square", label: t("settings.appearance.square") },
           ]}
         />
         <SwitchItem
-          label={t("settings.appearance.grayscale")}
-          icon={
-            <SettingIcon variant="default">
-              <CircleDashed />
-            </SettingIcon>
-          }
-          settingName="useGrayIcon"
-          settingValue={useGrayIcon}
+          {...field("useGrayIcon", "settings.appearance.grayscale", CircleDashed)}
         />
       </ItemWrapper>
       <ItemWrapper title={t("settings.appearance.sidebar")}>
         <SwitchItem
-          label={t("settings.appearance.floatingSidebar")}
-          icon={
-            <SettingIcon variant="default">
-              <PanelLeft />
-            </SettingIcon>
-          }
-          settingName="floatingSidebar"
-          settingValue={floatingSidebar}
+          {...field("floatingSidebar", "settings.appearance.floatingSidebar", PanelLeft)}
         />
         <SelItem
-          label={t("settings.appearance.sidebarIcons")}
-          icon={
-            <SettingIcon variant="default">
-              <Shapes />
-            </SettingIcon>
-          }
-          settingName="sidebarIconStyle"
-          settingValue={iconStyleOf(sidebarIconStyle)}
+          {...field("sidebarIconStyle", "settings.appearance.sidebarIcons", Shapes, "default", iconStyleOf(settings.sidebarIconStyle))}
           options={[
             { value: "a", label: t("settings.appearance.sidebarIconsA") },
             { value: "b", label: t("settings.appearance.sidebarIconsB") },
@@ -134,14 +72,7 @@ export default function Appearance() {
           ]}
         />
         <SliderItem
-          label={t("settings.appearance.feedFontSize")}
-          icon={
-            <SettingIcon variant="blue">
-              <ALargeSmall />
-            </SettingIcon>
-          }
-          settingName="feedFontScale"
-          settingValue={feedFontScale}
+          {...field("feedFontScale", "settings.appearance.feedFontSize", ALargeSmall, "blue")}
           max={1.5}
           min={0.5}
           step={0.05}
@@ -150,78 +81,36 @@ export default function Appearance() {
       </ItemWrapper>
       <ItemWrapper title={t("settings.appearance.articleList")}>
         <SwitchItem
-          label={t("settings.appearance.showIndicator")}
-          icon={
-            <SettingIcon variant="amber">
-              <SquareArrowUp />
-            </SettingIcon>
-          }
-          settingName="showIndicator"
-          settingValue={showIndicator}
+          {...field("showIndicator", "settings.appearance.showIndicator", SquareArrowUp, "amber")}
         />
         <SliderItem
-          label={t("settings.appearance.listFontSize")}
-          icon={
-            <SettingIcon variant="blue">
-              <ALargeSmall />
-            </SettingIcon>
-          }
-          settingName="listFontScale"
-          settingValue={listFontScale}
+          {...field("listFontScale", "settings.appearance.listFontSize", ALargeSmall, "blue")}
           max={1.3}
           min={0.85}
           step={0.05}
           formatOptions={{ style: "percent" }}
         />
         <SliderItem
-          label={t("settings.appearance.titleLines")}
-          icon={
-            <SettingIcon variant="green">
-              <LetterText />
-            </SettingIcon>
-          }
-          settingName="titleLines"
-          settingValue={titleLines}
+          {...field("titleLines", "settings.appearance.titleLines", LetterText, "green")}
           max={5}
           min={0}
           step={1}
         />
         <SliderItem
-          label={t("settings.appearance.textPreviewLines")}
-          icon={
-            <SettingIcon variant="green">
-              <WrapText />
-            </SettingIcon>
-          }
-          settingName="textPreviewLines"
-          settingValue={textPreviewLines}
+          {...field("textPreviewLines", "settings.appearance.textPreviewLines", WrapText, "green")}
           max={5}
           min={0}
           step={1}
         />
         <SelItem
-          label={t("settings.appearance.listStyle")}
-          icon={
-            <SettingIcon variant="green">
-              <LayoutList />
-            </SettingIcon>
-          }
-          settingName="articleListStyle"
-          settingValue={articleListStyle}
+          {...field("articleListStyle", "settings.appearance.listStyle", LayoutList, "green")}
           options={[
             { value: "lines", label: t("settings.appearance.listStyleLines") },
             { value: "cards", label: t("settings.appearance.listStyleCards") },
           ]}
         />
         <SelItem
-          label={t("settings.appearance.imagePreviews")}
-          icon={
-            <SettingIcon variant="green">
-              <LayoutList />
-            </SettingIcon>
-          }
-          settingName="cardImageSize"
-          settingValue={cardImageSize}
+          {...field("cardImageSize", "settings.appearance.imagePreviews", LayoutList, "green")}
           options={[
             { value: "none", label: t("settings.appearance.none") },
             { value: "small", label: t("settings.appearance.small") },
@@ -229,37 +118,16 @@ export default function Appearance() {
           ]}
         />
         <SwitchItem
-          label={t("settings.appearance.showFavicon")}
-          icon={
-            <SettingIcon variant="green">
-              <Rss />
-            </SettingIcon>
-          }
-          settingName="showFavicon"
-          settingValue={showFavicon}
+          {...field("showFavicon", "settings.appearance.showFavicon", Rss, "green")}
         />
         <SwitchItem
-          label={t("settings.appearance.showReadingTime")}
-          icon={
-            <SettingIcon variant="green">
-              <Clock />
-            </SettingIcon>
-          }
-          settingName="showReadingTime"
-          settingValue={showReadingTime}
+          {...field("showReadingTime", "settings.appearance.showReadingTime", Clock, "green")}
         />
       </ItemWrapper>
 
       <ItemWrapper title={t("settings.appearance.motion")}>
         <SwitchItem
-          label={t("settings.appearance.reduceMotion")}
-          icon={
-            <SettingIcon variant="cyan">
-              <CandyOff />
-            </SettingIcon>
-          }
-          settingName="reduceMotion"
-          settingValue={reduceMotion}
+          {...field("reduceMotion", "settings.appearance.reduceMotion", CandyOff, "cyan")}
         />
       </ItemWrapper>
     </>

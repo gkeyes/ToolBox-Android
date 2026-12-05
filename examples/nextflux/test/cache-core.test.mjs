@@ -357,3 +357,35 @@ test("checkpoint-only syncs leave the idle collector asleep after its startup sw
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reads, 0);
 });
+
+test("catalog search includes hidden subscriptions only on request and excludes orphaned articles", async () => {
+  const cache = createArticleCache(memoryStorage(), { autoGc: false, digest });
+  const token = await cache.prepareSync({ account: ACCOUNT, syncedAt: SYNCED_AT });
+  await cache.applySyncBatch(token, [7, 8, 9].map(feedId => article({ id: feedId, feedId })));
+  await cache.commitSync(token, { feeds: [FEED, { ...FEED, id: 8, hide_globally: true }], categories: [CATEGORY] });
+  for (const [catalogScope, expected] of [["visible", [7]], ["all", [8, 7]]]) {
+    const query = await cache.openQuery({ catalogScope, keyword: "缓存" });
+    const page = await cache.readQueryPage(query.queryId, 1);
+    assert.deepEqual(page.items.map(row => row.id), expected);
+    await cache.closeQuery(query.queryId);
+  }
+});
+
+test("scoped lists use their own feeds but detect duplicates across the same visible catalogue", async () => {
+  const cache = createArticleCache(memoryStorage(), { autoGc: false, digest });
+  const token = await cache.prepareSync({ account: ACCOUNT, syncedAt: SYNCED_AT });
+  const feeds = [FEED, { ...FEED, id: 8, categoryId: 3 }, { ...FEED, id: 9, hide_globally: true }];
+  await cache.applySyncBatch(token, feeds.map(feed => article({ id: feed.id, feedId: feed.id })));
+  await cache.commitSync(token, { feeds, categories: [CATEGORY, { id: 3, title: "另一分类" }] });
+  async function page(options) {
+    const query = await cache.openQuery({ catalogScope: "visible", hideDuplicates: true, ...options });
+    try { return (await cache.readQueryPage(query.queryId, 1)).items.map(row => row.id); }
+    finally { await cache.closeQuery(query.queryId); }
+  }
+  assert.deepEqual(await page({ type: "category", sourceId: 2 }), []);
+  assert.deepEqual(await page({ type: "feed", sourceId: 8 }), [8]);
+  assert.deepEqual(await page({ type: "feed", sourceId: 9 }), []);
+  assert.deepEqual(await page({ catalogScope: "all", type: "category", sourceId: 2 }), [9]);
+  await cache.updateCatalog({ feeds: feeds.map(feed => ({ ...feed, hide_globally: feed.id === 8 })) });
+  assert.deepEqual(await page({ type: "category", sourceId: 2 }), [9]);
+});
