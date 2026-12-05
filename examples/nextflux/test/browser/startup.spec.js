@@ -972,3 +972,57 @@ for (const [layout, width, height] of [["outer portrait", 393, 852], ["inner por
     await expect(toggle).toBeFocused();
   });
 }
+
+for (const mode of ["add", "edit"]) {
+  test(mode + " feed submits its category and advanced rules through the native network", async ({ page }) => {
+    await installNativeBoundary(page, {
+      auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
+      settings: { ...STORED_SETTINGS, syncInterval: "0" },
+    });
+    await page.goto(PRODUCTION_URL);
+    await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+    await expect(page.locator("#splash-screen")).toHaveCount(0);
+    await page.evaluate(async (mode) => {
+      const { feeds, categories } = await import("/src/stores/feedsStore.js");
+      const modals = await import("/src/stores/modalStore.js");
+      categories.set([{ id: 5, title: "Fixture category" }]);
+      const url = "https://example.test/feed.xml";
+      const rules = { scraper_rules: ".old", keeplist_rules: "", blocklist_rules: "", rewrite_rules: "" };
+      feeds.set([{ id: 12, title: "Fixture", url, categoryId: 5, crawler: false, hide_globally: false, ...rules }]);
+      const original = window.ToolBox.network.request;
+      window.ToolBox.network.request = async (request) => {
+        const path = new URL(request.url).pathname;
+        if (path === "/v1/discover") return { status: 200, body: JSON.stringify([{ title: "Fixture", url }]) };
+        if ((path === "/v1/feeds" && request.method === "POST") || (path === "/v1/feeds/12" && request.method === "PUT")) {
+          window.__submittedFeed = JSON.parse(request.body);
+          return { status: 200, body: '{"feed_id":12}' };
+        }
+        return original(request);
+      };
+      if (mode === "add") modals.addFeedModalOpen.set(true);
+      else {
+        modals.currentFeedId.set(12);
+        modals.editFeedModalOpen.set(true);
+      }
+    }, mode);
+    const dialog = page.getByRole("dialog");
+    if (mode === "add") {
+      await dialog.getByRole("textbox").fill("https://example.test");
+      await dialog.getByRole("button", { name: "搜索" }).click();
+      await dialog.getByRole("button", { name: /分类/ }).click();
+      await page.getByRole("option", { name: "Fixture category" }).click();
+    }
+    await dialog.getByRole("button", { name: "高级选项" }).click();
+    const input = (name) => dialog.locator('[name="' + name + '"]');
+    await expect(input("scraper_rules")).toHaveValue(mode === "edit" ? ".old" : "");
+    const rules = { scraper_rules: ".article", keeplist_rules: "keep", blocklist_rules: "block", rewrite_rules: "rule1\nrule2" };
+    for (const [name, value] of Object.entries(rules)) await input(name).fill(value);
+    await dialog.getByText("抓取原始内容", { exact: true }).click();
+    const hide = dialog.getByText("隐藏订阅", { exact: true });
+    if (mode === "edit") await hide.click();
+    else await expect(hide).toHaveCount(0);
+    await page.locator('button[form="' + mode + '-feed-form"]').click();
+    const expected = mode === "edit" ? { title: "Fixture", hide_globally: true } : { feed_url: "https://example.test/feed.xml" };
+    await expect.poll(() => page.evaluate(() => window.__submittedFeed)).toEqual({ ...expected, category_id: 5, crawler: true, ...rules });
+  });
+}

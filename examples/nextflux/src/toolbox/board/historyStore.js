@@ -5,8 +5,7 @@ import { syncCommitted } from "@/stores/syncStore.js";
 import { getArticleIds, getCachedArticleMetadata, getFeeds, getLastSyncTime } from "@/db/storage.js";
 import { streamChat } from "@/api/openai.js";
 import { runtimeClosing, runtimeForeground } from "../foreground.js";
-import { dedupeArticles } from "../dedupe.mjs";
-import { arrivedAt, boardArticleIds, digestMessages } from "./board.mjs";
+import { boardArticle, boardArticleIds, digestMessages, rankedUnread } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { createReportManager } from "./report-manager.mjs";
@@ -36,12 +35,12 @@ async function selectArticles(ids) {
   const s = settingsState.get();
   const feeds = new Map((await getFeeds()).filter((feed) => s.showHiddenFeeds || !feed.hide_globally)
     .map((feed) => [feed.id, feed]));
-  const rows = (await getCachedArticleMetadata({ ids, filter: "unread" }))
-    .filter((row) => row.status === "unread" && feeds.has(row.feedId))
-    .sort((a, b) => arrivedAt(b) - arrivedAt(a) || b.id - a.id);
-  return dedupeArticles(rows, { enabled: s.hideDuplicateArticles !== false, match: s.duplicateMatch || "either" })
-    .map((row) => ({ id: row.id, title: row.titleText || row.title || "", feedTitle: feeds.get(row.feedId)?.title || "",
-      url: row.url || "", text: row.previewText || "", published_at: row.published_at, created_at: row.created_at }));
+  const rows = await getCachedArticleMetadata({ ids, filter: "unread" });
+  return rankedUnread(rows, {
+    isVisibleFeed: (id) => feeds.has(id),
+    hideDuplicates: s.hideDuplicateArticles !== false,
+    duplicateMatch: s.duplicateMatch,
+  }).map((row) => boardArticle(row, feeds));
 }
 export async function initializeBoardHistory({ refresh = true } = {}) {
   const key = accountKey();

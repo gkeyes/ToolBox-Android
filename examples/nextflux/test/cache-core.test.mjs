@@ -357,3 +357,16 @@ test("checkpoint-only syncs leave the idle collector asleep after its startup sw
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(reads, 0);
 });
+
+test("catalog search includes hidden subscriptions only on request and excludes orphaned articles", async () => {
+  const cache = createArticleCache(memoryStorage(), { autoGc: false, digest });
+  const token = await cache.prepareSync({ account: ACCOUNT, syncedAt: SYNCED_AT });
+  await cache.applySyncBatch(token, [7, 8, 9].map(feedId => article({ id: feedId, feedId })));
+  await cache.commitSync(token, { feeds: [FEED, { ...FEED, id: 8, hide_globally: true }], categories: [CATEGORY] });
+  for (const [catalogScope, expected] of [["visible", [7]], ["all", [8, 7]]]) {
+    const query = await cache.openQuery({ catalogScope, keyword: "缓存" });
+    const page = await cache.readQueryPage(query.queryId, 1);
+    assert.deepEqual(page.items.map(row => row.id), expected);
+    await cache.closeQuery(query.queryId);
+  }
+});

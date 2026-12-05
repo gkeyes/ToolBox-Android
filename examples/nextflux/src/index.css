@@ -27,92 +27,62 @@
     --shadow-custom-btn: none;
   }
 
-  [data-theme="stone"] {
+  /* Shared light-theme roles; each palette supplies its own colors below. */
+  [data-theme="stone"],
+  [data-theme="leaf"] {
     color-scheme: light;
-    /* Primitive Colors (Do not change between light and dark) */
     --white: oklch(100% 0 0);
     --black: oklch(0% 0 0);
     --snow: oklch(0.9911 0 0);
-    --eclipse: rgb(66, 64, 59);
-    /* Base Colors */
-    --background: rgb(227, 224, 219);
     --foreground: var(--eclipse);
-    /* Surface: Used for non-overlay components */
-    --surface: rgb(243, 241, 235);
     --surface-foreground: var(--foreground);
-    /* Overlay: Used for floating/overlay components */
-    --overlay: rgb(244, 241, 236);
     --overlay-foreground: var(--foreground);
-    --muted: rgb(122, 119, 115);
-    --scrollbar: oklch(87.1% 0.006 286.286);
-    --default: rgb(220, 217, 213);
     --default-foreground: var(--eclipse);
-    /* Ocean accent */
-    --accent: rgb(216, 94.007, 74.996);
     --accent-foreground: var(--snow);
-    /* Form Field Defaults */
-    --field-background: rgb(244, 241, 236);
     --field-foreground: var(--foreground);
     --field-placeholder: var(--muted);
     --field-border: transparent;
-    /* Status (kept compatible) */
-    --success: oklch(0.7329 0.1935 150.81);
-    --success-foreground: var(--eclipse);
-    --warning: oklch(0.7819 0.1585 72.33);
     --warning-foreground: var(--eclipse);
-    --danger: rgb(216, 94.007, 74.996);
     --danger-foreground: var(--snow);
-    /* Component Colors */
     --segment: var(--white);
     --segment-foreground: var(--foreground);
-    /* Misc */
-    --border: rgb(197, 195, 190);
-    --separator: rgb(220, 217, 213);
     --focus: var(--accent);
   }
 
+  [data-theme="stone"] {
+    --eclipse: rgb(66, 64, 59);
+    --background: rgb(227, 224, 219);
+    --surface: rgb(243, 241, 235);
+    --overlay: rgb(244, 241, 236);
+    --muted: rgb(122, 119, 115);
+    --scrollbar: oklch(87.1% 0.006 286.286);
+    --default: rgb(220, 217, 213);
+    --accent: rgb(216, 94.007, 74.996);
+    --field-background: rgb(244, 241, 236);
+    --success: oklch(0.7329 0.1935 150.81);
+    --success-foreground: var(--eclipse);
+    --warning: oklch(0.7819 0.1585 72.33);
+    --danger: rgb(216, 94.007, 74.996);
+    --border: rgb(197, 195, 190);
+    --separator: rgb(220, 217, 213);
+  }
+
   [data-theme="leaf"] {
-    color-scheme: light;
-    /* Primitive Colors */
-    --white: oklch(100% 0 0);
-    --black: oklch(0% 0 0);
-    --snow: oklch(0.9911 0 0);
     --eclipse: rgb(54, 67, 54);
-    /* Base Colors */
     --background: rgb(223, 231, 225);
-    --foreground: var(--eclipse);
-    /* Surface: Used for non-overlay components */
     --surface: rgb(236, 244, 238);
-    --surface-foreground: var(--foreground);
-    /* Overlay: Used for floating/overlay components */
     --overlay: rgb(236, 244, 238);
-    --overlay-foreground: var(--foreground);
     --muted: rgb(82, 92, 85);
     --scrollbar: oklch(80% 0.03 145);
     --default: rgba(0, 0, 0, 0.05);
-    --default-foreground: var(--eclipse);
-    /* Ocean accent */
     --accent: rgb(53, 117, 74);
-    --accent-foreground: var(--snow);
-    /* Form Field Defaults */
     --field-background: rgb(236, 244, 238);
-    --field-foreground: var(--foreground);
-    --field-placeholder: var(--muted);
-    --field-border: transparent;
-    /* Status (kept compatible) */
     --success: oklch(0.65 0.2 145);
     --success-foreground: var(--snow);
     --warning: oklch(0.75 0.18 85);
-    --warning-foreground: var(--eclipse);
     --danger: oklch(0.55 0.22 25);
-    --danger-foreground: var(--snow);
-    /* Component Colors */
-    --segment: var(--white);
-    --segment-foreground: var(--foreground);
-    /* Misc */
     --border: rgba(0, 0, 0, 0.05);
     --separator: rgba(0, 0, 0, 0.07);
-    --focus: var(--accent);
   }
 
   [data-theme="nord-dark"] {

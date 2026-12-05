@@ -1,3 +1,4 @@
+import ReaderToolbarButton from "./ReaderToolbarButton.jsx";
 import { shareText } from "@/toolbox/actions.js";
 import ArticleTitleFilterButton from "./ArticleTitleFilterButton.jsx";
 import FullTextAdaptButton from "./FullTextAdaptButton.jsx";
@@ -243,90 +244,50 @@ function ActionButtons() {
           </Tooltip.Content>
         </Tooltip>
         <div className="reader-article-navigation hidden shrink-0 items-center gap-1 md:flex">
-          <Tooltip delay={0}>
-            <Button
-              className="nextflux-toolbar-button"
-              aria-label={t("common.previous")}
-              onPress={handlePrevious}
-              isDisabled={currentIndex <= 0}
-              isIconOnly
-              size="sm"
-              variant="ghost"
-            >
-              <ArrowLeft className="h-4 w-4 text-muted" />
-            </Button>
-            <Tooltip.Content showArrow>
-              <Tooltip.Arrow />
-              {t("common.previous")}
-            </Tooltip.Content>
-          </Tooltip>
-          <Tooltip delay={0}>
-            <Button
-              className="nextflux-toolbar-button"
-              aria-label={t("common.next")}
-              onPress={handleNext}
-              isDisabled={currentIndex >= $articles.length - 1}
-              isIconOnly
-              size="sm"
-              variant="ghost"
-            >
-              <ArrowRight className="h-4 w-4 text-muted" />
-            </Button>
-            <Tooltip.Content showArrow>
-              <Tooltip.Arrow />
-              {t("common.next")}
-            </Tooltip.Content>
-          </Tooltip>
+          <ReaderToolbarButton
+            label={t("common.previous")}
+            onPress={handlePrevious}
+            isDisabled={currentIndex <= 0}
+          >
+            <ArrowLeft className="h-4 w-4 text-muted" />
+          </ReaderToolbarButton>
+          <ReaderToolbarButton
+            label={t("common.next")}
+            onPress={handleNext}
+            isDisabled={currentIndex >= $articles.length - 1}
+          >
+            <ArrowRight className="h-4 w-4 text-muted" />
+          </ReaderToolbarButton>
         </div>
         <div className="nextflux-toolbar-groups ml-auto min-w-0 flex-1">
           {/* Lower-frequency actions: inline on wide screens; on phones these
               buttons are hidden and reached through the "More" sheet, which
               presses them so their own dialogs and notices keep working. */}
           <div className="reader-secondary nextflux-toolbar-group" aria-label="更多功能">
-            <Tooltip delay={0}>
-              <Button
-                className="nextflux-toolbar-button"
-                aria-label={$activeArticle?.status === "read" ? t("common.unread") : t("common.read")}
-                onPress={() => handleMarkStatus($activeArticle)}
-                variant="ghost"
-                isIconOnly
-                size="sm"
-              >
-                {$activeArticle?.status === "unread" ? (
-                  <CircleDot className="size-4 text-muted" />
-                ) : (
-                  <Circle className="size-4 text-muted" />
-                )}
-              </Button>
-              <Tooltip.Content showArrow>
-                <Tooltip.Arrow />
-                {$activeArticle?.status === "read" ? t("common.unread") : t("common.read")}
-              </Tooltip.Content>
-            </Tooltip>
+            <ReaderToolbarButton
+              label={$activeArticle?.status === "read" ? t("common.unread") : t("common.read")}
+              onPress={() => handleMarkStatus($activeArticle)}
+            >
+              {$activeArticle?.status === "unread" ? (
+                <CircleDot className="size-4 text-muted" />
+              ) : (
+                <Circle className="size-4 text-muted" />
+              )}
+            </ReaderToolbarButton>
             <ArticleTitleFilterButton />
             <FullTextAdaptButton />
             {$hasIntegrations && (
-              <Tooltip delay={0}>
-                <Button
-                  className="nextflux-toolbar-button"
-                  aria-label={t("articleView.saveToThirdParty")}
-                  variant="ghost"
-                  isIconOnly
-                  size="sm"
-                  onPress={handleSaveToThirdParty}
-                  isPending={saveLoading}
-                >
-                  {saveLoading ? (
-                    <Spinner color="current" size="sm" />
-                  ) : (
-                    <CloudUpload className="size-4 text-muted" />
-                  )}
-                </Button>
-                <Tooltip.Content showArrow>
-                  <Tooltip.Arrow />
-                  {t("articleView.saveToThirdParty")}
-                </Tooltip.Content>
-              </Tooltip>
+              <ReaderToolbarButton
+                label={t("articleView.saveToThirdParty")}
+                onPress={handleSaveToThirdParty}
+                isPending={saveLoading}
+              >
+                {saveLoading ? (
+                  <Spinner color="current" size="sm" />
+                ) : (
+                  <CloudUpload className="size-4 text-muted" />
+                )}
+              </ReaderToolbarButton>
             )}
           </div>
         </div>
@@ -335,52 +296,32 @@ function ActionButtons() {
           the bottom with text labels; on wide screens it sits in this bar. */}
       <div className="reader-dock" role="toolbar" aria-label="文章操作">
         <div className="nextflux-toolbar-group nextflux-toolbar-group-native" aria-label="默认功能">
-          <Tooltip delay={0}>
-            <Button
-              className="nextflux-toolbar-button"
-              aria-label={fullTextLabel}
-              onPress={() => handleToggleContent($activeArticle)}
-              variant="ghost"
-              isIconOnly
-              size="sm"
-            >
-              {fetchLoading ? (
-                <Spinner color="current" size="sm" />
-              ) : (
-                <FileText
-                  className={cn(
-                    "size-4",
-                    $activeArticle?.shownOriginal ? "text-accent" : "text-muted",
-                  )}
-                />
-              )}
-            </Button>
-            <Tooltip.Content showArrow>
-              <Tooltip.Arrow />
-              {fullTextLabel}
-            </Tooltip.Content>
-          </Tooltip>
+          <ReaderToolbarButton
+            label={fullTextLabel}
+            onPress={() => handleToggleContent($activeArticle)}
+          >
+            {fetchLoading ? (
+              <Spinner color="current" size="sm" />
+            ) : (
+              <FileText
+                className={cn(
+                  "size-4",
+                  $activeArticle?.shownOriginal ? "text-accent" : "text-muted",
+                )}
+              />
+            )}
+          </ReaderToolbarButton>
 
-          <Tooltip delay={0}>
-            <Button
-              className="nextflux-toolbar-button"
-              aria-label={$activeArticle?.starred === 1 ? t("common.unstar") : t("common.star")}
-              ref={buttonRef}
-              variant="ghost"
-              isIconOnly
-              size="sm"
-              onPress={() => {
-                $activeArticle?.starred === 0 && Confetti(buttonRef);
-                handleToggleStar($activeArticle);
-              }}
-            >
-              <Star className={`size-4 ${$activeArticle?.starred === 1 ? "fill-current text-accent" : "text-muted"}`} />
-            </Button>
-            <Tooltip.Content showArrow>
-              <Tooltip.Arrow />
-              {$activeArticle?.starred === 1 ? t("common.unstar") : t("common.star")}
-            </Tooltip.Content>
-          </Tooltip>
+          <ReaderToolbarButton
+            label={$activeArticle?.starred === 1 ? t("common.unstar") : t("common.star")}
+            ref={buttonRef}
+            onPress={() => {
+              $activeArticle?.starred === 0 && Confetti(buttonRef);
+              handleToggleStar($activeArticle);
+            }}
+          >
+            <Star className={`size-4 ${$activeArticle?.starred === 1 ? "fill-current text-accent" : "text-muted"}`} />
+          </ReaderToolbarButton>
         </div>
 
         <div className="nextflux-toolbar-group nextflux-toolbar-group-ai" aria-label="AI 功能">
@@ -418,22 +359,12 @@ function ActionButtons() {
         </div>
 
         <div className="nextflux-toolbar-group nextflux-toolbar-group-system" aria-label="系统功能">
-          <Tooltip delay={0}>
-            <Button
-              className="nextflux-toolbar-button"
-              aria-label={t("common.share")}
-              variant="ghost"
-              isIconOnly
-              size="sm"
-              onPress={handleShare}
-            >
-              <Share className="size-4 text-muted" />
-            </Button>
-            <Tooltip.Content showArrow>
-              <Tooltip.Arrow />
-              {t("common.share")}
-            </Tooltip.Content>
-          </Tooltip>
+          <ReaderToolbarButton
+            label={t("common.share")}
+            onPress={handleShare}
+          >
+            <Share className="size-4 text-muted" />
+          </ReaderToolbarButton>
           <Button
             className="nextflux-toolbar-button reader-more-button"
             aria-label="更多"

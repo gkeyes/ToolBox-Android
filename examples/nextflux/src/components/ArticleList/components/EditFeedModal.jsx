@@ -1,23 +1,17 @@
+import SaveFormButtons from "@/components/ui/SaveFormButtons.jsx";
 import { copyText } from "@/toolbox/actions.js";
 import {
   Button,
-  Checkbox,
   Input,
-  Link,
-  Select,
   Label,
-  ListBox,
-  TextArea,
   Form,
   Fieldset,
-  Description,
   FieldGroup,
   TextField,
   FieldError,
-  Spinner,
   InputGroup,
 } from "@heroui/react";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useStore } from "@nanostores/react";
 import { categories, feeds } from "@/stores/feedsStore";
@@ -25,14 +19,10 @@ import { editFeedModalOpen, currentFeedId } from "@/stores/modalStore";
 import { useParams } from "react-router";
 import minifluxAPI from "@/api/miniflux";
 import { backgroundSync, refreshSingleFeed, requestForegroundPriority } from "@/stores/syncStore";
-import { Check, Copy, ChevronDown } from "lucide-react";
+import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import CustomModal from "@/components/ui/CustomModal.jsx";
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from "@/components/ui/collapsible";
+import { AdvancedFeedFields, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
 
 export default function EditFeedModal() {
   const { t } = useTranslation();
@@ -58,44 +48,20 @@ export default function EditFeedModal() {
     rewrite_rules: "",
   });
 
-  useEffect(() => {
-    if (feedId) {
-      const feed = $feeds.find((f) => f.id === parseInt(feedId));
-      if (feed) {
-        setFormData({
-          title: feed.title,
-          category_id: feed.categoryId,
-          hide_globally: feed.hide_globally,
-          crawler: feed.crawler,
-          scraper_rules: feed.scraper_rules,
-          keeplist_rules: feed.keeplist_rules,
-          blocklist_rules: feed.blocklist_rules,
-          rewrite_rules: feed.rewrite_rules,
-        });
-        setFeedUrl(feed.url);
-      }
-    }
+  const resetFromFeed = useCallback(() => {
+    const feed = $feeds.find((item) => item.id === parseInt(feedId));
+    if (!feed) return;
+    const { title, categoryId, hide_globally, crawler, scraper_rules, keeplist_rules, blocklist_rules, rewrite_rules } = feed;
+    setFormData({ title, category_id: categoryId, hide_globally, crawler, scraper_rules, keeplist_rules, blocklist_rules, rewrite_rules });
+    setFeedUrl(feed.url);
   }, [feedId, $feeds]);
+
+  useEffect(resetFromFeed, [resetFromFeed]);
 
   const onClose = () => {
     editFeedModalOpen.set(false);
-    currentFeedId.set(null); // 清除 store 中的 feedId
-    if (feedId) {
-      const feed = $feeds.find((f) => f.id === parseInt(feedId));
-      if (feed) {
-        setFormData({
-          title: feed.title,
-          category_id: feed.categoryId,
-          hide_globally: feed.hide_globally,
-          crawler: feed.crawler,
-          scraper_rules: feed.scraper_rules,
-          keeplist_rules: feed.keeplist_rules,
-          blocklist_rules: feed.blocklist_rules,
-          rewrite_rules: feed.rewrite_rules,
-        });
-        setFeedUrl(feed.url);
-      }
-    }
+    currentFeedId.set(null);
+    resetFromFeed();
   };
 
   const handleSubmit = async (e) => {
@@ -120,22 +86,7 @@ export default function EditFeedModal() {
       open={$editFeedModalOpen}
       onOpenChange={onClose}
       title={t("articleList.editFeed")}
-      footer={
-        <>
-          <Button variant="tertiary" onPress={onClose} fullWidth>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="edit-feed-form"
-            isPending={loading}
-            fullWidth
-          >
-            {loading && <Spinner color="current" size="sm" />}
-            {t("common.save")}
-          </Button>
-        </>
-      }
+      footer={<SaveFormButtons form="edit-feed-form" loading={loading} onClose={onClose} />}
     >
       <div className="w-full px-4 pb-4">
         <Form id="edit-feed-form" className="w-full" onSubmit={handleSubmit}>
@@ -152,40 +103,11 @@ export default function EditFeedModal() {
                 />
                 <FieldError>{t("feed.feedTitlePlaceholder")}</FieldError>
               </TextField>
-              <Select
-                isRequired
-                variant="secondary"
-                placeholder={t("feed.feedCategoryPlaceholder")}
-                value={
-                  formData.category_id === "" ? null : formData.category_id
-                }
-                onChange={(value) =>
-                  setFormData({
-                    ...formData,
-                    category_id: value == null ? "" : Number(value),
-                  })
-                }
-              >
-                <Label>{t("feed.feedCategory")}</Label>
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {$categories.map((category) => (
-                      <ListBox.Item
-                        key={category.id}
-                        id={category.id}
-                        textValue={category.title}
-                      >
-                        {category.title}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
+              <FeedCategorySelect
+                categories={$categories}
+                value={formData.category_id === "" ? null : formData.category_id}
+                onChange={(category_id) => setFormData((current) => ({ ...current, category_id }))}
+              />
               <TextField fullWidth variant="secondary" name="feedUrl">
                 <Label>{t("feed.feedUrl")}</Label>
                 <InputGroup>
@@ -212,156 +134,8 @@ export default function EditFeedModal() {
                   </InputGroup.Suffix>
                 </InputGroup>
               </TextField>
-              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="outline"
-                    fullWidth
-                    className="nf-advanced-toggle flex justify-between rounded-field px-3 text-muted"
-                  >
-                    {t("feed.advancedOptions")}
-                    <ChevronDown
-                      className={`size-4 transition-transform duration-[var(--ds-dur-spatial)] ease-[var(--ds-ease-spatial)] ${advancedOpen ? "rotate-180" : ""}`}
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="overflow-visible">
-                  <div className="flex flex-col gap-4 pt-2">
-                    <TextField name="scraper_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#scraper-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedScraperRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedScraperRulesPlaceholder")}
-                        value={formData.scraper_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            scraper_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="keeplist_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#feed-filtering-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedKeeplistRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedKeeplistRulesPlaceholder")}
-                        value={formData.keeplist_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            keeplist_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="blocklist_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#feed-filtering-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedBlocklistRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedBlocklistRulesPlaceholder")}
-                        value={formData.blocklist_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            blocklist_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="rewrite_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#rewrite-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedRewriteRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <TextArea
-                        placeholder={t("feed.feedRewriteRulesPlaceholder")}
-                        value={formData.rewrite_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            rewrite_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <Checkbox
-                      value="crawler"
-                      variant="secondary"
-                      isSelected={formData.crawler}
-                      onChange={(value) =>
-                        setFormData({ ...formData, crawler: value })
-                      }
-                    >
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      <Checkbox.Content>
-                        <Label>{t("feed.feedCrawler")}</Label>
-                        <Description>
-                          {t("feed.feedCrawlerDescription")}
-                        </Description>
-                      </Checkbox.Content>
-                    </Checkbox>
-                    <Checkbox
-                      value="hide_globally"
-                      variant="secondary"
-                      isSelected={formData.hide_globally}
-                      onChange={(value) =>
-                        setFormData({ ...formData, hide_globally: value })
-                      }
-                    >
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      <Checkbox.Content>
-                        <Label>{t("feed.feedHide")}</Label>
-                        <Description>
-                          {t("feed.feedHideDescription")}
-                        </Description>
-                      </Checkbox.Content>
-                    </Checkbox>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
+              <AdvancedFeedFields open={advancedOpen} onOpenChange={setAdvancedOpen}
+                form={formData} setForm={setFormData} showHideOption />
             </FieldGroup>
           </Fieldset>
         </Form>

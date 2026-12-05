@@ -1,3 +1,4 @@
+import { failure, restoreError, serializeError } from "./cache-errors.js";
 import { createArticleCache } from "./cache.js";
 
 const CACHE_METHODS = new Set([
@@ -9,40 +10,6 @@ const CACHE_METHODS = new Set([
 let storageSequence = 0;
 let terminalError;
 const pendingStorage = new Map();
-
-function failure(code, message, cause) {
-  const error = new Error(message);
-  error.code = code;
-  if (cause !== undefined) error.cause = cause;
-  return error;
-}
-
-function serializeError(error, depth = 0) {
-  const result = {
-    name: typeof error?.name === "string" ? error.name : "Error",
-    message: typeof error?.message === "string" ? error.message : String(error ?? "未知错误"),
-  };
-  if (typeof error?.code === "string") result.code = error.code;
-  if (error?.cause !== undefined && depth < 4) {
-    const cause = error.cause;
-    result.cause = cause !== null && typeof cause === "object"
-      ? serializeError(cause, depth + 1)
-      : typeof cause === "string" || typeof cause === "number" || typeof cause === "boolean" || cause === null
-        ? cause : String(cause);
-  }
-  return result;
-}
-
-function restoreError(value, depth = 0) {
-  const error = new Error(typeof value?.message === "string" ? value.message : "阅读缓存存储失败，请重试。");
-  if (typeof value?.name === "string") error.name = value.name;
-  if (typeof value?.code === "string") error.code = value.code;
-  if (value?.cause !== undefined && depth < 4) {
-    error.cause = value.cause !== null && typeof value.cause === "object"
-      ? restoreError(value.cause, depth + 1) : value.cause;
-  }
-  return error;
-}
 
 function stop(error) {
   if (terminalError) return;
@@ -110,7 +77,7 @@ self.addEventListener("message", ({ data }) => {
   if (!operation) return;
   pendingStorage.delete(data.id);
   if (data.ok === true) operation.resolve(data.value);
-  else if (data.ok === false) operation.reject(restoreError(data.error));
+  else if (data.ok === false) operation.reject(restoreError(data.error, "阅读缓存存储失败，请重试。"));
   else operation.reject(failure("INVALID_REQUEST", "缓存存储结果无效，请重新打开工具后重试。"));
 });
 

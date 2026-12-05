@@ -5,7 +5,7 @@ import { authState } from "@/stores/authStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
 import { markArticlesAsRead } from "@/stores/articlesStore.js";
 import { streamChat } from "@/api/openai.js";
-import { boardArticleIds, digestMessages, startOfDay, todaysUnread } from "./board.mjs";
+import { boardArticle, boardArticleIds, digestMessages, startOfDay, todaysUnread } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { runtimeClosing } from "../foreground.js";
@@ -92,13 +92,7 @@ async function todaysArticles() {
     hideDuplicates: settings.hideDuplicateArticles !== false,
     duplicateMatch: settings.duplicateMatch,
   });
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.titleText || row.title || "",
-    feedTitle: feeds.get(row.feedId)?.title || "",
-    text: row.previewText || "",
-    url: row.url || "", published_at: row.published_at, created_at: row.created_at,
-  }));
+  return rows.map((row) => boardArticle(row, feeds));
 }
 
 // Builds today's board. With `onlyIfNew`, it does nothing unless today's

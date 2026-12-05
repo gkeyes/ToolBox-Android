@@ -1,4 +1,5 @@
-import { Button, Slider, Spinner, Tooltip } from "@heroui/react";
+import ReaderToolbarButton from "./ReaderToolbarButton.jsx";
+import { Button, Slider, Spinner } from "@heroui/react";
 import { useStore } from "@nanostores/react";
 import {
   RotateCcw,
@@ -45,26 +46,16 @@ export function ArticleSpeechButton({ article }) {
   };
 
   return (
-    <Tooltip delay={0}>
-      <Button
-        className="nextflux-toolbar-button"
-        aria-label={label}
-        onPress={handlePress}
-        variant="ghost"
-        isIconOnly
-        size="sm"
-      >
-        {busy ? <Spinner color="current" size="sm" /> : playing ? (
-          <Pause className="size-4 text-accent" />
-        ) : (
-          <AudioLines className={`size-4 ${phase !== "idle" ? "text-accent" : "text-muted"}`} />
-        )}
-      </Button>
-      <Tooltip.Content showArrow>
-        <Tooltip.Arrow />
-        {label}
-      </Tooltip.Content>
-    </Tooltip>
+    <ReaderToolbarButton
+      label={label}
+      onPress={handlePress}
+    >
+      {busy ? <Spinner color="current" size="sm" /> : playing ? (
+        <Pause className="size-4 text-accent" />
+      ) : (
+        <AudioLines className={`size-4 ${phase !== "idle" ? "text-accent" : "text-muted"}`} />
+      )}
+    </ReaderToolbarButton>
   );
 }
 

@@ -13,68 +13,24 @@ import {
 import minifluxAPI from "@/api/miniflux";
 import { loadBestFullText } from "@/reading/fulltext.mjs";
 
-// 处理文章状态更新
-export const handleMarkStatus = async (article) => {
-  try {
-    await updateArticleStatus(article);
-  } catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
-
-// Automatic reading events have an explicit target. Re-entering a virtualized
-// card cannot turn an acknowledged read back into unread.
-export const handleMarkRead = async (article) => {
-  try { await queueArticleRead(article); }
-  catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
-
-// 处理文章星标状态更新
-export const handleToggleStar = async (article) => {
-  try {
-    await updateArticleStarred(article);
-  } catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
-
-// 处理标记所有文章为已读
-export const handleMarkAllRead = async (type, id) => {
-  try {
-    switch (type) {
-      case "feed":
-        await markAllAsRead("feed", id);
-        break;
-      case "category":
-        await markAllAsRead("category", id);
-        break;
-      default:
-        await markAllAsRead();
+function articleAction(operation) {
+  return async (...args) => {
+    try {
+      await operation(...args);
+    } catch (error) {
+      if (error.code !== "ACCOUNT_CHANGED") toast.error(error.message || "操作失败，请检查网络后重试。");
     }
-  } catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
+  };
+}
 
-// 处理标记上方文章为已读
-export const handleMarkAboveAsRead = async (articleId) => {
-  try {
-    await markAboveAsRead(articleId);
-  } catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
-
-// 处理标记下方文章为已读
-export const handleMarkBelowAsRead = async (articleId) => {
-  try {
-    await markBelowAsRead(articleId);
-  } catch (err) {
-    if (err.code !== "ACCOUNT_CHANGED") toast.error(err.message || "操作失败，请检查网络后重试。");
-  }
-};
+export const handleMarkStatus = articleAction(updateArticleStatus);
+// Automatic reads have an explicit target, even when a virtualized card re-enters.
+export const handleMarkRead = articleAction(queueArticleRead);
+export const handleToggleStar = articleAction(updateArticleStarred);
+export const handleMarkAboveAsRead = articleAction(markAboveAsRead);
+export const handleMarkBelowAsRead = articleAction(markBelowAsRead);
+export const handleMarkAllRead = articleAction((type, id) =>
+  type === "feed" || type === "category" ? markAllAsRead(type, id) : markAllAsRead());
 
 let fullTextRequest = null;
 

@@ -609,13 +609,36 @@ export function createArticleCache(storage, options = {}) {
     return select(snapshot);
   }
   const matches = (row, query = {}) => (!query.feedIds || query.feedIds.has(row.feedId)) &&
-    (!query.ids || query.ids.has(row.id)) && (query.filter === "unread" ? row.status === "unread" :
+    (query.filter === "unread" ? row.status === "unread" :
       query.filter === "starred" ? row.starred === 1 : row.status !== "removed") &&
     (query.statusNot === undefined || row.status !== query.statusNot) &&
     (!query.keyword || row.title?.toLowerCase().includes(query.keyword));
-  const selectedRows = (current, wanted) => wanted.ids
-    ? [...wanted.ids].map((id) => current.maps.articles.get(id)).filter(Boolean) : current.maps.articles.values();
-  const criteria = (query = {}) => ({ ...query, keyword: query.keyword?.toLowerCase(), feedIds: query.feedIds ? new Set(query.feedIds) : null, ids: query.ids ? new Set(query.ids) : null });
+  // Scan the requested IDs or the full snapshot once. ID-only callers never
+  // need an intermediate array of article rows.
+  function matchingRows(current, query = {}, idsOnly = false) {
+    const wanted = {
+      ...query,
+      keyword: query.keyword?.toLowerCase(),
+      feedIds: query.feedIds ? new Set(query.feedIds) : null,
+      ids: query.ids ? new Set(query.ids) : null,
+    };
+    // Search only subscribed feeds. Resolve them in the same worker snapshot
+    // as the articles so typing does not copy the feed catalogue across threads.
+    if (query.catalogScope === "all") wanted.feedIds = current.maps.feeds;
+    if (query.catalogScope === "visible") {
+      wanted.feedIds = new Set();
+      for (const feed of current.maps.feeds.values()) {
+        if (!feed.hide_globally) wanted.feedIds.add(feed.id);
+      }
+    }
+    const articles = current.maps.articles;
+    const result = [];
+    for (const candidate of wanted.ids ?? articles.values()) {
+      const row = wanted.ids ? articles.get(candidate) : candidate;
+      if (row && matches(row, wanted)) result.push(idsOnly ? row.id : row);
+    }
+    return result;
+  }
   function countValue(current, feedIds) {
     if (!countIndexes.has(current)) {
       options.onIndexBuild?.({ kind: "counts", rows: current.maps.articles.size });
@@ -1119,13 +1142,11 @@ export function createArticleCache(storage, options = {}) {
       return publicRow(snapshot.maps.articles.get(Number(id)));
     },
     async selectIds(query) {
-      const wanted = criteria(query);
-      return selectSnapshot((current) => [...selectedRows(current, wanted)].filter((row) => matches(row, wanted)).map((row) => row.id));
+      return selectSnapshot((current) => matchingRows(current, query, true));
     },
     async selectMetadata(query) {
       const expectedEpoch = epoch;
-      const wanted = criteria(query);
-      const ids = await selectSnapshot((current) => [...selectedRows(current, wanted)].filter((row) => matches(row, wanted)).map((row) => row.id));
+      const ids = await selectSnapshot((current) => matchingRows(current, query, true));
       await ensureArticleMetadata(ids);
       checkEpoch(expectedEpoch);
       return ids.map((id) => publicRow(snapshot.maps.articles.get(id))).filter(Boolean);
@@ -1156,11 +1177,10 @@ export function createArticleCache(storage, options = {}) {
       const expectedEpoch = epoch;
       const current = await readSnapshot();
       checkEpoch(expectedEpoch);
-      const wanted = criteria(query);
       const field = query.field ?? "published_at";
       if (!["published_at", "created_at"].includes(field)) throw fail("文章排序字段无效。", "INVALID_REQUEST");
       const direction = query.direction ?? "desc";
-      const rows = sortRows([...selectedRows(current, wanted)].filter((row) => matches(row, wanted)), field, direction);
+      const rows = sortRows(matchingRows(current, query), field, direction);
       options.onIndexBuild?.({ kind: "query", rows: rows.length });
       // Hidden duplicates leave the ID sequence, so pages, the total and
       // prev/next all follow the shown list. Rows stay untouched in the cache.

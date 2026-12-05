@@ -1,17 +1,13 @@
 import {
   Button,
-  Checkbox,
   Input,
-  Link,
   ScrollShadow,
   Select,
   Label,
   ListBox,
   ListBoxItem,
-  TextArea,
   TextField,
   FieldError,
-  Description,
   Spinner,
 } from "@heroui/react";
 import { toast } from "sonner";
@@ -23,7 +19,7 @@ import minifluxAPI from "@/api/miniflux";
 import { backgroundSync, refreshSingleFeed, requestForegroundPriority } from "@/stores/syncStore";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Search, Rss, Loader2, ChevronDown } from "lucide-react";
+import { Search, Rss, Loader2 } from "lucide-react";
 import GlassYellow from "@/assets/glass-yellow.svg";
 import {
   SiYoutube,
@@ -34,11 +30,17 @@ import CustomModal from "@/components/ui/CustomModal.jsx";
 import { motion, AnimatePresence } from "framer-motion";
 import { Podcast } from "lucide-react";
 import ResultListbox from "./ResultListbox";
-import {
-  Collapsible,
-  CollapsibleTrigger,
-  CollapsibleContent,
-} from "@/components/ui/collapsible";
+import { AdvancedFeedFields, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
+
+const EMPTY_FEED = {
+  feed_url: "",
+  category_id: "",
+  crawler: false,
+  scraper_rules: "",
+  keeplist_rules: "",
+  blocklist_rules: "",
+  rewrite_rules: "",
+};
 
 export default function AddFeedModal() {
   const { t } = useTranslation();
@@ -52,15 +54,7 @@ export default function AddFeedModal() {
   const [searching, setSearching] = useState(false); // 调用搜索接口加载状态
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const navigate = useNavigate();
-  const [formData, setFormData] = useState({
-    feed_url: "",
-    category_id: "",
-    crawler: false,
-    scraper_rules: "",
-    keeplist_rules: "",
-    blocklist_rules: "",
-    rewrite_rules: "",
-  });
+  const [formData, setFormData] = useState(EMPTY_FEED);
 
   const supportedTypes = [
     {
@@ -171,15 +165,7 @@ export default function AddFeedModal() {
     setSearchType("feed");
     setSearchQuery("");
     setResults([]);
-    setFormData({
-      feed_url: "",
-      category_id: "",
-      crawler: false,
-      scraper_rules: "",
-      keeplist_rules: "",
-      blocklist_rules: "",
-      rewrite_rules: "",
-    });
+    setFormData(EMPTY_FEED);
   };
 
   const handleSubmit = async (e) => {
@@ -360,170 +346,13 @@ export default function AddFeedModal() {
                 />
                 <FieldError>{t("feed.feedUrlRequired")}</FieldError>
               </TextField>
-              <Select
-                isRequired
-                variant="secondary"
-                placeholder={t("feed.feedCategoryPlaceholder")}
+              <FeedCategorySelect
+                categories={$categories}
                 value={formData.category_id ?? null}
-                onChange={(value) =>
-                  setFormData({
-                    ...formData,
-                    category_id: value == null ? "" : Number(value),
-                  })
-                }
-              >
-                <Label>{t("feed.feedCategory")}</Label>
-                <Select.Trigger>
-                  <Select.Value />
-                  <Select.Indicator />
-                </Select.Trigger>
-                <Select.Popover>
-                  <ListBox>
-                    {$categories.map((category) => (
-                      <ListBox.Item
-                        key={category.id}
-                        id={category.id}
-                        textValue={category.title}
-                      >
-                        {category.title}
-                        <ListBox.ItemIndicator />
-                      </ListBox.Item>
-                    ))}
-                  </ListBox>
-                </Select.Popover>
-              </Select>
-              <Collapsible open={advancedOpen} onOpenChange={setAdvancedOpen}>
-                <CollapsibleTrigger asChild>
-                  <Button
-                    variant="outline"
-                    fullWidth
-                    className="nf-advanced-toggle flex justify-between rounded-field px-3 text-muted"
-                  >
-                    {t("feed.advancedOptions")}
-                    <ChevronDown
-                      className={`size-4 transition-transform duration-[var(--ds-dur-spatial)] ease-[var(--ds-ease-spatial)] ${advancedOpen ? "rotate-180" : ""}`}
-                    />
-                  </Button>
-                </CollapsibleTrigger>
-                <CollapsibleContent className="overflow-visible">
-                  <div className="flex flex-col gap-4 pt-2">
-                    <TextField name="scraper_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#scraper-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedScraperRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedScraperRulesPlaceholder")}
-                        value={formData.scraper_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            scraper_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="keeplist_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#feed-filtering-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedKeeplistRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedKeeplistRulesPlaceholder")}
-                        value={formData.keeplist_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            keeplist_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="blocklist_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#feed-filtering-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedBlocklistRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <Input
-                        placeholder={t("feed.feedBlocklistRulesPlaceholder")}
-                        value={formData.blocklist_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            blocklist_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <TextField name="rewrite_rules" variant="secondary">
-                      <Label>
-                        {
-                          <Link
-                            className="no-underline hover:underline"
-                            href="https://miniflux.app/docs/rules.html#rewrite-rules"
-                            target="_blank"
-                          >
-                            {t("feed.feedRewriteRules")}
-                            <Link.Icon />
-                          </Link>
-                        }
-                      </Label>
-                      <TextArea
-                        placeholder={t("feed.feedRewriteRulesPlaceholder")}
-                        value={formData.rewrite_rules}
-                        onChange={(event) =>
-                          setFormData({
-                            ...formData,
-                            rewrite_rules: event.target.value,
-                          })
-                        }
-                      />
-                    </TextField>
-                    <Checkbox
-                      value="crawler"
-                      variant="secondary"
-                      isSelected={formData.crawler}
-                      onChange={(value) =>
-                        setFormData({ ...formData, crawler: value })
-                      }
-                    >
-                      <Checkbox.Control>
-                        <Checkbox.Indicator />
-                      </Checkbox.Control>
-                      <Checkbox.Content>
-                        <Label>{t("feed.feedCrawler")}</Label>
-                        <Description>
-                          {t("feed.feedCrawlerDescription")}
-                        </Description>
-                      </Checkbox.Content>
-                    </Checkbox>
-                  </div>
-                </CollapsibleContent>
-              </Collapsible>
+                onChange={(category_id) => setFormData((current) => ({ ...current, category_id }))}
+              />
+              <AdvancedFeedFields open={advancedOpen} onOpenChange={setAdvancedOpen}
+                form={formData} setForm={setFormData} />
             </motion.form>
           )}
         </AnimatePresence>

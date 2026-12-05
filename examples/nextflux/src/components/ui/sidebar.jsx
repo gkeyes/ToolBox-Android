@@ -320,56 +320,25 @@ const SidebarInset = React.forwardRef(({ className, ...props }, ref) => {
 });
 SidebarInset.displayName = "SidebarInset";
 
-const SidebarHeader = React.forwardRef(({ className, ...props }, ref) => {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="header"
-      className={cn("flex flex-col gap-2 p-2", className)}
-      {...props}
-    />
-  );
-});
-SidebarHeader.displayName = "SidebarHeader";
+function sidebarPart(Tag, role, classes) {
+  const Part = React.forwardRef(({ className, ...props }, ref) => (
+    <Tag ref={ref} data-sidebar={role} className={cn(classes, className)} {...props} />
+  ));
+  Part.displayName = "Sidebar" + role.split("-").map((word) => word[0].toUpperCase() + word.slice(1)).join("");
+  return Part;
+}
 
-const SidebarFooter = React.forwardRef(({ className, ...props }, ref) => {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="footer"
-      className={cn("flex flex-col gap-2 p-2", className)}
-      {...props}
-    />
-  );
-});
-SidebarFooter.displayName = "SidebarFooter";
+const SidebarHeader = sidebarPart("div", "header",
+  "flex flex-col gap-2 p-2");
 
-const SidebarContent = React.forwardRef(({ className, ...props }, ref) => {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="content"
-      className={cn(
-        "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden",
-        className,
-      )}
-      {...props}
-    />
-  );
-});
-SidebarContent.displayName = "SidebarContent";
+const SidebarFooter = sidebarPart("div", "footer",
+  "flex flex-col gap-2 p-2");
 
-const SidebarGroup = React.forwardRef(({ className, ...props }, ref) => {
-  return (
-    <div
-      ref={ref}
-      data-sidebar="group"
-      className={cn("relative flex w-full min-w-0 flex-col px-3 py-2", className)}
-      {...props}
-    />
-  );
-});
-SidebarGroup.displayName = "SidebarGroup";
+const SidebarContent = sidebarPart("div", "content",
+  "flex min-h-0 flex-1 flex-col gap-2 overflow-auto group-data-[collapsible=icon]:overflow-hidden");
+
+const SidebarGroup = sidebarPart("div", "group",
+  "relative flex w-full min-w-0 flex-col px-3 py-2");
 
 const SidebarGroupLabel = React.forwardRef(
   ({ className, asChild = false, ...props }, ref) => {
@@ -391,35 +360,14 @@ const SidebarGroupLabel = React.forwardRef(
 );
 SidebarGroupLabel.displayName = "SidebarGroupLabel";
 
-const SidebarGroupContent = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    data-sidebar="group-content"
-    className={cn("w-full text-sm", className)}
-    {...props}
-  />
-));
-SidebarGroupContent.displayName = "SidebarGroupContent";
+const SidebarGroupContent = sidebarPart("div", "group-content",
+  "w-full text-sm");
 
-const SidebarMenu = React.forwardRef(({ className, ...props }, ref) => (
-  <ul
-    ref={ref}
-    data-sidebar="menu"
-    className={cn("sidebar-menu flex w-full min-w-0 flex-col gap-0.5", className)}
-    {...props}
-  />
-));
-SidebarMenu.displayName = "SidebarMenu";
+const SidebarMenu = sidebarPart("ul", "menu",
+  "sidebar-menu flex w-full min-w-0 flex-col gap-0.5");
 
-const SidebarMenuItem = React.forwardRef(({ className, ...props }, ref) => (
-  <li
-    ref={ref}
-    data-sidebar="menu-item"
-    className={cn("group/menu-item relative", className)}
-    {...props}
-  />
-));
-SidebarMenuItem.displayName = "SidebarMenuItem";
+const SidebarMenuItem = sidebarPart("li", "menu-item",
+  "group/menu-item relative");
 
 const sidebarMenuButtonVariants = cva(
   "sidebar-row ds-state ds-press-row peer/menu-button flex w-full items-center gap-3 overflow-hidden rounded-[var(--ds-radius-row)] px-3 text-left outline-hidden ring-accent focus-visible:ring-2 disabled:pointer-events-none disabled:opacity-50 group-has-data-[sidebar=menu-action]/menu-item:pr-14 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:font-semibold group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-2! [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0",
@@ -492,33 +440,11 @@ const SidebarMenuAction = React.forwardRef(
 );
 SidebarMenuAction.displayName = "SidebarMenuAction";
 
-const SidebarMenuBadge = React.forwardRef(({ className, ...props }, ref) => (
-  <div
-    ref={ref}
-    data-sidebar="menu-badge"
-    className={cn(
-      "sidebar-badge absolute right-3 top-0 flex h-10 min-w-5 items-center justify-end text-[length:var(--ds-text-subhead)] tabular-nums select-none pointer-events-none",
-      "group-data-[collapsible=icon]:hidden",
-      className,
-    )}
-    {...props}
-  />
-));
-SidebarMenuBadge.displayName = "SidebarMenuBadge";
+const SidebarMenuBadge = sidebarPart("div", "menu-badge",
+  "sidebar-badge absolute right-3 top-0 flex h-10 min-w-5 items-center justify-end text-[length:var(--ds-text-subhead)] tabular-nums select-none pointer-events-none group-data-[collapsible=icon]:hidden");
 
-const SidebarMenuSub = React.forwardRef(({ className, ...props }, ref) => (
-  <ul
-    ref={ref}
-    data-sidebar="menu-sub"
-    className={cn(
-      "flex min-w-0 flex-col gap-0.5 py-0.5",
-      "group-data-[collapsible=icon]:hidden",
-      className,
-    )}
-    {...props}
-  />
-));
-SidebarMenuSub.displayName = "SidebarMenuSub";
+const SidebarMenuSub = sidebarPart("ul", "menu-sub",
+  "flex min-w-0 flex-col gap-0.5 py-0.5 group-data-[collapsible=icon]:hidden");
 
 const SidebarMenuSubItem = React.forwardRef(({ ...props }, ref) => (
   <li ref={ref} {...props} />
