@@ -1,5 +1,5 @@
+import SaveFormButtons from "@/components/ui/SaveFormButtons.jsx";
 import {
-  Button,
   Separator,
   Input,
   Fieldset,
@@ -7,7 +7,6 @@ import {
   TextField,
   Label,
   FieldError,
-  Spinner,
   Form,
 } from "@heroui/react";
 import { useState } from "react";
@@ -51,22 +50,7 @@ export default function AddCategoryModal() {
       open={$addCategoryModalOpen}
       onOpenChange={onClose}
       title={t("sidebar.addCategory")}
-      footer={
-        <>
-          <Button variant="tertiary" onPress={onClose} fullWidth>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="add-category-form"
-            isPending={loading}
-            fullWidth
-          >
-            {loading && <Spinner color="current" size="sm" />}
-            {t("common.save")}
-          </Button>
-        </>
-      }
+      footer={<SaveFormButtons form="add-category-form" loading={loading} onClose={onClose} />}
     >
       <Form
         id="add-category-form"

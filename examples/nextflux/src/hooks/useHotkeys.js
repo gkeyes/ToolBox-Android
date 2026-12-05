@@ -7,6 +7,7 @@ import {
   imageGalleryActive,
 } from "@/stores/articlesStore";
 import {
+  handleMarkRead,
   handleMarkStatus,
   handleToggleStar,
   handleToggleContent,
@@ -23,7 +24,7 @@ import {
   updateCategoryExpandState,
 } from "@/stores/feedsStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
-import { adjacentSidebarPath, parseHashRoute, sidebarItems } from "@/lib/hashRoute.mjs";
+import { adjacentSidebarPath, openListArticle, parseHashRoute, sidebarItems } from "@/lib/hashRoute.mjs";
 
 // The listener is registered once and reads stores and the route when a key is
 // pressed, so the host component does not re-render on list, article or route changes.
@@ -57,9 +58,7 @@ export function useHotkeys() {
 
       const route = parseHashRoute(window.location.hash);
       const { articleId, basePath } = route;
-      const $articles = filteredArticles.get();
       const $activeArticle = activeArticle.get();
-      const currentIndex = $articles.findIndex((a) => a.id === $activeArticle?.id);
 
       switch (e.key.toLowerCase()) {
         case "f": // 搜索
@@ -67,34 +66,14 @@ export function useHotkeys() {
           searchDialogOpen.set(true);
           break;
 
-        case "j": // 下一篇
-          if (!articleId) {
-            if ($articles.length === 0) {
-              return;
-            }
-            const nextArticle = $articles[0];
-            go(`${basePath}/article/${nextArticle.id}`);
-            if (nextArticle.status !== "read") {
-              await handleMarkStatus(nextArticle);
-            }
-          } else if (currentIndex < $articles.length - 1) {
-            const nextArticle = $articles[currentIndex + 1];
-            go(`${basePath}/article/${nextArticle.id}`);
-            if (nextArticle.status !== "read") {
-              await handleMarkStatus(nextArticle);
-            }
-          }
+        case "j":
+        case "k": {
+          const forward = e.key.toLowerCase() === "j";
+          const articles = filteredArticles.get();
+          const index = forward && !articleId ? -1 : articles.findIndex((item) => item.id === $activeArticle?.id);
+          await openListArticle(go, articles[index + (forward ? 1 : -1)], handleMarkRead);
           break;
-
-        case "k": // 上一篇
-          if (currentIndex > 0) {
-            const prevArticle = $articles[currentIndex - 1];
-            go(`${basePath}/article/${prevArticle.id}`);
-            if (prevArticle.status !== "read") {
-              await handleMarkStatus(prevArticle);
-            }
-          }
-          break;
+        }
 
         case "m": // 标记已读/未读
           if (articleId && $activeArticle) {

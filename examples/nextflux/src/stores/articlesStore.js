@@ -1,3 +1,4 @@
+import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { atom, map } from "nanostores";
 import { runAccountOperation, runAccountScopeOperation, registerAccountRecovery, onAccountInvalidated } from "./syncStore.js";
 import { createAutoReadQueue } from "../toolbox/auto-read.js";
@@ -79,7 +80,7 @@ function queryOptions(sourceId, type) {
     type: sourceId ? (type === "category" ? "category" : "feed") : "all",
     filter: filter.get(), pageSize: pageSize.get(),
     direction: settings.sortDirection, field: settings.sortField,
-    showHiddenFeeds: settings.showHiddenFeeds,
+    catalogScope: settings.showHiddenFeeds ? "all" : "visible",
     // The cache query drops later copies of a title or original URL from the
     // list's ID sequence; see toolbox/dedupe.mjs.
     hideDuplicates: settings.hideDuplicateArticles !== false,
@@ -101,16 +102,7 @@ export async function loadArticles(sourceId = null, type = "feed", page = 1, app
     if (!keepVisible) filteredArticles.set([]);
     error.set(null);
     session.opening = (async () => {
-      const feeds = await getFeeds();
-      if (!isCurrent(session, sourceId, type)) return null;
-      const feedIds = feeds.filter((feed) =>
-        (options.showHiddenFeeds || !feed.hide_globally) &&
-        (options.type === "all" || (options.type === "category" ? feed.categoryId === options.sourceId : feed.id === options.sourceId)))
-        .map((feed) => feed.id);
-      // Duplicates are found across every feed the reader can see, as the
-      // counts do, so a copy kept in another feed hides this one too.
-      const duplicateFeedIds = feeds.filter((feed) => options.showHiddenFeeds || !feed.hide_globally).map((feed) => feed.id);
-      const query = await openArticleQuery({ ...options, feedIds, duplicateFeedIds });
+      const query = await openArticleQuery(options);
       if (!isCurrent(session, sourceId, type)) {
         await closeArticleQuery(query.queryId);
         return null;
@@ -321,16 +313,42 @@ export async function markScannedUnreadAsRead(previewIds, revalidate, checkCurre
 }
 
 export function markAllAsRead(type = "all", id = null) {
-  // This server-wide scope can include articles absent from the current cache.
-  // Wait outside the writer until the whole sync has published those articles.
+  const includeHidden = Boolean(settingsState.get().showHiddenFeeds);
+  const sourceId = Number(id);
   return runAccountScopeOperation(async (check) => {
-    const feeds = await getFeeds();
-    const feedIds = feeds.filter((feed) => type === "feed" ? feed.id === Number(id) :
-      type === "category" ? feed.categoryId === Number(id) : true).map((feed) => feed.id);
-    const ids = await getArticleIds({ feedIds, statusNot: "read" });
-    check();
-    await minifluxAPI.markAllAsRead(type, id, check);
-    await saveAcknowledged(ids.map((id) => ({ id, status: "read" })), check);
+    // A narrower display while a request is queued must never widen a write.
+    const checkWrite = () => {
+      check();
+      if (includeHidden && !settingsState.get().showHiddenFeeds) {
+        throw new Error("显示隐藏订阅的设置已改变，请重新标记。");
+      }
+    };
+    const markScope = async (scope, scopeId, criteria) => {
+      const ids = await getArticleIds({ ...criteria, statusNot: "read" });
+      checkWrite();
+      await minifluxAPI.markAllAsRead(scope, scopeId, checkWrite);
+      await saveAcknowledged(ids.map((id) => ({ id, status: "read" })), check);
+    };
+    if (includeHidden) return markScope(type, id, { catalogScope: "all", type, sourceId });
+
+    // With hidden subscriptions excluded, only a single visible feed may use
+    // a bulk endpoint. A category or user-wide write would include hidden feeds.
+    const feedIds = scopedFeedIds(feedCatalog(await getFeeds()), type, sourceId);
+    if (!feedIds.length) return;
+    if (feedIds.length === 1) return markScope("feed", feedIds[0], { feedIds });
+
+    // Include unread articles beyond the local cache. Freeze their IDs before
+    // writing so pagination and retries cannot change the selection.
+    await writeReadBatches(async () => {
+      const visible = new Set(feedIds);
+      const ids = new Set(await getArticleIds({ feedIds, filter: "unread" }));
+      await minifluxAPI.getAllUnreadEntries(check, (rows) => {
+        for (const row of rows) {
+          if (visible.has(Number(row.feed_id ?? row.feed?.id))) ids.add(Number(row.id));
+        }
+      }, type === "category" ? sourceId : undefined);
+      return [...ids];
+    }, check);
   });
 }
 

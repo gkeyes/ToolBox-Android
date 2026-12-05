@@ -30,50 +30,24 @@ import {
   SpeechIcon as Volume2,
 } from "@/components/ui/icons.jsx";
 
-const menuItems = [
-  { id: "general", icon: Cog, tone: "default", translationKey: "settings.general.title" },
-  {
-    id: "appearance",
-    icon: Paintbrush,
-    tone: "blue",
-    translationKey: "settings.appearance.title",
-  },
-  {
-    id: "readability",
-    icon: FileText,
-    tone: "green",
-    translationKey: "settings.readability.title",
-  },
-  { id: "ai", icon: Sparkles, tone: "purple", translationKey: "settings.ai.title" },
-  { id: "speech", icon: Volume2, tone: "pink", translationKey: "settings.speech.title" },
-  {
-    id: "shortcuts",
-    icon: Keyboard,
-    tone: "cyan",
-    translationKey: "sidebar.shortcuts.title",
-  },
-  { id: "about", icon: Info, tone: "amber", translationKey: "about.title" },
+// Each page supplies the row, title and content for both settings layouts.
+const menuGroups = [
+  [
+    { id: "general", Page: General, icon: Cog, tone: "default", title: "settings.general.title" },
+    { id: "appearance", Page: Appearance, icon: Paintbrush, tone: "blue", title: "settings.appearance.title" },
+    { id: "readability", Page: Readability, icon: FileText, tone: "green", title: "settings.readability.title" },
+  ],
+  [
+    { id: "ai", Page: AI, icon: Sparkles, tone: "purple", title: "settings.ai.title" },
+    { id: "speech", Page: Speech, icon: Volume2, tone: "pink", title: "settings.speech.title" },
+  ],
+  [
+    { id: "shortcuts", Page: Shortcuts, icon: Keyboard, tone: "cyan", title: "sidebar.shortcuts.title" },
+    { id: "about", Page: About, icon: Info, tone: "amber", title: "about.title" },
+  ],
 ];
-// Grouped cards on the phone menu (no dividers; cards separate the groups).
-const menuGroups = [["general", "appearance", "readability"], ["ai", "speech"], ["shortcuts", "about"]];
-
-const pages = {
-  general: General,
-  appearance: Appearance,
-  readability: Readability,
-  ai: AI,
-  speech: Speech,
-  shortcuts: Shortcuts,
-  about: About,
-};
-
-function useItemTitle() {
-  const { t } = useTranslation();
-  return (id) => {
-    const item = menuItems.find((entry) => entry.id === id);
-    return item?.label || t(item?.translationKey || "");
-  };
-}
+const menuItems = menuGroups.flat();
+const pages = new Map(menuItems.map((item) => [item.id, item]));
 
 /**
  * Collapsing large title: the 30px title scrolls with the content; once it is
@@ -127,7 +101,7 @@ function NavRow({ item, active, onSelect, trailing }) {
         <Icon />
       </SettingIcon>
       <span className="nf-set-row-text">
-        <span className="nf-set-row-title">{item.label || t(item.translationKey)}</span>
+        <span className="nf-set-row-title">{t(item.title)}</span>
       </span>
       {trailing}
     </button>
@@ -147,11 +121,11 @@ function MenuList({ onSelect, onCollapsedChange }) {
       </div>
       <nav className={cn("nf-set-stack", stagger && "ds-stagger")}>
         {menuGroups.map((group) => (
-          <div key={group[0]} className="ds-group-card">
-            {group.map((id) => (
+          <div key={group[0].id} className="ds-group-card">
+            {group.map((item) => (
               <NavRow
-                key={id}
-                item={menuItems.find((entry) => entry.id === id)}
+                key={item.id}
+                item={item}
                 onSelect={onSelect}
                 trailing={<ChevronRight className="nf-set-row-chevron" aria-hidden="true" />}
               />
@@ -165,11 +139,11 @@ function MenuList({ onSelect, onCollapsedChange }) {
 
 // 内容区域：每个分页独立挂载（key），滚动位置与标题收合状态都从顶部开始
 function ContentArea({ activeTab, showTitle = false, onCollapsedChange }) {
-  const titleFor = useItemTitle();
+  const { t } = useTranslation();
   const { scrollerRef, titleRef, collapsed } = useCollapsingTitle(onCollapsedChange);
   const [stagger] = useState(() => claimStagger(`settings:${activeTab}`));
-  const Page = pages[activeTab] || General;
-  const title = titleFor(activeTab);
+  const { Page, title: titleKey } = pages.get(activeTab) ?? pages.get("general");
+  const title = t(titleKey);
 
   return (
     <div className="flex flex-col h-full min-h-0">
@@ -201,7 +175,6 @@ export default function SettingsModal() {
   const isOpen = useStore(settingsModalOpen);
   const { isMedium: compact } = useIsMobile();
   const { t } = useTranslation();
-  const titleFor = useItemTitle();
   const [activeTab, setActiveTab] = useState(compact ? null : "general");
   const [shownTab, setShownTab] = useState(activeTab);
   const [collapsed, setCollapsed] = useState({ menu: false, content: false });
@@ -249,7 +222,7 @@ export default function SettingsModal() {
     return () => cancelAnimationFrame(frame);
   }, [compact, currentPage, isOpen]);
   const shown = shownTab ?? "general";
-  const currentTitle = compact && activeTab ? titleFor(activeTab) : t("common.settings");
+  const currentTitle = compact && activeTab ? t(pages.get(activeTab).title) : t("common.settings");
   const back = compact && activeTab && (
     <Button isIconOnly size="sm" variant="tertiary" onPress={() => setActiveTab(null)}
       className="size-11 min-w-11" aria-label={t("common.back")}>

@@ -81,12 +81,9 @@ const upsert = (rows, values, key = "id") => {
 };
 
 export const addFeeds = async (feeds) => getCache().updateCatalog({ feeds: upsert(await getFeeds(), feeds) });
-export const deleteAllFeeds = () => getCache().updateCatalog({ feeds: [] });
 export const deleteFeed = async (id) => getCache().updateCatalog({ feeds: (await getFeeds()).filter((feed) => feed.id !== Number(id)) });
 export const deleteFeedWithArticles = (id) => getCache().updateCatalog({ removeFeedIds: [Number(id)] });
-export const deleteFeedIcon = (id) => getCache().updateCatalog({ removeIconIds: [Number(id)] });
 export const addCategory = async (category) => getCache().updateCatalog({ categories: upsert(await getCategories(), [category]) });
-export const deleteAllCategory = () => getCache().updateCatalog({ categories: [] });
 export const deleteCategory = async (id) => getCache().updateCatalog({ categories: (await getCategories()).filter((category) => category.id !== Number(id)) });
 export const updateCategory = async (id, title) => getCache().updateCatalog({
   categories: (await getCategories()).map((category) => category.id === Number(id) ? { ...category, title } : category),
@@ -108,30 +105,11 @@ export async function addArticles(articles) {
   }
 }
 
-export async function setLastSyncTime(time) {
-  const token = await prepareArticleSync({ full: false, syncedAt: time.toISOString() });
-  try {
-    await commitArticleSync(token, { feeds: await getFeeds(), categories: await getCategories() });
-  } catch (error) {
-    await abortArticleSync(token).catch(() => {});
-    throw error;
-  }
-}
-
-export const getUnreadCount = async (id) => (await getArticleCounts([Number(id)])).unread[id] ?? 0;
-export const getStarredCount = async (id) => (await getArticleCounts([Number(id)])).starred[id] ?? 0;
-export const getArticlesCount = async (ids, filter = "all") => (await getArticleIds({ feedIds: ids, filter })).length;
-
-export async function getArticlesByPage(ids, filter = "all", page = 1, pageSize = 30, direction = "desc", field = "published_at") {
-  const query = await openArticleQuery({ feedIds: ids, filter, pageSize, direction, field });
-  try { return (await readArticleQueryPage(query.queryId, page)).items; }
-  finally { await closeArticleQuery(query.queryId); }
-}
-
 export async function* searchArticlePages(keyword, showHiddenFeeds, field, signal) {
-  const feedIds = (await getFeeds()).filter((feed) => showHiddenFeeds || !feed.hide_globally).map((feed) => feed.id);
   if (signal.aborted) return;
-  const query = await openArticleQuery({ feedIds, keyword, filter: "all", field, direction: "desc", pageSize: 40 });
+  const query = await openArticleQuery({
+    catalogScope: showHiddenFeeds ? "all" : "visible", keyword, filter: "all", field, direction: "desc", pageSize: 40,
+  });
   try {
     for (let page = 1; !signal.aborted; page++) {
       const result = await readArticleQueryPage(query.queryId, page);

@@ -1,155 +1,32 @@
-/**
- * Font Loader - 按需加载字体
- * 参考 shadcn/ui 的字体系统设计
- * 字体来源：Google Fonts 官方
- */
+function googleFont(name, weights = "400;500;600;700", preview = "Aa") {
+  const family = name.replaceAll(" ", "+");
+  const url = "https://fonts.googleapis.com/css2?family=" + family + ":wght@" + weights + "&display=swap";
+  return { name, value: name, url, preview };
+}
 
-// 字体分类配置
 export const FONT_CATEGORIES = {
   sans: {
     label: "Sans",
-    fonts: [
-      {
-        name: "Inter",
-        value: "Inter",
-        url: "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Geist",
-        value: "Geist",
-        url: "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Nunito Sans",
-        value: "Nunito Sans",
-        url: "https://fonts.googleapis.com/css2?family=Nunito+Sans:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Figtree",
-        value: "Figtree",
-        url: "https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "DM Sans",
-        value: "DM Sans",
-        url: "https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Manrope",
-        value: "Manrope",
-        url: "https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Outfit",
-        value: "Outfit",
-        url: "https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Space Grotesk",
-        value: "Space Grotesk",
-        url: "https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Montserrat",
-        value: "Montserrat",
-        url: "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Instrument Sans",
-        value: "Instrument Sans",
-        url: "https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-    ],
+    fonts: ["Inter", "Geist", "Nunito Sans", "Figtree", "DM Sans", "Manrope", "Outfit",
+      "Space Grotesk", "Montserrat", "Instrument Sans"].map((name) => googleFont(name)),
   },
   serif: {
     label: "Serif",
     fonts: [
-      {
-        name: "Noto Serif",
-        value: "Noto Serif",
-        url: "https://fonts.googleapis.com/css2?family=Noto+Serif:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Merriweather",
-        value: "Merriweather",
-        url: "https://fonts.googleapis.com/css2?family=Merriweather:wght@400;500;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Lora",
-        value: "Lora",
-        url: "https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Playfair Display",
-        value: "Playfair Display",
-        url: "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "EB Garamond",
-        value: "EB Garamond",
-        url: "https://fonts.googleapis.com/css2?family=EB+Garamond:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "Instrument Serif",
-        value: "Instrument Serif",
-        url: "https://fonts.googleapis.com/css2?family=Instrument+Serif:wght@400&display=swap",
-        preview: "Aa",
-      },
+      googleFont("Noto Serif"), googleFont("Merriweather", "400;500;700"), googleFont("Lora"),
+      googleFont("Playfair Display"), googleFont("EB Garamond"), googleFont("Instrument Serif", "400"),
     ],
   },
-  mono: {
-    label: "Mono",
-    fonts: [
-      {
-        name: "Geist Mono",
-        value: "Geist Mono",
-        url: "https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-      {
-        name: "JetBrains Mono",
-        value: "JetBrains Mono",
-        url: "https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap",
-        preview: "Aa",
-      },
-    ],
-  },
+  mono: { label: "Mono", fonts: [googleFont("Geist Mono"), googleFont("JetBrains Mono")] },
   chinese: {
     label: "中文字体",
     fonts: [
+      googleFont("Noto Sans SC", "400;500;700", "中文"),
+      googleFont("Noto Serif SC", "400;500;700", "中文"),
       {
-        name: "Noto Sans SC",
-        value: "Noto Sans SC",
-        url: "https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700&display=swap",
-        preview: "中文",
-      },
-      {
-        name: "Noto Serif SC",
-        value: "Noto Serif SC",
-        url: "https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;500;700&display=swap",
-        preview: "中文",
-      },
-      {
-        name: "LXGW WenKai",
-        value: "LXGW WenKai",
+        name: "LXGW WenKai", value: "LXGW WenKai", preview: "中文",
         url: "https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css",
         extraUrls: ["https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-bold.css"],
-        preview: "中文",
       },
     ],
   },

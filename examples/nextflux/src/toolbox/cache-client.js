@@ -1,44 +1,10 @@
+import { failure, restoreError, serializeError } from "./cache-errors.js";
+
 const READ_METHODS = new Set([
   "meta", "getCatalog", "getCatalogItem", "readArticle", "readMetadata", "selectIds",
   "selectMetadata", "counts", "openQuery", "readQueryPage",
 ]);
 const STORAGE_METHODS = new Set(["get", "getMany", "apply", "keys"]);
-
-function failure(code, message, cause) {
-  const error = new Error(message);
-  error.code = code;
-  if (cause !== undefined) error.cause = cause;
-  return error;
-}
-
-// Error objects do not consistently retain custom fields across WebViews.
-// Only copy error fields, never arbitrary storage or article payloads.
-function serializeError(error, depth = 0) {
-  const result = {
-    name: typeof error?.name === "string" ? error.name : "Error",
-    message: typeof error?.message === "string" ? error.message : String(error ?? "未知错误"),
-  };
-  if (typeof error?.code === "string") result.code = error.code;
-  if (error?.cause !== undefined && depth < 4) {
-    const cause = error.cause;
-    result.cause = cause !== null && typeof cause === "object"
-      ? serializeError(cause, depth + 1)
-      : typeof cause === "string" || typeof cause === "number" || typeof cause === "boolean" || cause === null
-        ? cause : String(cause);
-  }
-  return result;
-}
-
-function restoreError(value, depth = 0) {
-  const error = new Error(typeof value?.message === "string" ? value.message : "阅读缓存操作失败，请重试。");
-  if (typeof value?.name === "string") error.name = value.name;
-  if (typeof value?.code === "string") error.code = value.code;
-  if (value?.cause !== undefined && depth < 4) {
-    error.cause = value.cause !== null && typeof value.cause === "object"
-      ? restoreError(value.cause, depth + 1) : value.cause;
-  }
-  return error;
-}
 
 export function createWorkerArticleCache(storage) {
   if (typeof globalThis.Worker !== "function") {
@@ -100,7 +66,7 @@ export function createWorkerArticleCache(storage) {
   function onMessage({ data }) {
     if (terminalError || !data || typeof data !== "object") return;
     if (data.type === "cache:fatal") {
-      stop(restoreError(data.error));
+      stop(restoreError(data.error, "阅读缓存操作失败，请重试。"));
       return;
     }
     if (typeof data.id !== "string") return;
@@ -113,7 +79,7 @@ export function createWorkerArticleCache(storage) {
     if (!request) return;
     pending.delete(data.id);
     if (data.ok === true) request.resolve(data.value);
-    else if (data.ok === false) request.reject(restoreError(data.error));
+    else if (data.ok === false) request.reject(restoreError(data.error, "阅读缓存操作失败，请重试。"));
     else request.reject(failure("INVALID_REQUEST", "阅读缓存处理结果无效，请重新打开工具后重试。"));
   }
 

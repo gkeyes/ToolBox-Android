@@ -1,3 +1,4 @@
+import { openListArticle } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ArticleCard from "./ArticleCard";
 import { useNavigate, useParams } from "react-router";
@@ -172,12 +173,7 @@ export default function ArticleListContent({
   }, [navigate]);
   // Stable for the list's lifetime so memoised rows never re-render for it.
   const openArticle = useCallback((article) => {
-    const basePath = (window.location.hash.slice(1).split("?")[0] || "/").split("/article/")[0];
-    const toUrl =
-      basePath === "/"
-        ? `/article/${article.id}`
-        : `${basePath}/article/${article.id}`;
-    navigateRef.current(toUrl);
+    openListArticle(navigateRef.current, article);
   }, []);
   const pageRequests = useRef(null);
   const listScroller = useRef(null);

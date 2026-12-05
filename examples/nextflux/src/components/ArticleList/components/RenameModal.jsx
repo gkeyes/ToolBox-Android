@@ -1,12 +1,11 @@
+import SaveFormButtons from "@/components/ui/SaveFormButtons.jsx";
 import {
-  Button,
   FieldError,
   FieldGroup,
   Fieldset,
   Form,
   Input,
   Label,
-  Spinner,
   TextField,
 } from "@heroui/react";
 import { useEffect, useRef, useState } from "react";
@@ -70,22 +69,7 @@ export default function RenameModal() {
       open={$renameModalOpen}
       onOpenChange={onClose}
       title={t("articleList.renameCategory.title")}
-      footer={
-        <>
-          <Button variant="tertiary" onPress={onClose} fullWidth>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            type="submit"
-            form="rename-form"
-            isPending={loading}
-            fullWidth
-          >
-            {loading && <Spinner color="current" size="sm" />}
-            {t("common.save")}
-          </Button>
-        </>
-      }
+      footer={<SaveFormButtons form="rename-form" loading={loading} onClose={onClose} />}
     >
       <Form
         id="rename-form"

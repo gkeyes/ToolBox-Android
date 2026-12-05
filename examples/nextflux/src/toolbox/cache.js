@@ -1,3 +1,4 @@
+import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { currentArticleMetadata, deriveArticleMetadata } from "./cache-metadata.js";
 import { decodeCacheValue, loadLegacyCache, LEGACY_PREFIX, LEGACY_MANIFEST_KEY } from "./cache-legacy.js";
 import { duplicateIds } from "./dedupe.mjs";
@@ -609,13 +610,48 @@ export function createArticleCache(storage, options = {}) {
     return select(snapshot);
   }
   const matches = (row, query = {}) => (!query.feedIds || query.feedIds.has(row.feedId)) &&
-    (!query.ids || query.ids.has(row.id)) && (query.filter === "unread" ? row.status === "unread" :
+    (query.filter === "unread" ? row.status === "unread" :
       query.filter === "starred" ? row.starred === 1 : row.status !== "removed") &&
     (query.statusNot === undefined || row.status !== query.statusNot) &&
     (!query.keyword || row.title?.toLowerCase().includes(query.keyword));
-  const selectedRows = (current, wanted) => wanted.ids
-    ? [...wanted.ids].map((id) => current.maps.articles.get(id)).filter(Boolean) : current.maps.articles.values();
-  const criteria = (query = {}) => ({ ...query, keyword: query.keyword?.toLowerCase(), feedIds: query.feedIds ? new Set(query.feedIds) : null, ids: query.ids ? new Set(query.ids) : null });
+  // Catalogue maps are immutable within a snapshot and shared until a feed changes.
+  const visibleCatalogs = new WeakMap();
+  function visibleCatalog(feeds) {
+    if (!visibleCatalogs.has(feeds)) {
+      visibleCatalogs.set(feeds, feedCatalog(feeds.values()));
+    }
+    return visibleCatalogs.get(feeds);
+  }
+  // Resolve list membership and the wider set used for duplicate detection
+  // against the very same catalogue as the article query.
+  function prepareQuery(current, query = {}) {
+    const wanted = {
+      ...query,
+      ids: query.ids ? new Set(query.ids) : null,
+      feedIds: query.feedIds ? new Set(query.feedIds) : null,
+      keyword: query.keyword?.toLowerCase(),
+    };
+    if (query.catalogScope !== "all" && query.catalogScope !== "visible") return wanted;
+    const feeds = query.catalogScope === "all" ? current.maps.feeds : visibleCatalog(current.maps.feeds);
+    wanted.feedIds = query.type === "feed" || query.type === "category"
+      ? new Set(scopedFeedIds(feeds, query.type, query.sourceId)) : feeds;
+    // List sources use all eligible feeds for duplicate detection. Lower-level
+    // queries can still supply their own duplicate scope or search globally.
+    if (query.type && query.hideDuplicates && query.duplicateFeedIds === undefined) {
+      wanted.duplicateFeedIds = Array.from(feeds.keys());
+    }
+    return wanted;
+  }
+  // An explicit ID selection keeps its order, including for metadata-only reads.
+  function matchingRows(current, wanted, idsOnly = false) {
+    const articles = current.maps.articles;
+    const result = [];
+    for (const candidate of wanted.ids ?? articles.values()) {
+      const row = wanted.ids ? articles.get(candidate) : candidate;
+      if (row && matches(row, wanted)) result.push(idsOnly ? row.id : row);
+    }
+    return result;
+  }
   function countValue(current, feedIds) {
     if (!countIndexes.has(current)) {
       options.onIndexBuild?.({ kind: "counts", rows: current.maps.articles.size });
@@ -1119,13 +1155,11 @@ export function createArticleCache(storage, options = {}) {
       return publicRow(snapshot.maps.articles.get(Number(id)));
     },
     async selectIds(query) {
-      const wanted = criteria(query);
-      return selectSnapshot((current) => [...selectedRows(current, wanted)].filter((row) => matches(row, wanted)).map((row) => row.id));
+      return selectSnapshot((current) => matchingRows(current, prepareQuery(current, query), true));
     },
     async selectMetadata(query) {
       const expectedEpoch = epoch;
-      const wanted = criteria(query);
-      const ids = await selectSnapshot((current) => [...selectedRows(current, wanted)].filter((row) => matches(row, wanted)).map((row) => row.id));
+      const ids = await selectSnapshot((current) => matchingRows(current, prepareQuery(current, query), true));
       await ensureArticleMetadata(ids);
       checkEpoch(expectedEpoch);
       return ids.map((id) => publicRow(snapshot.maps.articles.get(id))).filter(Boolean);
@@ -1156,11 +1190,11 @@ export function createArticleCache(storage, options = {}) {
       const expectedEpoch = epoch;
       const current = await readSnapshot();
       checkEpoch(expectedEpoch);
-      const wanted = criteria(query);
       const field = query.field ?? "published_at";
       if (!["published_at", "created_at"].includes(field)) throw fail("文章排序字段无效。", "INVALID_REQUEST");
       const direction = query.direction ?? "desc";
-      const rows = sortRows([...selectedRows(current, wanted)].filter((row) => matches(row, wanted)), field, direction);
+      const wanted = prepareQuery(current, query);
+      const rows = sortRows(matchingRows(current, wanted), field, direction);
       options.onIndexBuild?.({ kind: "query", rows: rows.length });
       // Hidden duplicates leave the ID sequence, so pages, the total and
       // prev/next all follow the shown list. Rows stay untouched in the cache.
@@ -1168,7 +1202,7 @@ export function createArticleCache(storage, options = {}) {
       // already read stays hidden); 收藏 compares starred entries only, across
       // the same visible feeds as the 收藏 count.
       const hidden = query.hideDuplicates === true
-        ? hiddenCopies(current, { field, direction, feedIds: query.duplicateFeedIds, match: query.duplicateMatch }, query.filter === "starred") : null;
+        ? hiddenCopies(current, { field, direction, feedIds: wanted.duplicateFeedIds, match: query.duplicateMatch }, query.filter === "starred") : null;
       const shown = hidden ? rows.filter((row) => !hidden.has(row.id)) : rows;
       const pageSize = query.pageSize ?? 30;
       if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw invalid();

@@ -11,6 +11,10 @@ import { searching } from "@/stores/searchStore.js";
 import { useStore } from "@nanostores/react";
 
 const EMPTY = [];
+const listComponents = {
+  Header: () => <div className="header h-2" />,
+  Footer: () => <div className="footer h-2" />,
+};
 
 export default function SearchResults({
   results: resultsProp,
@@ -47,11 +51,6 @@ export default function SearchResults({
           setHoverEffect(false);
           break;
         case "Enter":
-          // 检查是否正在进行中文输入
-          if (e.isComposing) {
-            return;
-          }
-
           e.preventDefault();
           if (results[selectedIndex]) {
             onSelect(results[selectedIndex]);
@@ -112,10 +111,8 @@ export default function SearchResults({
       totalCount={results.length}
       data={results}
       endReached={onEndReached}
-      components={{
-        Header: () => <div className="header h-2"></div>,
-        Footer: () => <div className="footer h-2"></div>,
-      }}
+      components={listComponents}
+      defaultItemHeight={56}
       itemContent={(index, item) => (
         <div
           key={item.id}

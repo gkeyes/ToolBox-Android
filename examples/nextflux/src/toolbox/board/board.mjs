@@ -37,16 +37,27 @@ export function arrivedAt(row, now = Date.now()) {
   return times.length ? Math.max(...times) : 0;
 }
 
-// Unread articles that arrived since local midnight, newest first, from feeds
-// the list would show. With `hideDuplicates`, later copies of a title or
-// original URL are left out as in the article lists (the newest copy stays).
-export function todaysUnread(rows, { now = new Date(), isVisibleFeed = () => true, hideDuplicates = false, duplicateMatch = "either" } = {}) {
-  const since = startOfDay(now).getTime();
-  const at = now.getTime();
-  const today = rows
-    .filter((row) => row?.status === "unread" && isVisibleFeed(row.feedId) && arrivedAt(row, at) >= since)
-    .sort((a, b) => arrivedAt(b, at) - arrivedAt(a, at) || b.id - a.id);
-  return dedupeArticles(today, { enabled: hideDuplicates, match: duplicateMatch });
+// Parse each visible article's timestamps once, before comparing sort keys.
+export function rankedUnread(rows, { now = Date.now(), since = -Infinity, isVisibleFeed = () => true, hideDuplicates = false, duplicateMatch = "either" } = {}) {
+  const candidates = [];
+  for (const row of rows) {
+    if (row?.status !== "unread" || !isVisibleFeed(row.feedId)) continue;
+    const time = arrivedAt(row, now);
+    if (time >= since) candidates.push({ row, time });
+  }
+  candidates.sort((a, b) => b.time - a.time || b.row.id - a.row.id);
+  return dedupeArticles(candidates.map(({ row }) => row), { enabled: hideDuplicates, match: duplicateMatch });
+}
+
+export function todaysUnread(rows, { now = new Date(), ...options } = {}) {
+  return rankedUnread(rows, { ...options, now: now.getTime(), since: startOfDay(now).getTime() });
+}
+
+export function boardArticle(row, feeds) {
+  return {
+    id: row.id, title: row.titleText || row.title || "", feedTitle: feeds.get(row.feedId)?.title || "",
+    url: row.url || "", text: row.previewText || "", published_at: row.published_at, created_at: row.created_at,
+  };
 }
 
 // Preview text is already plain text; only tidy its whitespace.

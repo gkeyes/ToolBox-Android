@@ -59,72 +59,44 @@ export const filteredFeeds = computed(
 export const feedsByCategory = computed(
   [filteredFeeds, categories, unreadCounts, starredCounts],
   ($filteredFeeds, $categories, $unreadCounts, $starredCounts) => {
-    return Object.entries(
-      $filteredFeeds.reduce((acc, feed) => {
-        const categoryId = feed.categoryId || "uncategorized";
-        const category = $categories.find((c) => c.id === feed.categoryId);
-        const categoryName = category ? category.title : "未分类";
-
-        if (!acc[categoryId]) {
-          acc[categoryId] = {
-            name: categoryName,
-            feeds: [],
-          };
-        }
-        acc[categoryId].feeds.push(feed);
-        return acc;
-      }, {}),
-    )
-      .map(([id, category]) => ({
-        id,
-        title: category.name,
-        isActive: false,
-        feeds: category.feeds.map((feed) => ({
-          ...feed,
-          unreadCount: $unreadCounts[feed.id] || 0,
-          starredCount: $starredCounts[feed.id] || 0,
-        })),
-      }))
-      .sort((a, b) => a.title.localeCompare(b.title));
+    const titles = new Map();
+    for (const category of $categories) {
+      if (!titles.has(category.id)) titles.set(category.id, category.title);
+    }
+    const groups = Object.create(null);
+    for (const feed of $filteredFeeds) {
+      const id = String(feed.categoryId || "uncategorized");
+      const group = groups[id] ??= {
+        id, title: titles.has(feed.categoryId) ? titles.get(feed.categoryId) : "未分类", isActive: false, feeds: [],
+      };
+      group.feeds.push({
+        ...feed, unreadCount: $unreadCounts[feed.id] || 0, starredCount: $starredCounts[feed.id] || 0,
+      });
+    }
+    return Object.values(groups).sort((a, b) => a.title.localeCompare(b.title));
   },
 );
 
 export const getCategoryCount = computed(
   [feeds, filter, starredCounts, unreadCounts],
-  ($feeds, $filter, $starredCounts, $unreadCounts) => (categoryId) => {
-    // 根据分类ID筛选出该分类下的所有订阅源
-    const categoryFeeds = $feeds.filter((feed) =>
-      categoryId === "uncategorized"
-        ? !feed.categoryId
-        : feed.categoryId === parseInt(categoryId),
-    );
-
-    switch ($filter) {
-      case "starred":
-        return categoryFeeds.reduce(
-          (sum, feed) => sum + ($starredCounts[feed.id] || 0),
-          0,
-        );
-      case "unread":
-      default:
-        return categoryFeeds.reduce(
-          (sum, feed) => sum + ($unreadCounts[feed.id] || 0),
-          0,
-        );
+  ($feeds, $filter, $starredCounts, $unreadCounts) => {
+    const counts = $filter === "starred" ? $starredCounts : $unreadCounts;
+    const totals = new Map();
+    let uncategorized = 0;
+    for (const feed of $feeds) {
+      const count = counts[feed.id] || 0;
+      totals.set(feed.categoryId, (totals.get(feed.categoryId) || 0) + count);
+      if (!feed.categoryId) uncategorized += count;
     }
+    return (id) => id === "uncategorized" ? uncategorized : totals.get(parseInt(id)) || 0;
   },
 );
 
 export const getFeedCount = computed(
   [filter, starredCounts, unreadCounts],
-  ($filter, $starredCounts, $unreadCounts) => (feedId) => {
-    switch ($filter) {
-      case "starred":
-        return $starredCounts[feedId] || 0;
-      case "unread":
-      default:
-        return $unreadCounts[feedId] || 0;
-    }
+  ($filter, $starredCounts, $unreadCounts) => {
+    const counts = $filter === "starred" ? $starredCounts : $unreadCounts;
+    return (id) => counts[id] || 0;
   },
 );
 
