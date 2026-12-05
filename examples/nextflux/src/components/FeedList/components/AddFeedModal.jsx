@@ -19,7 +19,7 @@ import minifluxAPI from "@/api/miniflux";
 import { backgroundSync, refreshSingleFeed, requestForegroundPriority } from "@/stores/syncStore";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Search, Rss, Loader2 } from "lucide-react";
+import { Search, Rss, Loader2, Podcast } from "lucide-react";
 import GlassYellow from "@/assets/glass-yellow.svg";
 import {
   SiYoutube,
@@ -28,18 +28,34 @@ import {
 } from "@icons-pack/react-simple-icons";
 import CustomModal from "@/components/ui/CustomModal.jsx";
 import { motion, AnimatePresence } from "framer-motion";
-import { Podcast } from "lucide-react";
 import ResultListbox from "./ResultListbox";
-import { AdvancedFeedFields, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
+import { AdvancedFeedFields, emptyFeedOptions, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
 
-const EMPTY_FEED = {
-  feed_url: "",
-  category_id: "",
-  crawler: false,
-  scraper_rules: "",
-  keeplist_rules: "",
-  blocklist_rules: "",
-  rewrite_rules: "",
+const EMPTY_FEED = { feed_url: "", category_id: "", ...emptyFeedOptions };
+
+async function discoverPodcasts(query) {
+  const response = await window.ToolBox.network.request({
+    url: `https://itunes.apple.com/search?media=podcast&entity=podcast&term=${encodeURIComponent(query)}`,
+    method: "GET",
+  });
+  if (response.status !== 200 || response.bodyEncoding !== "text") throw new Error("播客搜索暂时不可用，请稍后重试。");
+  const { results } = JSON.parse(response.body);
+  return results.filter((item) => item.feedUrl).map((item) => ({ url: item.feedUrl, title: item.collectionName }));
+}
+
+const sources = {
+  feed: { label: "feed.feed", icon: <Rss strokeWidth={3} className="size-4 text-[#FFA500]" /> },
+  youtube: {
+    label: "feed.youtubeChannel", icon: <SiYoutube className="size-4 text-[#FF0000]" />,
+    discover: (name) => minifluxAPI.discoverFeeds(`https://www.youtube.com/@${name}`),
+  },
+  reddit: {
+    label: "feed.reddit", icon: <SiReddit className="size-4 text-[#FF4500]" />, rewriteRule: "remove_tables",
+    discover: (name) => minifluxAPI.discoverFeeds(`https://www.reddit.com/r/${name}/top.rss`),
+  },
+  podcast: { label: "feed.podcast", icon: <Podcast className="size-4 text-[#9933CC]" />, discover: discoverPodcasts },
+  mastodon: { label: "feed.mastodon", icon: <SiMastodon className="size-4 text-[#6364FF]" /> },
+  glass: { label: "feed.glass", icon: <img src={GlassYellow} className="size-4" alt="glass" /> },
 };
 
 export default function AddFeedModal() {
@@ -56,57 +72,10 @@ export default function AddFeedModal() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(EMPTY_FEED);
 
-  const supportedTypes = [
-    {
-      id: "feed",
-      label: t("feed.feed"),
-      prefix: "",
-      suffix: "",
-      rewrite_rules: "",
-      icon: <Rss strokeWidth={3} className="size-4 text-[#FFA500]" />,
-      placeholder: "https://www.example.com",
-    },
-    {
-      id: "youtube",
-      label: t("feed.youtubeChannel"),
-      prefix: "https://www.youtube.com/@",
-      suffix: "",
-      rewrite_rules: "",
-      icon: <SiYoutube className="size-4 text-[#FF0000]" />,
-      placeholder: t("feed.youtubeChannelPlaceholder"),
-    },
-    {
-      id: "reddit",
-      label: t("feed.reddit"),
-      prefix: "https://www.reddit.com/r/",
-      suffix: "/top.rss",
-      rewrite_rules: "remove_tables",
-      icon: <SiReddit className="size-4 text-[#FF4500]" />,
-      placeholder: t("feed.redditPlaceholder"),
-    },
-    {
-      id: "podcast", label: t("feed.podcast"), prefix: "", suffix: "", rewrite_rules: "",
-      icon: <Podcast className="size-4 text-[#9933CC]" />, placeholder: t("feed.podcastPlaceholder"),
-    },
-    {
-      id: "mastodon",
-      label: t("feed.mastodon"),
-      prefix: "",
-      suffix: "",
-      rewrite_rules: "",
-      icon: <SiMastodon className="size-4 text-[#6364FF]" />,
-      placeholder: t("feed.mastodonPlaceholder"),
-    },
-    {
-      id: "glass",
-      label: t("feed.glass"),
-      prefix: "",
-      suffix: "",
-      rewrite_rules: "",
-      icon: <img src={GlassYellow} className="size-4" alt="glass" />,
-      placeholder: t("feed.glassPlaceholder"),
-    },
-  ];
+  const source = sources[searchType];
+  const selectFeed = (url) => setFormData((current) => ({
+    ...current, feed_url: url, rewrite_rules: source.rewriteRule ?? "",
+  }));
 
   const handleSearch = async () => {
     if (!searchQuery) return;
@@ -114,32 +83,10 @@ export default function AddFeedModal() {
 
     try {
       setSearching(true);
-      const type = supportedTypes.find((type) => type.id === searchType);
-      if (!type) return;
-
-      const url = `${type.prefix}${searchQuery}${type.suffix}`;
-      let feeds;
-      if (searchType === "podcast") {
-        const response = await window.ToolBox.network.request({
-          url: `https://itunes.apple.com/search?media=podcast&entity=podcast&term=${encodeURIComponent(searchQuery)}`,
-          method: "GET",
-        });
-        if (response.status !== 200 || response.bodyEncoding !== "text") throw new Error("播客搜索暂时不可用，请稍后重试。");
-        const data = JSON.parse(response.body);
-        feeds = data.results.filter(item => item.feedUrl).map(item => ({ url: item.feedUrl, title: item.collectionName }));
-      } else {
-        feeds = await minifluxAPI.discoverFeeds(url);
-      }
-
+      const discover = source.discover ?? minifluxAPI.discoverFeeds;
+      const feeds = await discover(searchQuery);
       setResults(feeds);
-      // 如果搜索结果唯一，则自动添加
-      if (feeds.length === 1) {
-        setFormData({
-          ...formData,
-          feed_url: feeds[0].url,
-          rewrite_rules: type.rewrite_rules,
-        });
-      }
+      if (feeds.length === 1) selectFeed(feeds[0].url);
     } catch (e) {
       toast.error(e.code === "PERMISSION_DENIED" ? "请先开启小工具的网络权限。" : "搜索失败，请检查输入后重试。");
       if (e.response?.status === 404) {
@@ -149,15 +96,6 @@ export default function AddFeedModal() {
     } finally {
       setSearching(false);
     }
-  };
-
-  const handleSelect = (key) => {
-    setFormData({
-      ...formData,
-      feed_url: Array.from(key)[0],
-      rewrite_rules: supportedTypes.find((type) => type.id === searchType)
-        .rewrite_rules,
-    });
   };
 
   const onClose = () => {
@@ -173,17 +111,8 @@ export default function AddFeedModal() {
     requestForegroundPriority();
     try {
       setLoading(true);
-      const response = await minifluxAPI.createFeed(
-        formData.feed_url,
-        formData.category_id,
-        {
-          crawler: formData.crawler,
-          scraper_rules: formData.scraper_rules,
-          keeplist_rules: formData.keeplist_rules,
-          blocklist_rules: formData.blocklist_rules,
-          rewrite_rules: formData.rewrite_rules,
-        },
-      );
+      const { feed_url, category_id, ...options } = formData;
+      const response = await minifluxAPI.createFeed(feed_url, category_id, options);
       const feedId = Number(response.feed_id);
       // Server creation is the completion point for this dialog. Do not hold
       // the UI open behind an account-wide article synchronization.
@@ -201,7 +130,7 @@ export default function AddFeedModal() {
     }
   };
 
-  const isDiscoverMode = !formData.feed_url || formData.feed_url === "";
+  const isDiscoverMode = !formData.feed_url;
 
   return (
     <CustomModal
@@ -226,17 +155,7 @@ export default function AddFeedModal() {
           <div className="flex gap-2 w-full">
             <Button
               fullWidth
-              onPress={() => {
-                setFormData({
-                  feed_url: "",
-                  category_id: "",
-                  crawler: false,
-                  scraper_rules: "",
-                  keeplist_rules: "",
-                  blocklist_rules: "",
-                  rewrite_rules: "",
-                });
-              }}
+              onPress={() => setFormData(EMPTY_FEED)}
               variant="tertiary"
             >
               {t("common.back")}
@@ -256,7 +175,7 @@ export default function AddFeedModal() {
     >
       <ScrollShadow size={10} className="w-full overflow-y-auto px-4 pb-4">
         <AnimatePresence initial={false} mode="wait">
-          {!formData.feed_url || formData.feed_url === "" ? (
+          {!formData.feed_url ? (
             <motion.div
               key="discover"
               className="flex flex-col gap-3"
@@ -270,6 +189,7 @@ export default function AddFeedModal() {
                 placeholder={t("feed.feedTypePlaceholder")}
                 value={searchType}
                 onChange={(value) => {
+                  if (!Object.hasOwn(sources, value)) return;
                   setSearchType(value);
                   setSearchQuery("");
                   setResults([]);
@@ -282,15 +202,15 @@ export default function AddFeedModal() {
                 </Select.Trigger>
                 <Select.Popover>
                   <ListBox>
-                    {supportedTypes.map((type) => (
+                    {Object.entries(sources).map(([id, type]) => (
                       <ListBoxItem
-                        key={type.id}
-                        id={type.id}
-                        textValue={type.label}
+                        key={id}
+                        id={id}
+                        textValue={t(type.label)}
                       >
                         <div className="flex items-center gap-2">
                           {type.icon}
-                          <span>{type.label}</span>
+                          <span>{t(type.label)}</span>
                         </div>
                       </ListBoxItem>
                     ))}
@@ -300,10 +220,7 @@ export default function AddFeedModal() {
               <TextField isRequired variant="secondary">
                 <Label>{t("feed.searchQuery")}</Label>
                 <Input
-                  placeholder={
-                    supportedTypes.find((type) => type.id === searchType)
-                      .placeholder
-                  }
+                  placeholder={searchType === "feed" ? "https://www.example.com" : t(source.label + "Placeholder")}
                   value={searchQuery}
                   onChange={(event) => {
                     setSearchQuery(event.target.value);
@@ -322,7 +239,7 @@ export default function AddFeedModal() {
               <ResultListbox
                 results={results}
                 searchType={searchType}
-                handleSelect={handleSelect}
+                handleSelect={(keys) => selectFeed(Array.from(keys)[0])}
               />
             </motion.div>
           ) : (

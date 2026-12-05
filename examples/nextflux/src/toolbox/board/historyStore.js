@@ -1,11 +1,12 @@
+import { loadBoardArticles } from "./board-selection.js";
 import { atom } from "nanostores";
 import { authState } from "@/stores/authStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
-import { getArticleIds, getCachedArticleMetadata, getFeeds, getLastSyncTime } from "@/db/storage.js";
+import { getArticleIds, getCachedArticleMetadata, getLastSyncTime } from "@/db/storage.js";
 import { streamChat } from "@/api/openai.js";
 import { runtimeClosing, runtimeForeground } from "../foreground.js";
-import { boardArticle, boardArticleIds, digestMessages, rankedUnread } from "./board.mjs";
+import { boardArticleIds, digestMessages } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { createReportManager } from "./report-manager.mjs";
@@ -29,18 +30,6 @@ function config() {
 function reportError(error, key = accountKey()) {
   if (error?.name === "AbortError" || !key || accountKey() !== key) return;
   reportHistory.set({ ...reportHistory.get(), error: error?.message || "看板历史暂时无法读取，请重试。" });
-}
-async function selectArticles(ids) {
-  if (!ids.length) return [];
-  const s = settingsState.get();
-  const feeds = new Map((await getFeeds()).filter((feed) => s.showHiddenFeeds || !feed.hide_globally)
-    .map((feed) => [feed.id, feed]));
-  const rows = await getCachedArticleMetadata({ ids, filter: "unread" });
-  return rankedUnread(rows, {
-    isVisibleFeed: (id) => feeds.has(id),
-    hideDuplicates: s.hideDuplicateArticles !== false,
-    duplicateMatch: s.duplicateMatch,
-  }).map((row) => boardArticle(row, feeds));
 }
 export async function initializeBoardHistory({ refresh = true } = {}) {
   const key = accountKey();
@@ -67,7 +56,7 @@ export async function initializeBoardHistory({ refresh = true } = {}) {
     const storage = globalThis.window?.ToolBox?.storage ?? globalThis.ToolBox?.storage;
     if (!storage) throw new Error("请在 ToolBox 中打开看板历史。");
     const repository = await createReportStorage(storage, key);
-    current.manager = createReportManager({ repository, selectArticles, configuration: config,
+    current.manager = createReportManager({ repository, selectArticles: (ids) => loadBoardArticles(settingsState.get(), { ids }), configuration: config,
       recoverIds: async (through) => (await getCachedArticleMetadata({ filter: "unread" }))
         .filter((row) => Date.parse(row.created_at || "") > through).map((row) => row.id),
       generate: generateBoard,

@@ -22,7 +22,7 @@ import { backgroundSync, refreshSingleFeed, requestForegroundPriority } from "@/
 import { Check, Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import CustomModal from "@/components/ui/CustomModal.jsx";
-import { AdvancedFeedFields, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
+import { AdvancedFeedFields, emptyFeedOptions, FeedCategorySelect } from "@/components/FeedList/components/FeedFormFields.jsx";
 
 export default function EditFeedModal() {
   const { t } = useTranslation();
@@ -41,11 +41,7 @@ export default function EditFeedModal() {
     title: "",
     category_id: "",
     hide_globally: false,
-    crawler: false,
-    scraper_rules: "",
-    keeplist_rules: "",
-    blocklist_rules: "",
-    rewrite_rules: "",
+    ...emptyFeedOptions,
   });
 
   const resetFromFeed = useCallback(() => {

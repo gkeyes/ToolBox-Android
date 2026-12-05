@@ -10,6 +10,11 @@ const ruleFields = [
   { name: "rewrite_rules", label: "feed.feedRewriteRules", anchor: "rewrite-rules", Control: TextArea },
 ];
 
+export const emptyFeedOptions = {
+  crawler: false,
+  ...Object.fromEntries(ruleFields.map(({ name }) => [name, ""])),
+};
+
 export function FeedCategorySelect({ categories, value, onChange }) {
   const { t } = useTranslation();
   return (

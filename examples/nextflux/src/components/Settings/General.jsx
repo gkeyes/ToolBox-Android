@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/settingItem.jsx";
 import { Button, Dropdown, Label } from "@heroui/react";
 import Language from "@/components/Settings/components/Language.jsx";
-import { useTranslation } from "react-i18next";
+import { useSettingFields } from "./useSettingFields.jsx";
 import SettingIcon from "@/components/ui/SettingIcon";
 
 function OfflineCacheSettings() {
@@ -119,30 +119,14 @@ function OfflineCacheSettings() {
 export default function General() {
   const activeBackground = useStore(continuousSync);
   const [changingBackground, setChangingBackground] = useState(false);
-  const {
-    sortDirection,
-    sortField,
-    markAsReadOnScroll,
-    syncInterval,
-    defaultExpandCategory,
-    showUnreadByDefault,
-    hideDuplicateArticles,
-    duplicateMatch,
-  } = useStore(settingsState);
-  const { t } = useTranslation();
+  const { settings, field, t } = useSettingFields();
+  const { sortDirection, duplicateMatch, hideDuplicateArticles } = settings;
   return (
     <>
       <Language />
       <ItemWrapper title={t("settings.general.sync")}>
         <SelItem
-          label={t("settings.general.syncInterval")}
-          icon={
-            <SettingIcon variant="default">
-              <RefreshCw />
-            </SettingIcon>
-          }
-          settingName="syncInterval"
-          settingValue={syncInterval}
+          {...field("syncInterval", "settings.general.syncInterval", RefreshCw, "default")}
           options={[
             { value: "0", label: t("settings.general.syncOff") },
             { value: "5", label: t("settings.general.sync5min") },
@@ -172,40 +156,19 @@ export default function General() {
       <OfflineCacheSettings />
       <ItemWrapper title={t("settings.general.feeds")}>
         <SwitchItem
-          label={t("settings.general.defaultExpandCategory")}
-          icon={
-            <SettingIcon variant="blue">
-              <FolderOpen />
-            </SettingIcon>
-          }
-          settingName="defaultExpandCategory"
-          settingValue={defaultExpandCategory}
+          {...field("defaultExpandCategory", "settings.general.defaultExpandCategory", FolderOpen, "blue")}
         />
       </ItemWrapper>
       <ItemWrapper title={t("settings.general.articleList")}>
         <SelItem
-          label={t("settings.general.sortItems")}
-          icon={
-            <SettingIcon variant="blue">
-              {sortDirection === "desc" ? <ClockArrowDown /> : <ClockArrowUp />}
-            </SettingIcon>
-          }
-          settingName="sortDirection"
-          settingValue={sortDirection}
+          {...field("sortDirection", "settings.general.sortItems", sortDirection === "desc" ? ClockArrowDown : ClockArrowUp, "blue")}
           options={[
             { value: "desc", label: t("settings.general.sortDesc") },
             { value: "asc", label: t("settings.general.sortAsc") },
           ]}
         />
         <SelItem
-          label={t("settings.general.sortField")}
-          icon={
-            <SettingIcon variant="blue">
-              <CalendarDays />
-            </SettingIcon>
-          }
-          settingName="sortField"
-          settingValue={sortField}
+          {...field("sortField", "settings.general.sortField", CalendarDays, "blue")}
           options={[
             {
               value: "published_at",
@@ -226,29 +189,15 @@ export default function General() {
             </SettingIcon>
           }
           settingName="showUnreadByDefault"
-          settingValue={showUnreadByDefault}
+          settingValue={settings.showUnreadByDefault}
         />
         <SwitchItem
-          label={t("settings.general.hideDuplicateArticles")}
+          {...field("hideDuplicateArticles", "settings.general.hideDuplicateArticles", CopyMinus, "blue")}
           description={t(`settings.general.hideDuplicateArticlesDescription${{ title: "Title", url: "Url" }[duplicateMatch] ?? ""}`)}
-          icon={
-            <SettingIcon variant="blue">
-              <CopyMinus />
-            </SettingIcon>
-          }
-          settingName="hideDuplicateArticles"
-          settingValue={hideDuplicateArticles}
         />
         {hideDuplicateArticles !== false && (
           <SelItem
-            label={t("settings.general.duplicateMatch")}
-            icon={
-              <SettingIcon variant="blue">
-                <ScanSearch />
-              </SettingIcon>
-            }
-            settingName="duplicateMatch"
-            settingValue={duplicateMatch || "either"}
+            {...field("duplicateMatch", "settings.general.duplicateMatch", ScanSearch, "blue", duplicateMatch || "either")}
             options={[
               { value: "title", label: t("settings.general.duplicateMatchTitle") },
               { value: "url", label: t("settings.general.duplicateMatchUrl") },
@@ -257,14 +206,7 @@ export default function General() {
           />
         )}
         <SwitchItem
-          label={t("settings.general.markAsReadOnScroll")}
-          icon={
-            <SettingIcon variant="red">
-              <CircleCheck />
-            </SettingIcon>
-          }
-          settingName="markAsReadOnScroll"
-          settingValue={markAsReadOnScroll}
+          {...field("markAsReadOnScroll", "settings.general.markAsReadOnScroll", CircleCheck, "red")}
         />
       </ItemWrapper>
     </>

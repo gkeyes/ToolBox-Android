@@ -1,3 +1,4 @@
+import { openListArticle, returnToList } from "@/lib/hashRoute.mjs";
 import ReaderToolbarButton from "./ReaderToolbarButton.jsx";
 import { shareText } from "@/toolbox/actions.js";
 import ArticleTitleFilterButton from "./ArticleTitleFilterButton.jsx";
@@ -96,35 +97,11 @@ function ActionButtons() {
   // 获取当前文章在列表中的索引
   const currentIndex = $articles.findIndex((a) => a.id === $activeArticle?.id);
 
-  // 获取当前路径并去掉 article 部分
-  const basePath = (window.location.hash.slice(1).split("?")[0] || "/").split("/article/")[0];
-
-  // 处理关闭按钮点击
-  const handleClose = () => {
-    navigate(basePath || "/");
-  };
-
-  // 处理上一篇按钮点击
-  const handlePrevious = async () => {
-    if (currentIndex > 0) {
-      const prevArticle = $articles[currentIndex - 1];
-      navigate(`${basePath}/article/${prevArticle.id}`);
-      if (prevArticle.status !== "read") {
-        await handleMarkRead(prevArticle);
-      }
-    }
-  };
-
-  // 处理下一篇按钮点击
-  const handleNext = async () => {
-    if (currentIndex < $articles.length - 1) {
-      const nextArticle = $articles[currentIndex + 1];
-      navigate(`${basePath}/article/${nextArticle.id}`);
-      if (nextArticle.status !== "read") {
-        await handleMarkRead(nextArticle);
-      }
-    }
-  };
+  const previous = $articles[currentIndex - 1];
+  const next = $articles[currentIndex + 1];
+  const handleClose = () => returnToList(navigate);
+  const handlePrevious = () => openListArticle(navigate, previous, handleMarkRead);
+  const handleNext = () => openListArticle(navigate, next, handleMarkRead);
 
   const handleShare = async () => {
     if (!$activeArticle) return;
@@ -247,14 +224,14 @@ function ActionButtons() {
           <ReaderToolbarButton
             label={t("common.previous")}
             onPress={handlePrevious}
-            isDisabled={currentIndex <= 0}
+            isDisabled={!previous}
           >
             <ArrowLeft className="h-4 w-4 text-muted" />
           </ReaderToolbarButton>
           <ReaderToolbarButton
             label={t("common.next")}
             onPress={handleNext}
-            isDisabled={currentIndex >= $articles.length - 1}
+            isDisabled={!next}
           >
             <ArrowRight className="h-4 w-4 text-muted" />
           </ReaderToolbarButton>
@@ -419,13 +396,13 @@ function ActionButtons() {
           <MoreItem
             label={t("common.previous")}
             icon={<ArrowLeft />}
-            isDisabled={currentIndex <= 0}
+            isDisabled={!previous}
             onPress={() => { setMoreOpen(false); handlePrevious(); }}
           />
           <MoreItem
             label={t("common.next")}
             icon={<ArrowRight />}
-            isDisabled={currentIndex >= $articles.length - 1}
+            isDisabled={!next}
             onPress={() => { setMoreOpen(false); handleNext(); }}
           />
         </div>

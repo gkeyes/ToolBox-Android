@@ -1,3 +1,4 @@
+import { returnToList } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useNavigate, useParams } from "react-router";
@@ -313,8 +314,7 @@ const ArticleView = () => {
   }, [articleId]);
 
   const handleBack = useCallback(() => {
-    const basePath = (window.location.hash.slice(1).split("?")[0] || "/").split("/article/")[0];
-    navigate(basePath || "/");
+    returnToList(navigate);
   }, [navigate]);
 
   // System back leaves the article like the back button does.

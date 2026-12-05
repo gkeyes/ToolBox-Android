@@ -282,9 +282,10 @@ function changedEntries(status, lastSyncTime, check, onPage) {
 export const getUnreadChangedEntries = (time, check, onPage) => changedEntries("unread", time, check, onPage);
 export const getReadChangedEntries = (time, check, onPage) => changedEntries("read", time, check, onPage);
 
-export const getAllUnreadEntries = (check, onPage) => getEntriesInBatches("/v1/entries", {
-  status: "unread",
-}, check, onPage);
+export const getAllUnreadEntries = (check, onPage, categoryId) => getEntriesInBatches(
+  categoryId === undefined ? "/v1/entries" : `/v1/categories/${categoryId}/entries`,
+  { status: "unread" }, check, onPage,
+);
 
 export async function getFeedUnreadEntries(feedId, check, onPage, { beforeEntryId } = {}) {
   if (!Number.isSafeInteger(feedId) || feedId <= 0) throw new Error("订阅编号无效。");
