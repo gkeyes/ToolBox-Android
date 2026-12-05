@@ -26,9 +26,9 @@ production package/version is covered. Remaining versions and integrity
 hashes are unchanged. Six new optional WASI lock entries were verified inside
 the same hash-checked Tailwind Oxide archive, not independently upgraded.
 Original location fields describe the source inventory.
-Source inventory lockfile SHA-256: 8d71d1b47a618c8a029cddb1f27173fc97540155a80313c89b37ca333096ccaa
+Source inventory lockfile SHA-256: d9be22538f9a6060638f48035f90456611f71df2364ed106f86984fec2559de2
 
-Lockfile SHA-256: 218b11dbe03eac1c65672e7152d732e8781bd176d559600ff9431c1909e45689
+Lockfile SHA-256: 8d71d1b47a618c8a029cddb1f27173fc97540155a80313c89b37ca333096ccaa
 Build-only cleanup removed unused direct dependencies and unreachable lock entries; the license inventory remains a conservative superset.
 Inventory entries: 240
 Distinct license/notice texts: 122
