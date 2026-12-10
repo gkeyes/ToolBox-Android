@@ -1094,3 +1094,35 @@ for (const scope of ["all", "category"]) {
     expect(last.ids).toContain(20);
   });
 }
+
+test("portrait sync status stays above the list without changing its inset", async ({ page }) => {
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+  });
+  await page.goto(PRODUCTION_URL);
+  const list = page.locator(".nextflux-article-list-page");
+  const row = list.locator(".article-list-caption-row");
+  await expect(row).toBeVisible();
+  const geometry = () => list.evaluate((pane) => {
+    const header = pane.querySelector(".article-list-header-wrap").getBoundingClientRect();
+    const status = pane.querySelector(".article-list-caption-row").getBoundingClientRect();
+    return {
+      height: header.height, statusBottom: status.bottom, headerBottom: header.bottom,
+      inset: parseFloat(getComputedStyle(pane).getPropertyValue("--list-header-h")),
+    };
+  });
+  const idle = await geometry();
+  expect(idle.statusBottom).toBeLessThanOrEqual(idle.headerBottom);
+  expect(idle.inset).toBeCloseTo(idle.height, 0);
+  await page.evaluate(async () => {
+    const { isSyncing, syncProgress } = await import("/src/stores/syncStore.js");
+    syncProgress.set("正在同步已读状态与收藏 · 400");
+    isSyncing.set(true);
+  });
+  await expect(row.getByRole("status")).toHaveText("正在同步已读状态与收藏 · 400");
+  expect(await geometry()).toEqual(idle);
+  await page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.set(false));
+  await expect(row.getByRole("status")).toHaveCount(0);
+  expect(await geometry()).toEqual(idle);
+});

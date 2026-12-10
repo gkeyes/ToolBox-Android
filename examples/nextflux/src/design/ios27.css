@@ -226,7 +226,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 .article-list-header .ds-topbar-title.article-list-title { flex-direction: column; align-items: flex-start; gap: 0; }
 /* A long status line is cut at the title's width, not left to run under the buttons. */
 .article-list-title > .article-list-caption { max-inline-size: 100%; }
-.article-list-caption-row { padding: 0 20px 6px; }
 
 /* Day headers sit on the page above each day's card. */
 .article-day,
@@ -795,28 +794,32 @@ fieldset, .fieldset { min-inline-size: 0; max-inline-size: 100%; }
 .article-list-tabs .tabs__tab[data-selected="true"] .article-tab-count { color: var(--accent); }
 :is(.article-list-inline-tabs, .article-list-scoped-tabs):is([data-fit="small"], [data-fit="minimal"]) .article-tab-label .article-tab-count { font-size: 0.625rem; }
 
-/* The sync caption floats just under the header instead of growing it: a
-   taller header changed --list-header-h and pushed the whole list down 30px
-   each time a sync started, then pulled it back up when it ended. */
+/* Keep the status inside the measured header, even between syncs. */
 .article-list-caption-row {
-  position: absolute;
-  inset-inline: 0;
-  inset-block-start: 100%;
-  pointer-events: none;
+  block-size: calc(1.25rem + 4px);
+  padding-inline: 20px;
   display: flex;
+  align-items: center;
   justify-content: center;
-  padding: 4px 20px 0;
 }
-/* Floating over the first row, the caption is a frosted pill: bare text
-   printed over the 今天 label and its rule. */
 .article-list-caption-row > .article-list-caption {
   max-inline-size: 100%;
-  padding: 3px 12px;
-  border-radius: 999px;
-  background: var(--nf-glass);
-  -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  box-shadow: var(--nf-glass-rim-soft);
+  line-height: 1.25rem;
+  color: var(--nf-secondary);
+}
+.article-list-caption-row > .article-list-caption.text-danger { color: var(--danger); }
+
+@media (orientation: portrait) {
+  .article-list-header-wrap[data-scoped="false"] .article-list-header {
+    gap: 6px;
+    padding-inline: 12px;
+  }
+  .article-list-header-wrap[data-scoped="false"] :is(
+    .article-list-header > [data-sidebar="trigger"], .article-list-actions
+  ) {
+    --nf-glass-inset: inset 0 0 0 0.5px color-mix(in srgb, currentColor 15%, transparent);
+    --nf-glass-drop: none;
+  }
 }
 
 /* The scroll-to-top pill sits under the floating header, not on top of its
