@@ -6,7 +6,7 @@ android {
     namespace = "io.toolbox.tool.packagekit"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
     defaultConfig { minSdk = 33 }

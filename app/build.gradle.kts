@@ -122,7 +122,7 @@ android {
     namespace = "io.toolbox.host"
     compileSdk {
         version = release(37) {
-            minorApiLevel = 1
+            minorApiLevel = 2
         }
     }
     if (verifyWebViewDebugging) testBuildType = "verification"
