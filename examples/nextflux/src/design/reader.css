@@ -495,3 +495,22 @@
   color: var(--ds-text-tertiary);
 }
 .article-list-caption-row { padding: 0 var(--ds-space-md) 6px; }
+
+/* Compact portrait two-pane list: give the filter capsule the spare width
+   before reducing text. Keep the action height and glass material unchanged. */
+@media (min-width: 600px) and (orientation: portrait) {
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-header.ds-topbar {
+    gap: 4px;
+    padding-inline: 6px;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions {
+    gap: 0;
+    padding-inline: 1px;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions .nextflux-toolbar-button {
+    flex: 0 0 32px;
+    inline-size: 32px;
+    min-inline-size: 32px;
+    max-inline-size: 32px;
+  }
+}

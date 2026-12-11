@@ -1126,3 +1126,27 @@ test("portrait sync status stays above the list without changing its inset", asy
   await expect(row.getByRole("status")).toHaveCount(0);
   expect(await geometry()).toEqual(idle);
 });
+
+
+for (const width of [600, 696, 767]) {
+  test(`inner portrait ${width}px keeps all filter labels visible`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await installNativeBoundary(page, {
+      auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+      settings: { ...STORED_SETTINGS, syncInterval: "0" },
+    });
+    await page.goto(PRODUCTION_URL);
+    const list = page.locator(".article-list-inline-tabs .tabs__list");
+    await expect(list).toBeVisible();
+    await expect.poll(() => list.evaluate(el => {
+      const bounds = el.getBoundingClientRect();
+      return [...el.querySelectorAll(".tabs__tab")].every(tab => {
+        const rect = tab.getBoundingClientRect();
+        return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+      });
+    })).toBe(true);
+    const actions = page.locator(".article-list-header .article-list-actions");
+    await expect(actions.locator(".nextflux-toolbar-button")).toHaveCount(2);
+    expect((await actions.boundingBox()).width).toBeLessThanOrEqual(68);
+  });
+}
