@@ -23,6 +23,14 @@ class ReleaseStartupEvidenceTest(unittest.TestCase):
             pid="1245\n",
         )
 
+    def test_launcher_recovery_only_matches_system_pixel_launcher_anr(self):
+        ui = """<hierarchy><node package="android" text="Pixel Launcher isn't responding" />
+        <node package="android" text="Close app" bounds="[20,40][60,80]" /></hierarchy>"""
+        self.assertEqual((40, 60), startup.launcher_anr_close_button(ui))
+        self.assertIsNone(startup.launcher_anr_close_button(ui.replace("Pixel Launcher", "ToolBox")))
+        self.assertIsNone(startup.launcher_anr_close_button(ui.replace('package="android"', 'package="io.toolbox.host"')))
+        self.assertIsNone(startup.launcher_anr_close_button(ui.replace("Close app", "Wait")))
+
     def test_actual_home_and_matching_install_are_required(self):
         startup.validate_startup(**self.fixture())
         for field, replacement in (

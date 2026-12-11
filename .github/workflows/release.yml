@@ -1,10 +1,14 @@
 name: Publish release
-run-name: Publish ${{ inputs.tag }} from run ${{ inputs.run_id }}
+run-name: Publish ${{ inputs.tag || 'requested stable release' }} from run ${{ inputs.run_id || github.event.workflow_run.id }}
 
-# Manual only: creates a release at the commit an Android CI run built, attaches that run's verified signed
+# Manual or explicitly requested main build: creates a release at the commit an Android CI run built, attaches that run's verified signed
 # delivery and every registered mini-tool's .tbx at the version its manifest has at that commit (from the
 # `dev` test channel, else from an earlier release), and publishes it as the latest release.
 on:
+  workflow_run:
+    workflows: ["Android CI"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       tag:
@@ -34,16 +38,72 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  request:
+    name: Resolve explicit release request
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main') }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      tag: ${{ steps.resolve.outputs.tag }}
+      run_id: ${{ steps.resolve.outputs.run_id }}
+      notes: ${{ steps.resolve.outputs.notes }}
+      reuse: ${{ steps.resolve.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: resolve
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REQUESTED_TAG: ${{ inputs.tag }}
+          REQUESTED_RUN: ${{ inputs.run_id }}
+          REQUESTED_NOTES: ${{ inputs.notes }}
+          REQUESTED_REUSE: ${{ inputs.reuse_tbx_from }}
+          BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+          BUILD_RUN: ${{ github.event.workflow_run.id }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == workflow_run ]]; then
+            [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
+            git merge-base --is-ancestor "$BUILD_SHA" HEAD
+            request=changes/release-0.35.4-request.md
+            # Only the commit introducing this explicit request may publish.
+            if ! git cat-file -e "$BUILD_SHA:$request" 2>/dev/null || git cat-file -e "$BUILD_SHA^:$request" 2>/dev/null; then
+              exit 0
+            fi
+            REQUESTED_TAG=v0.35.4
+            REQUESTED_RUN="$BUILD_RUN"
+            REQUESTED_REUSE=""
+            REQUESTED_NOTES="$(git show "$BUILD_SHA:$request" | sed '1,3d')"
+            # A concurrent manual release of the same version is not a new request.
+            if gh release view "$REQUESTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
+              exit 0
+            fi
+          fi
+          [[ "$REQUESTED_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$REQUESTED_RUN" =~ ^[0-9]+$ ]]
+          echo "tag=$REQUESTED_TAG" >> "$GITHUB_OUTPUT"
+          echo "run_id=$REQUESTED_RUN" >> "$GITHUB_OUTPUT"
+          echo "reuse=$REQUESTED_REUSE" >> "$GITHUB_OUTPUT"
+          delimiter="$(cat /proc/sys/kernel/random/uuid)"
+          { echo "notes<<$delimiter"; printf '%s\n' "$REQUESTED_NOTES"; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: request
+    if: ${{ needs.request.outputs.tag != '' }}
     name: Attach signed delivery and publish
     runs-on: ubuntu-24.04
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      TAG: ${{ inputs.tag }}
-      RUN_ID: ${{ inputs.run_id }}
-      REUSE: ${{ inputs.reuse_tbx_from }}
-      NOTES: ${{ inputs.notes }}
+      TAG: ${{ needs.request.outputs.tag }}
+      RUN_ID: ${{ needs.request.outputs.run_id }}
+      REUSE: ${{ needs.request.outputs.reuse }}
+      NOTES: ${{ needs.request.outputs.notes }}
     steps:
       # The release scripts come from this workflow's commit; the released commit's manifests are read from
       # history, so a run of an older commit is checked with the current rules.

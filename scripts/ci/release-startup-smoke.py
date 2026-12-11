@@ -63,6 +63,23 @@ def home_rendered(ui, package):
     return {"首页", "全部工具", "设置"}.issubset(labels)
 
 
+def launcher_anr_close_button(ui):
+    """Recognize only the emulator's own Pixel Launcher ANR dialog, not a host error."""
+    document = parse_hierarchy(ui)
+    nodes = [node for node in document.iter("node") if node.get("package") == "android"]
+    if not any(node.get("text") == "Pixel Launcher isn't responding" for node in nodes):
+        return None
+    for node in nodes:
+        if node.get("text") != "Close app":
+            continue
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+        if match:
+            left, top, right, bottom = map(int, match.groups())
+            if right > left and bottom > top:
+                return (left + right) // 2, (top + bottom) // 2
+    return None
+
+
 def describe_screen(document, package):
     """What was on screen instead, so a failure can be diagnosed from the job log alone."""
     packages = sorted({node.get("package", "") for node in document.iter("node")} - {""})
@@ -152,7 +169,18 @@ def main():
         # capturing until it appears; the assertions below still decide pass or fail.
         ui = capture_ui_hierarchy(adb, evidence)
         ui_deadline = time.monotonic() + 30
+        recovered_launcher = False
         while not home_rendered(ui, package) and time.monotonic() < ui_deadline:
+            button = launcher_anr_close_button(ui)
+            if button is not None and not recovered_launcher:
+                # Close only the unrelated system launcher dialog, then foreground
+                # the installed host. Never clear startup logs or waive assertions.
+                (evidence / "launcher-anr.xml").write_text(ui)
+                adb("shell", "input", "tap", str(button[0]), str(button[1]), record="launcher-recovery.txt")
+                adb("shell", "am", "start", "-W", "-n", f"{package}/.MainActivity",
+                    record="launcher-relaunch.txt")
+                recovered_launcher = True
+                ui_deadline = time.monotonic() + 30
             time.sleep(1)
             ui = capture_ui_hierarchy(adb, evidence)
         logs = adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-d", record="startup-logcat.txt")
