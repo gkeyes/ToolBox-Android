@@ -5,7 +5,8 @@ A pull request runs only the checks its own changes can affect (the owner's rule
 not everything). The Gradle build and JVM tests run when anything that Gradle compiles or packages
 changed; the WebView debugging emulator check runs when one of its watched files changed. A version
 bump alone (versionCode / versionName in app/build.gradle.kts) needs neither: the version check
-validates it. Pushes to main are not scoped; their workflows run everything.
+validates it. Extended scope also selects affected downstream unit tests and screenshot checks.
+Main compares against the last published dev commit; an absent or invalid baseline runs everything.
 
 Usage: pr_scope.py --base SHA --head SHA  (prints key=value lines for $GITHUB_OUTPUT)
 """
@@ -101,9 +102,64 @@ def scope(changed, read_base, read_head):
     }
 
 
+# Explicit downstream dependencies; unknown paths deliberately trigger a full suite.
+MODULES = ("core-data", "core-ui", "tool-api", "tool-package", "tool-runtime", "app")
+DOWNSTREAM = {
+    "core-data": {"tool-package", "tool-runtime", "app"},
+    "core-ui": {"app"},
+    "tool-api": {"tool-runtime", "app"},
+    "tool-package": {"tool-runtime", "app"},
+    "tool-runtime": {"app"},
+    "app": set(),
+}
+
+
+def extended_scope(changed, read_base, read_head):
+    result = scope(changed, read_base, read_head)
+    registry = json.loads(read_head(REGISTRY) or "{}")
+    bundled = {name for name, target in registry.items() if target.get("bundled")}
+    modules = set()
+    broad = False
+    screenshots = False
+    browser = False
+    ci = False
+    for path in changed:
+        if path == APP_BUILD and version_only(read_base(path), read_head(path)):
+            continue
+        if path.startswith((".github/", "scripts/")):
+            ci = True
+        if path.startswith(("app/src/main/assets/browser/", "app/src/main/kotlin/io/toolbox/host/browser/", "scripts/tests/browser-")):
+            browser = True
+        if not needs_gradle(path, bundled):
+            continue
+        module = path.split("/", 1)[0]
+        if module in MODULES and path.startswith(module + "/src/"):
+            modules.add(module)
+            modules.update(DOWNSTREAM[module])
+            # App UI, theme, runtime, and screenshot test fixtures can all affect layouts.
+            if module in {"app", "core-ui", "tool-runtime"}:
+                screenshots = True
+        else:
+            broad = True
+    if broad:
+        modules = set(MODULES)
+        screenshots = browser = ci = True
+    result.update(unit_modules=",".join(m for m in MODULES if m in modules),
+                  screenshots=screenshots, browser_scripts=browser, ci_scripts=ci)
+    return result
+
+
+def full_scope():
+    return dict(gradle=True, webview=True, browser_filter=False,
+                unit_modules=",".join(MODULES), screenshots=True,
+                browser_scripts=True, ci_scripts=True)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--base", required=True)
+    parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--full-on-missing", action="store_true")
     parser.add_argument("--head", required=True)
     args = parser.parse_args(argv)
 
@@ -116,13 +172,24 @@ def main(argv=None):
             return result.stdout.decode("utf-8") if result.returncode == 0 else None
         return read
 
-    fork = git("merge-base", args.base, args.head).strip()
-    changed = [path for path in git("diff", "--name-only", "-z", "--no-renames", f"{fork}..{args.head}", "--").split("\0")
-               if path]
-    result = scope(changed, reader(fork), reader(args.head))
+    try:
+        if not args.base:
+            raise ValueError("No published baseline")
+        fork = git("merge-base", args.base, args.head).strip()
+        if args.full_on_missing and fork != args.base:
+            raise ValueError("Published baseline is not an ancestor")
+        changed = [path for path in git("diff", "--name-only", "-z", "--no-renames", f"{fork}..{args.head}", "--").split("\0")
+                   if path]
+        selector = extended_scope if args.extended else scope
+        result = selector(changed, reader(fork), reader(args.head))
+        print(f"{len(changed)} changed path(s): {', '.join(changed[:20])}", file=sys.stderr)
+    except (ValueError, subprocess.CalledProcessError) as error:
+        if not (args.extended and args.full_on_missing):
+            raise
+        print(f"Full verification: {error}", file=sys.stderr)
+        result = full_scope()
     for key, value in result.items():
-        print(f"{key}={'true' if value else 'false'}")
-    print(f"{len(changed)} changed path(s): {', '.join(changed[:20])}", file=sys.stderr)
+        print(f"{key}={str(value).lower() if isinstance(value, bool) else value}")
     return 0
 
 

@@ -72,5 +72,43 @@ class PrScopeTest(unittest.TestCase):
         self.assertFalse(run(["app/src/main/kotlin/io/toolbox/host/browser/BrowserToolbar.kt"])["browser_filter"])
 
 
+class ExtendedScopeTest(unittest.TestCase):
+    def select(self, *paths):
+        files = {"scripts/ci/tbx-targets.json": REGISTRY}
+        return pr_scope.extended_scope(paths, files.get, files.get)
+
+    def test_app_only(self):
+        result = self.select("app/src/main/kotlin/io/toolbox/host/MainActivity.kt")
+        self.assertEqual("app", result["unit_modules"])
+        self.assertTrue(result["screenshots"])
+        self.assertFalse(result["browser_scripts"])
+
+    def test_data_runs_downstream(self):
+        result = self.select("core-data/src/main/kotlin/Database.kt")
+        self.assertEqual("core-data,tool-package,tool-runtime,app", result["unit_modules"])
+
+    def test_dependency_and_workflow_changes_run_everything(self):
+        for path in ("gradle/libs.versions.toml", ".github/workflows/android.yml", "unknown.txt"):
+            result = self.select(path)
+            self.assertEqual(",".join(pr_scope.MODULES), result["unit_modules"])
+            self.assertTrue(result["screenshots"])
+            self.assertTrue(result["browser_scripts"])
+            self.assertTrue(result["ci_scripts"])
+
+    def test_ci_script_only(self):
+        result = self.select("scripts/ci/gradle-with-retry.sh")
+        self.assertEqual("", result["unit_modules"])
+        self.assertTrue(result["ci_scripts"])
+        self.assertFalse(result["screenshots"])
+
+    def test_browser_scope(self):
+        result = self.select("app/src/main/assets/browser/element-picker.js")
+        self.assertTrue(result["browser_scripts"])
+        self.assertTrue(result["browser_filter"])
+
+    def test_full_scope(self):
+        self.assertEqual(",".join(pr_scope.MODULES), pr_scope.full_scope()["unit_modules"])
+
+
 if __name__ == "__main__":
     unittest.main()

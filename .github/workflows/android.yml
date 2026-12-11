@@ -1,14 +1,9 @@
 name: Android CI
 
-# Every push and pull request runs the contract checks and script tests. Lint, both APK builds and every
-# JVM unit test run on every push to main, and on a pull request whose changes Gradle compiles or packages
-# (scripts/ci/pr_scope.py; a PR that only touches CI scripts, docs or the version number skips them).
-# Emulator behavior tests are opt-in from a manual run; browser-filter PRs run their targeted WebView
-# persistence regressions automatically. Pushes to the default branch also build the
-# signed release and cold-start it on an emulator before uploading it. On the default branch the APK version
-# is computed first from the changelog fragments in changes/ (scripts/ci/app_version.py); pull requests never
-# edit it. A push that only adds a fragment (changes/*.md) still runs, so a follow-up fragment for a change
-# that reached main without one rebuilds and publishes it.
+# Scope checks against the PR base or the last published dev commit.
+# Main builds Release only in signed delivery; PRs still build both variants.
+# Unknown scope and manual runs retain full verification.
+# Signing, cold start, version checks and publication gates remain unchanged.
 on:
   push:
     branches: ["main"]
@@ -49,6 +44,10 @@ on:
       - "!scripts/tests/bundled-tools.test.cjs"
   workflow_dispatch:
     inputs:
+      full_verification:
+        description: "Run all module, script and screenshot checks"
+        type: boolean
+        default: true
       run_android_ui_tests:
         description: "Run the Android emulator behavior tests"
         type: boolean
@@ -113,24 +112,24 @@ jobs:
       TOOLBOX_VERSION_CODE: ${{ needs.version.outputs.code }}
     outputs:
       checks: ${{ steps.scope.outputs.checks }}
+      android_test_filter: ${{ steps.scope.outputs.android_test_filter }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           # A pull request compares its head with the commit it branched from (full history). The depth is
           # quoted because a bare 0 is falsy and `&& 0 || 1` would always pick 1.
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-      - name: Select what this pull request needs
+          fetch-depth: 0
+      - name: Select verification scope
         id: pr
-        if: ${{ github.event_name == 'pull_request' }}
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || needs.version.outputs.base_commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full_verification }}
         run: |
           set -euo pipefail
-          python3 scripts/ci/pr_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
-          grep -q '^gradle=true' "$GITHUB_OUTPUT" \
-            || echo "Gradle build and JVM tests skipped: nothing this PR changed is compiled or packaged." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$FULL" == true ]]; then BASE_SHA=""; fi
+          python3 scripts/ci/pr_scope.py --extended --full-on-missing --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
       - name: Select emulator scope
         id: scope
         env:
@@ -160,33 +159,48 @@ jobs:
       - name: Verify API contract, embedded SDK, and security entry points
         run: node scripts/ci/verify-host-contract.mjs
       - name: Verify browser scripts
+        if: ${{ steps.pr.outputs.browser_scripts != 'false' }}
         run: node --test scripts/tests/browser-picker.test.cjs scripts/tests/browser-media-layout.test.cjs scripts/tests/browser-media-layout-chromium.test.cjs
       - name: Verify CI and packaging scripts
+        if: ${{ steps.pr.outputs.ci_scripts != 'false' }}
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/tests -p 'test_*.py' -v
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
         with:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
         with:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
-      - name: Lint, build APKs and compile emulator tests
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
-        run: >-
-          bash scripts/ci/gradle-with-retry.sh --no-daemon :app:lint :app:assembleDebug :app:assembleRelease
-          :app:compileDebugAndroidTestKotlin :tool-runtime:compileDebugAndroidTestKotlin
-          :core-data:compileDebugAndroidTestKotlin
-      - name: Run all JVM unit tests
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
-        run: >-
-          bash scripts/ci/gradle-with-retry.sh --no-daemon :core-data:testDebugUnitTest :core-ui:testDebugUnitTest
-          :tool-package:testDebugUnitTest :tool-runtime:testDebugUnitTest :tool-api:testDebugUnitTest
-          :app:testDebugUnitTest
+        if: ${{ (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
+      - name: Lint, build APKs and run affected JVM tests
+        if: ${{ github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only' }}
+        env:
+          BUILD_UNSIGNED_RELEASE: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || needs.version.result != 'success' }}
+          EMULATOR_CHECKS: ${{ steps.scope.outputs.checks }}
+          UNIT_MODULES: ${{ steps.pr.outputs.unit_modules }}
+        run: |
+          set -euo pipefail
+          tasks=(:app:lint :app:assembleDebug)
+          if [[ "$BUILD_UNSIGNED_RELEASE" == true ]]; then
+            tasks+=(:app:assembleRelease)
+          fi
+          if [[ "$EMULATOR_CHECKS" != build_and_unit_only || "$BUILD_UNSIGNED_RELEASE" == true ]]; then
+            tasks+=(:app:compileDebugAndroidTestKotlin :tool-runtime:compileDebugAndroidTestKotlin :core-data:compileDebugAndroidTestKotlin)
+          fi
+          # Keep app unit tests as the minimum for a main publication, even for CI-only changes.
+          IFS=, read -r -a modules <<< "${UNIT_MODULES:-app}"
+          for module in "${modules[@]}"; do
+            case "$module" in
+              app|core-data|core-ui|tool-api|tool-package|tool-runtime) tasks+=(":${module}:testDebugUnitTest") ;;
+              *) echo "Invalid unit test module: $module" >&2; exit 1 ;;
+            esac
+          done
+          printf 'Gradle tasks: %s\n' "${tasks[*]}" >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/ci/gradle-with-retry.sh --no-daemon "${tasks[@]}"
       - name: Enable accelerated emulator
         if: ${{ steps.scope.outputs.checks != 'build_and_unit_only' }}
         run: |
@@ -215,7 +229,7 @@ jobs:
             adb shell dumpsys webviewupdate > build/emulator-evidence/webview-provider.txt
             bash scripts/ci/run-android-behavior.sh
       - name: Retain unit test reports
-        if: ${{ always() && steps.pr.outputs.gradle != 'false' }}
+        if: ${{ always() && (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: unit-tests-${{ github.sha }}
@@ -242,7 +256,7 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: ${{ always() && steps.pr.outputs.gradle != 'false' }}
+        if: ${{ always() && (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
         with:
           name: apk-${{ github.sha }}
           path: app/build/outputs/apk/
@@ -363,36 +377,41 @@ jobs:
   screenshots:
     # Separate from verify so the screenshot render adds no time to the main checks.
     name: Layout screenshots at 320dp and largest font
+    needs: [version]
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
-      - name: Select what this pull request needs
+          fetch-depth: 0
+      - name: Select screenshot scope
         id: pr
-        if: ${{ github.event_name == 'pull_request' }}
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python3 scripts/ci/pr_scope.py --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
+          BASE_SHA: ${{ github.event.pull_request.base.sha || needs.version.outputs.base_commit }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' && inputs.full_verification }}
+        run: |
+          set -euo pipefail
+          if [[ "$FULL" == true ]]; then BASE_SHA=""; fi
+          python3 scripts/ci/pr_scope.py --extended --full-on-missing --base "$BASE_SHA" --head "$HEAD_SHA" | tee -a "$GITHUB_OUTPUT"
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ steps.pr.outputs.screenshots != 'false' }}
         with:
           distribution: temurin
           java-version: "21"
       - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ steps.pr.outputs.screenshots != 'false' }}
         with:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ steps.pr.outputs.screenshots != 'false' }}
       - name: Render screens and check text layout
-        if: ${{ steps.pr.outputs.gradle != 'false' }}
+        if: ${{ steps.pr.outputs.screenshots != 'false' }}
         run: bash scripts/ci/gradle-with-retry.sh --no-daemon :app:testDebugUnitTest -Ptoolbox.screenshots=true
       - name: Upload screenshots
-        if: ${{ !cancelled() && steps.pr.outputs.gradle != 'false' }}
+        if: ${{ !cancelled() && steps.pr.outputs.screenshots != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: layout-screenshots-${{ github.sha }}
@@ -487,7 +506,7 @@ jobs:
           HOST_VERIFICATION_ATTEMPT: ${{ github.run_attempt }}
           HOST_VERIFICATION_COMMIT: ${{ github.sha }}
           HOST_VERIFICATION_CHECKS: ${{ needs.verify.outputs.checks }}
-          HOST_ANDROID_TEST_FILTER: ${{ inputs.android_test_filter || '' }}
+          HOST_ANDROID_TEST_FILTER: ${{ needs.verify.outputs.android_test_filter || '' }}
         run: python3 scripts/ci/verify_release.py
       - name: Upload verified signed release
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
