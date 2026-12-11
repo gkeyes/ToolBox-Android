@@ -71,7 +71,7 @@ jobs:
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
       - name: Compile the selected APK signed only for testing
-        run: ./gradlew --no-daemon :app:assemble${{ matrix.task-suffix }} :app:compile${{ matrix.task-suffix }}AndroidTestKotlin ${{ matrix.arguments }}
+        run: bash scripts/ci/gradle-with-retry.sh --no-daemon :app:assemble${{ matrix.task-suffix }} :app:compile${{ matrix.task-suffix }}AndroidTestKotlin ${{ matrix.arguments }}
       - name: Enable accelerated emulator
         run: |
           printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

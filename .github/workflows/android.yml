@@ -178,13 +178,13 @@ jobs:
       - name: Lint, build APKs and compile emulator tests
         if: ${{ steps.pr.outputs.gradle != 'false' }}
         run: >-
-          ./gradlew --no-daemon :app:lint :app:assembleDebug :app:assembleRelease
+          bash scripts/ci/gradle-with-retry.sh --no-daemon :app:lint :app:assembleDebug :app:assembleRelease
           :app:compileDebugAndroidTestKotlin :tool-runtime:compileDebugAndroidTestKotlin
           :core-data:compileDebugAndroidTestKotlin
       - name: Run all JVM unit tests
         if: ${{ steps.pr.outputs.gradle != 'false' }}
         run: >-
-          ./gradlew --no-daemon :core-data:testDebugUnitTest :core-ui:testDebugUnitTest
+          bash scripts/ci/gradle-with-retry.sh --no-daemon :core-data:testDebugUnitTest :core-ui:testDebugUnitTest
           :tool-package:testDebugUnitTest :tool-runtime:testDebugUnitTest :tool-api:testDebugUnitTest
           :app:testDebugUnitTest
       - name: Enable accelerated emulator
@@ -299,7 +299,7 @@ jobs:
           unset SIGNING_KEYSTORE_BASE64
           : "${TOOLBOX_VERSION_NAME:?The computed version is required for the signed release}"
           : "${TOOLBOX_VERSION_CODE:?The computed version code is required for the signed release}"
-          ./gradlew --no-daemon :app:assembleRelease 2>&1 | tee build/release-evidence/release-build.log
+          bash scripts/ci/gradle-with-retry.sh --no-daemon :app:assembleRelease 2>&1 | tee build/release-evidence/release-build.log
       - name: Verify embedded resources match build inputs
         run: |
           set -euo pipefail
@@ -390,7 +390,7 @@ jobs:
         if: ${{ steps.pr.outputs.gradle != 'false' }}
       - name: Render screens and check text layout
         if: ${{ steps.pr.outputs.gradle != 'false' }}
-        run: ./gradlew --no-daemon :app:testDebugUnitTest -Ptoolbox.screenshots=true
+        run: bash scripts/ci/gradle-with-retry.sh --no-daemon :app:testDebugUnitTest -Ptoolbox.screenshots=true
       - name: Upload screenshots
         if: ${{ !cancelled() && steps.pr.outputs.gradle != 'false' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
