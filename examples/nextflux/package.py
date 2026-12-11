@@ -184,11 +184,15 @@ def check_zip(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--preflight", action="store_true", help="Validate source metadata before installing dependencies or running tests")
     parser.add_argument("--check", action="store_true", help="Validate a temporary package without creating the delivery artifact")
     parser.add_argument("--output", type=Path, help="Optional new output path; existing artifacts are never replaced")
     args = parser.parse_args()
     try:
         manifest = read_manifest()
+        if args.preflight:
+            print(f"NextFlux {manifest['version']}: manifest, npm versions and notices PASS")
+            return
         output = args.output or ROOT / "build/nextflux" / f"nextflux-v{manifest['version']}.tbx"
         output = output.absolute()
         if output.suffix.lower() != ".tbx":

@@ -113,6 +113,9 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+      - name: Validate NextFlux packaging metadata before expensive checks
+        if: ${{ matrix.tool == 'nextflux' }}
+        run: python3 examples/nextflux/package.py --preflight
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: "22"
