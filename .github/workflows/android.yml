@@ -5,7 +5,7 @@ name: Android CI
 # (scripts/ci/pr_scope.py; a PR that only touches CI scripts, docs or the version number skips them).
 # Emulator behavior tests are opt-in from a manual run; browser-filter PRs run their targeted WebView
 # persistence regressions automatically. Pushes to the default branch also build the
-# signed release and cold-start it on an emulator before uploading it. On the default branch the APK version
+# signed release on the same runner and cold-start it on an emulator before uploading it. On the default branch the APK version
 # is computed first from the changelog fragments in changes/ (scripts/ci/app_version.py); pull requests never
 # edit it. A push that only adds a fragment (changes/*.md) still runs, so a follow-up fragment for a change
 # that reached main without one rebuilds and publishes it.
@@ -107,6 +107,7 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     env:
+      TOOLBOX_RELEASE_CERT_SHA256: 849be1fd8066964d6194faa538fc0b17b4b17e5c116304e1d3be8ff725e4c71d
       # Blank on pull requests (and when the version job failed): Gradle then uses the version written in
       # app/build.gradle.kts.
       TOOLBOX_VERSION_NAME: ${{ needs.version.outputs.name }}
@@ -249,32 +250,10 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  delivery:
-    name: Package stable signed release
-    # Runs alongside verify; nothing is delivered until the publish job sees both succeed.
-    # PRs never receive the signing key.
-    needs: [version]
-    if: ${{ github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
-    runs-on: ubuntu-24.04
-    env:
-      TOOLBOX_RELEASE_CERT_SHA256: 849be1fd8066964d6194faa538fc0b17b4b17e5c116304e1d3be8ff725e4c71d
-      # The computed version, for the Gradle build and the cold-start check of the installed version.
-      TOOLBOX_VERSION_NAME: ${{ needs.version.outputs.name }}
-      TOOLBOX_VERSION_CODE: ${{ needs.version.outputs.code }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
-        with:
-          distribution: temurin
-          java-version: "21"
-      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
-        with:
-          log-accepted-android-sdk-licenses: false
-          packages: platform-tools platforms;android-37.2 build-tools;37.0.0
-      - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
+      # Reuse the already verified Gradle dependency cache on this runner for signing.
+      # Only trusted default-branch runs can execute these steps; PRs never receive the key.
       - name: Build optimized release with the original signing key
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.TOOLBOX_ANDROID_KEYSTORE_BASE64 }}
           TOOLBOX_SIGNING_STORE_PASSWORD: ${{ secrets.TOOLBOX_ANDROID_KEYSTORE_PASSWORD }}
@@ -299,8 +278,9 @@ jobs:
           unset SIGNING_KEYSTORE_BASE64
           : "${TOOLBOX_VERSION_NAME:?The computed version is required for the signed release}"
           : "${TOOLBOX_VERSION_CODE:?The computed version code is required for the signed release}"
-          bash scripts/ci/gradle-with-retry.sh --no-daemon :app:assembleRelease 2>&1 | tee build/release-evidence/release-build.log
+          ./gradlew --no-daemon --offline --no-configuration-cache :app:assembleRelease 2>&1 | tee build/release-evidence/release-build.log
       - name: Verify embedded resources match build inputs
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
@@ -311,13 +291,16 @@ jobs:
             unzip -p "$apk" "assets/$example.tbx" | cmp - "build/bundled-examples/$example.tbx"
           done
       - name: Enable accelerated release startup emulator
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
           printf '%s\n' 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Install the emulator and system image, retrying bad downloads
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: bash scripts/ci/install-emulator.sh 35 google_apis x86_64
       - name: Cold-start the signed release and verify its initial home
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35
@@ -328,6 +311,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: python3 scripts/ci/release-startup-smoke.py
       - name: Record release certificate and badging
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/37.0.0"
@@ -335,6 +319,7 @@ jobs:
           "$tools/apksigner" verify --verbose --print-certs "$apk" > build/release-evidence/signature.txt
           "$tools/aapt" dump badging "$apk" > build/release-evidence/badging.txt
       - name: Hand the signed release to the publish job
+        if: ${{ success() && needs.version.result == 'success' && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: release-candidate-${{ github.sha }}
@@ -345,10 +330,10 @@ jobs:
           if-no-files-found: error
           retention-days: 1
       - name: Remove signing material even on failure
-        if: ${{ always() }}
+        if: ${{ always() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         run: rm -rf "$RUNNER_TEMP/toolbox-signing"
       - name: Retain release verification and R8 evidence
-        if: ${{ always() }}
+        if: ${{ always() && github.event_name != 'pull_request' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
         # Diagnostics only; a failed copy must not hold back publishing.
         continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -442,7 +427,7 @@ jobs:
 
   publish:
     name: Publish verified signed release
-    needs: [version, verify, delivery]
+    needs: [version, verify]
     # Push and manual runs on main use different run groups; publishing to `dev` is serialized
     # across both so the commit-order check in publish-test-release.sh can't race another publisher.
     concurrency:
