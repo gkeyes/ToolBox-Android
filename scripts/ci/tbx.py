@@ -130,6 +130,49 @@ def append_values(environment_file, values):
                 handle.write(f"{key}={value}\n")
 
 
+def version_metadata_only(before, after):
+    """Ignore only the root project's version; dependency metadata stays significant."""
+    try:
+        old, new = json.loads(before), json.loads(after)
+        for document in (old, new):
+            document.pop("version", None)
+            if "packages" in document and "" in document["packages"]:
+                document["packages"][""].pop("version", None)
+        return old == new
+    except (ValueError, TypeError, AttributeError, KeyError):
+        return False
+
+
+def without_version_only_changes(changed, event, event_name):
+    if event_name not in {"push", "pull_request"}:
+        return changed
+    base = event["before"] if event_name == "push" else event["pull_request"]["base"]["sha"]
+    head = event["after"] if event_name == "push" else event["pull_request"]["head"]["sha"]
+    try:
+        if event_name == "pull_request":
+            base = subprocess.check_output(["git", "merge-base", base, head], cwd=ROOT, text=True).strip()
+    except subprocess.CalledProcessError:
+        return changed
+    result = []
+    for path in changed:
+        if re.fullmatch(r"examples/[^/]+/package(?:-lock)?\.json", path):
+            try:
+                old, new = (subprocess.check_output(["git", "show", f"{revision}:{path}"], cwd=ROOT, text=True) for revision in (base, head))
+                if version_metadata_only(old, new):
+                    continue
+            except subprocess.CalledProcessError:
+                pass
+        result.append(path)
+    return result
+
+
+# CSS-only changes use existing layout/interaction suites rather than unrelated data and media tests.
+NEXTFLUX_CSS_TESTS = {
+    "src/design/reader.css": {"test/browser/startup.spec.js", "test/browser/article-navigation.spec.js", "test/browser/controls.spec.js"},
+    "src/design/ios27.css": {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/touch-press.spec.js", "test/browser/sidebar-notifications.spec.js", "test/browser/article-navigation.spec.js"},
+}
+
+
 def selected_tests(name, changed, requested_filter, full, registry=None):
     registry = registry or targets()
     result = {"full_tests": full, "unit_test_filter": "", "browser_test_filter": "", "watcher_layout": False}
@@ -157,8 +200,10 @@ def selected_tests(name, changed, requested_filter, full, registry=None):
                 # A built tool's dependencies ship in its .tbx and can break it at runtime without failing
                 # the build, so a dependency change runs every registered test (npm test and the browser suite).
                 return {**result, "full_tests": True}
-            elif relative in {"manifest.json", "package.json", "package-lock.json", "README.md", "package.sh", "THIRD_PARTY_NOTICES.txt"}:
+            elif relative in {"manifest.json", "package.json", "package-lock.json", "README.md", "THIRD_PARTY_NOTICES.txt"}:
                 continue
+            elif name == "nextflux" and relative in NEXTFLUX_CSS_TESTS:
+                selected |= NEXTFLUX_CSS_TESTS[relative] & browser_files
             elif name == "nextflux" and (relative.startswith("src/") or relative.startswith("test/browser/fixtures/")
                                          or relative.startswith("public/")
                                          or relative in {"index.html", "tailwind.config.js", "postcss.config.js", "vite.config.js"}):
@@ -215,10 +260,11 @@ def plan(selection, validation_scope="full", test_filter=""):
         raise ValueError(f"Browser tests are registered for {', '.join(unsupported)}, but tbx.yml has no browser-test step for them")
     for name in selected:
         metadata(name, registry[name])
+    test_changes = without_version_only_changes(changed, event, os.environ["GITHUB_EVENT_NAME"]) if selection == "changed" else changed
     matrix = {"include": [
         {"tool": name, "npm": registry[name].get("npm", False), "bundled": registry[name].get("bundled", False),
          "unit_tests": bool(registry[name].get("tests", {}).get("unit")),
-         **selected_tests(name, changed, test_filter, full=selection != "changed" and validation_scope == "full", registry=registry)}
+         **selected_tests(name, test_changes, test_filter, full=selection != "changed" and validation_scope == "full", registry=registry)}
         for name in selected
     ]}
     if test_filter and not any(row["unit_test_filter"] or row["browser_test_filter"] or row["watcher_layout"] for row in matrix["include"]):

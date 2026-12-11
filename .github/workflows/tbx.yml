@@ -122,6 +122,10 @@ jobs:
       - if: ${{ matrix.npm }}
         working-directory: examples/${{ matrix.tool }}
         run: npm ci --ignore-scripts
+      - name: Build and verify registered TBX
+        env:
+          TBX_TOOL: ${{ matrix.tool }}
+        run: python3 scripts/ci/tbx.py build --tool "$TBX_TOOL"
       - name: Install RSS Scout test dependencies
         if: ${{ matrix.tool == 'rss-scout' && (matrix.full_tests || matrix.unit_test_filter != '') }}
         working-directory: examples/rss-scout
@@ -195,10 +199,6 @@ jobs:
           path: examples/nextflux/test/browser/test-results/reading-results.json
           if-no-files-found: warn
           retention-days: 14
-      - name: Build and verify registered TBX
-        env:
-          TBX_TOOL: ${{ matrix.tool }}
-        run: python3 scripts/ci/tbx.py build --tool "$TBX_TOOL"
       - name: Prepare SocialCoach browser checks
         if: ${{ matrix.tool == 'socialcoach' && (matrix.full_tests || matrix.browser_test_filter != '') }}
         working-directory: examples/socialcoach
