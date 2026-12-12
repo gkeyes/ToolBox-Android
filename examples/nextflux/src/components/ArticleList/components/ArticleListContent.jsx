@@ -1,7 +1,8 @@
 import { openListArticle } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ArticleCard from "./ArticleCard";
-import { useNavigate, useParams } from "react-router";
+import ResumeReading from "./ResumeReading.jsx";
+import { useLocation, useNavigate, useParams } from "react-router";
 import {
   filter,
   hasMore,
@@ -74,8 +75,10 @@ const ArticleItem = memo(({ article, index, staggerUntil, active, onOpen, day, d
 ArticleItem.displayName = "ArticleItem";
 
 const ListHeader = () => (
-  <div className="vlist-header" aria-hidden="true">
-  </div>
+  <>
+    <div className="vlist-header" aria-hidden="true" />
+    <ResumeReading />
+  </>
 );
 // While a source loads, the same list stays mounted and shows the spinner in
 // place of its rows: unmounting it on every tab switch cost a full rebuild.
@@ -153,6 +156,7 @@ export default function ArticleListContent({
   const { t, i18n } = useTranslation();
   const { feedId, categoryId, articleId } = useParams();
   const navigate = useNavigate();
+  const resuming = Boolean(useLocation().state?.resumeReading);
   const activeId = parseInt(articleId);
   const $filter = useStore(filter);
   const $isSyncing = useStore(isSyncing);
@@ -251,7 +255,7 @@ export default function ArticleListContent({
   }, [$loading, reportCollapsed]);
 
   useEffect(() => {
-    if (isSinglePane) {
+    if (isSinglePane || resuming) {
       return;
     }
     if (index >= 0) {
@@ -260,7 +264,7 @@ export default function ArticleListContent({
         behavior: reduceMotion ? "auto" : "smooth",
       });
     }
-  }, [isSinglePane, index, reduceMotion, virtuosoRef]);
+  }, [isSinglePane, resuming, index, reduceMotion, virtuosoRef]);
 
   useEffect(() => {
     const requests = pageRequests.current;

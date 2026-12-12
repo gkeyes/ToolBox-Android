@@ -1,7 +1,7 @@
 import { returnToList } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { useStore } from "@nanostores/react";
 import "react-photo-view/dist/react-photo-view.css";
 import "./ArticleView.css";
@@ -33,11 +33,13 @@ import {
 import { createArticleScrollReset, startArticleRead } from "@/lib/articleReadingState.js";
 import { toast } from "sonner";
 import { speechController } from "@/toolbox/speech/speechController.js";
+import { clearReadingPosition, isCurrentPosition, trackReadingPosition } from "@/stores/readingPosition.js";
 import { registerBackHandler } from "@/toolbox/systemBack.js";
 
 const ArticleView = () => {
   const { articleId } = useParams();
   const navigate = useNavigate();
+  const resume = useLocation().state?.resumeReading;
   const [error, setError] = useState(null);
   const [continuousHandoff, setContinuousHandoff] = useState(false);
   const [pageShown, setPageShown] = useState(Boolean(articleId));
@@ -63,7 +65,7 @@ const ArticleView = () => {
   const revisionKeys = useMemo(() => [String(articleId)], [articleId]);
   const revisions = useStore(articleContentRevision, { keys: revisionKeys });
   const contentRevision = revisions[String(articleId)];
-  const { reduceMotion, floatingSidebar } = useStore(settingsState);
+  const { reduceMotion, floatingSidebar, rememberReading } = useStore(settingsState);
   const scrollAreaRef = useRef(null);
   const articleSurfaceRef = useRef(null);
   const isSinglePane = useIsSinglePane();
@@ -96,6 +98,12 @@ const ArticleView = () => {
   useLayoutEffect(() => {
     resetScroll(scrollAreaRef.current, displayedArticle?.id ?? null);
   }, [displayedArticle?.id, resetScroll]);
+
+  useLayoutEffect(() => {
+    if (!displayedArticle || displayedArticle.shownOriginal || !isArticleVisible || rememberReading === false) return;
+    const root = articleSurfaceRef.current?.querySelector("[data-font-reading-root]");
+    return trackReadingPosition(scrollAreaRef.current, root, displayedArticle.id, resume);
+  }, [displayedArticle?.id, displayedArticle?.shownOriginal, isArticleVisible, rememberReading, resume]);
 
   const startEntrance = useCallback(() => {
     const page = pageRef.current;
@@ -364,20 +372,33 @@ const ArticleView = () => {
   useEffect(() => {
     setError(null);
     if (!articleId) { activeArticle.set(null); return; }
+    if (resume && (resume.id !== Number(articleId) || !isCurrentPosition(resume))) {
+      returnToList(navigate);
+      return;
+    }
     const request = startArticleRead(articleId, {
       load: getArticleById,
       getCurrent: () => activeArticle.get(),
       getAcknowledgedState: getAcknowledgedArticleState,
       publish: (article) => activeArticle.set(article),
-      notFound: () => { activeArticle.set(null); setError("请选择要阅读的文章"); },
+      notFound: () => {
+        activeArticle.set(null);
+        if (resume?.id === Number(articleId)) {
+          clearReadingPosition();
+          returnToList(navigate);
+          return;
+        }
+        setError("请选择要阅读的文章");
+      },
       onError: (err) => {
         const message = err.message || "加载文章失败，请刷新后重试。";
-        setError(message);
+        if (resume?.id === Number(articleId)) returnToList(navigate);
+        else setError(message);
         if (err.code !== "ACCOUNT_CHANGED") toast.error(message);
       },
     });
     return () => request.cancel();
-  }, [articleId, contentRevision]);
+  }, [articleId, contentRevision, resume, navigate]);
 
   useEffect(() => () => {
     // Route changes must leave the new exit animation running until it finishes.

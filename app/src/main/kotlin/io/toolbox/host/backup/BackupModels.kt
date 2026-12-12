@@ -8,12 +8,6 @@ import java.io.InputStream
 import java.security.MessageDigest
 
 internal data class BackupExport(val file: File, val warnings: List<String>)
-/** [keepInstalled]: the installed package stays and only the tool's data is restored. */
-internal data class RestoreToolPlan(
-    val id: String, val name: String, val incoming: String, val current: String?, val skipped: String? = null,
-    val keepInstalled: Boolean = false,
-)
-
 /** How a backed-up package may treat an installed tool with the same id. */
 internal sealed interface RestoreIdentity {
     /** Not installed, the same signing key, or a byte-identical package: install as usual. */
@@ -49,8 +43,9 @@ internal data class RestorePreview(
     val prepared: PreparedBackup, val tools: List<RestoreToolPlan>,
     val currentVersions: Map<String, ToolVersion>, val runtimeIds: Set<String>, val activeTaskIds: Set<String>,
     val warnings: List<String>,
+    val settingsChanges: List<String> = emptyList(),
+    val settingsCompatible: Boolean = true,
 ) {
-    val conflicts get() = tools.count { it.skipped == null && it.current != null }
     val recoverable get() = tools.filter { it.skipped == null }
 }
 internal interface BackupOperations {

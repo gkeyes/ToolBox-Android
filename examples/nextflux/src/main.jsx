@@ -20,14 +20,14 @@ async function boot() {
   window.ToolBox.runtime.registerFlushHandler(async () => {
     // Stores must read the restored preference engine, including during early exit.
     await initializePreferences();
-    const [{ flushSyncWork }, { flushBackgroundWork }, { flushBoardHistory }, { flushBoardWork }] = await Promise.all([
+    const [{ flushSyncWork }, { flushBackgroundWork }, { flushBoardHistory }, { flushBoardWork }, { flushReadingPosition }] = await Promise.all([
       import("./stores/syncStore.js"), import("./toolbox/background.js"), import("./toolbox/board/historyStore.js"),
-      import("./toolbox/board/boardStore.js"),
+      import("./toolbox/board/boardStore.js"), import("./stores/readingPosition.js"),
     ]);
     // Abort AI work and save its checkpoint while the existing sync writers
     // drain; closing must not wait for a provider to finish generating text.
     const settle = (tasks) => Promise.allSettled(tasks.map((task) => Promise.resolve().then(() => task())));
-    const work = await settle([flushBoardWork, flushBoardHistory, flushSyncWork, flushBackgroundWork]);
+    const work = await settle([flushReadingPosition, flushBoardWork, flushBoardHistory, flushSyncWork, flushBackgroundWork]);
     // The final RSS commit may enqueue history work during that first drain.
     // Drain it again before preferences, even when another cleanup failed.
     work.push(...await settle([flushBoardHistory]));

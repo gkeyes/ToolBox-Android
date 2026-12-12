@@ -129,6 +129,9 @@ export default {
     importOPML: "OPML içeri aktar",
   },
   articleList: {
+    resume: "Okumaya devam et",
+    dismissResume: "Okuma konumunu temizle",
+    resumeMissing: "Makale yerel önbellekte bulunamadı.",
     emptyPlaceholder: "Hiçbir makale seçilmedi",
     markAllRead: "Hepsini okundu olarak işaretle",
     starred: "Yıldızlı",
@@ -325,6 +328,7 @@ export default {
       useNativeVideoPlayer: "Tarayıcının dahili video oynatıcısını kullan",
     },
     readability: {
+      rememberReading: "Son okuma konumunu hatırla",
       title: "Okuma",
       text: "METİN",
       autoHideToolbar: "Araç çubuğunu otomatik gizle",

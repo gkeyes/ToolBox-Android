@@ -141,6 +141,11 @@ internal interface BackgroundTaskDao {
     @Query("SELECT * FROM background_tasks WHERE toolId = :toolId AND state IN ('QUEUED', 'RUNNING') ORDER BY createdAt DESC, taskId ASC")
     fun observeActiveForTool(toolId: String): Flow<List<BackgroundTaskEntity>>
 
+    // Group by caller order after the query. A leading toolId sort can make SQLite
+    // scan the history index instead of seeking directly to the two active states.
+    @Query("SELECT * FROM background_tasks WHERE toolId IN (:toolIds) AND state IN ('QUEUED', 'RUNNING') ORDER BY createdAt DESC, taskId ASC")
+    suspend fun activeForTools(toolIds: List<String>): List<BackgroundTaskEntity>
+
     @Query("SELECT * FROM background_tasks WHERE toolId = :toolId AND state IN ('COMPLETED', 'CANCELLED') ORDER BY createdAt DESC, taskId ASC LIMIT 51")
     fun observeRecentHistory(toolId: String): Flow<List<BackgroundTaskEntity>>
 

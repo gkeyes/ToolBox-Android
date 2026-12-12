@@ -355,6 +355,23 @@ internal class RoomInstallTransactionRepository(
 // Characters per payload slice: at most 1 MB of UTF-8, inside one ~2 MB CursorWindow.
 private const val PAYLOAD_SLICE_CHARS = 256 * 1024
 
+// Follow the KV batch size, below SQLite's bind limit. Read the next batch only
+// after the caller finishes this one. SQL orders the rows within each tool.
+internal suspend fun visitActiveTaskBatches(
+    toolIds: Collection<String>,
+    read: suspend (List<String>) -> List<BackgroundTaskEntity>,
+    visit: suspend (BackgroundTask) -> Unit,
+) {
+    for (ids in toolIds.asSequence().chunked(256)) {
+        val byTool = read(ids).groupBy(BackgroundTaskEntity::toolId)
+        for (id in ids) {
+            val rows = byTool[id] ?: continue
+            // As with observeActiveTasks, decode the entire tool before acting on it.
+            rows.map(BackgroundTaskEntity::toDomain).forEach { visit(it) }
+        }
+    }
+}
+
 internal class RoomBackgroundTaskRepository(
     private val database: ToolBoxDatabase,
 ) : BackgroundTaskRepository {
@@ -363,6 +380,9 @@ internal class RoomBackgroundTaskRepository(
 
     override fun observeActiveTasks(toolId: String): Flow<List<BackgroundTask>> =
         database.backgroundTasks().observeActiveForTool(toolId).map { rows -> rows.map(BackgroundTaskEntity::toDomain) }
+
+    override suspend fun forEachActiveTask(toolIds: Collection<String>, visit: suspend (BackgroundTask) -> Unit) =
+        visitActiveTaskBatches(toolIds, database.backgroundTasks()::activeForTools, visit)
 
     override fun observeRecentHistory(toolId: String): Flow<io.toolbox.core.data.BackgroundTaskHistoryPage> =
         database.backgroundTasks().observeRecentHistory(toolId).map(::historyPage)

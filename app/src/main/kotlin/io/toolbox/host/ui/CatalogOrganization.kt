@@ -144,6 +144,37 @@ internal fun HomeSectionHeader(title: String, action: String? = null, onAction: 
     }
 }
 
+/** The most recent launch stays reachable even if favorites fill every shortcut slot. */
+@Composable
+private fun HomeShortcutsHeader(recent: CatalogTool, onOpen: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AppText("常用", Modifier.semantics { heading() },
+            textStyle = ToolBoxThemeTokens.textStyles.title.copy(fontSize = 20.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold))
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            Row(
+                Modifier.heightIn(min = ToolBoxThemeTokens.sizes.touchTarget)
+                    .testTag("home_recent")
+                    .toolBoxPressFeedback(interaction, scale = ToolBoxMotion.RowPressScale)
+                    .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onOpen)
+                    .semantics { contentDescription = "继续使用${recent.name}" },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                AppText(
+                    "继续使用 · ${recent.name}", Modifier.weight(1f, fill = false),
+                    color = ToolBoxThemeTokens.colors.primary, maxLines = 1,
+                    textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                )
+                ToolBoxIcon(ToolBoxIconKey.ChevronRight, null, Modifier.size(16.dp), tint = ToolBoxThemeTokens.colors.primary)
+            }
+        }
+    }
+}
+
 internal fun homeGridColumnCount(availableWidth: Float, fontScale: Float): Int =
     ((availableWidth + 12f) / (72f * fontScale.coerceAtLeast(1f) + 12f)).toInt().coerceAtLeast(1)
 
@@ -189,7 +220,11 @@ internal fun LazyListScope.catalogHomeSections(
         )
     } else {
         val shortcuts = homeShortcuts(favorites, state.recentTools)
-        item("shortcuts-heading") { HomeSectionHeader("常用") }
+        item("shortcuts-heading") {
+            val recent = state.recentTools.firstOrNull()?.let { toolsById[it.toolId] }
+            if (recent == null) HomeSectionHeader("常用")
+            else HomeShortcutsHeader(recent) { onAction(CatalogAction.RequestRuntimeLaunch(recent.toolId)) }
+        }
         if (shortcuts.isEmpty()) item("favorites-empty") {
             HomeEmptySection("把常用工具放在首页", "添加收藏", onAddFavorites)
         }

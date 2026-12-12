@@ -1153,3 +1153,85 @@ for (const width of [600, 696, 767]) {
     expect((await list.boundingBox()).x + (await list.boundingBox()).width).toBeLessThanOrEqual(boxes[0].left + 1);
   });
 }
+
+test("resume cached reading only on request after reopening, including an empty unread tab and a wider fold", async ({ page }) => {
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", showUnreadByDefault: true, reduceMotion: true },
+    persistStorage: true,
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const at = "2026-10-01T00:00:00Z";
+    const token = await db.prepareArticleSync({ syncedAt: at });
+    await db.stageArticleSync(token, [{
+      id: 81, feedId: 1, title: "晨间长文", status: "read", starred: 0, published_at: at, changed_at: at,
+      url: "https://example.test/81", content: Array.from({ length: 100 }, (_, i) =>
+        "<p>第 " + i + " 段，折叠屏展开后依然应该找到这一段。" + "一行文字。".repeat(9) + "</p>").join(""),
+    }]);
+    await db.commitArticleSync(token, { feeds: [{ id: 1, title: "测试订阅", categoryId: 5 }], categories: [{ id: 5, title: "分类" }] });
+    window.location.hash = "/article/81";
+  });
+  const body = page.locator('.nextflux-continuous-current-surface [data-font-article-id="81"]');
+  await expect(body).toHaveAttribute("data-reading-complete", "true");
+  const paragraph = body.locator("p").nth(46);
+  await paragraph.evaluate(p => p.scrollIntoView({ block: "start" }));
+  await page.evaluate(async () => {
+    await new Promise(requestAnimationFrame);
+    await window.__startupNative.flush();
+  });
+  await page.setViewportSize({ width: 767, height: 900 });
+  await page.goto(PRODUCTION_URL);
+  const resume = page.getByRole("button", { name: /继续阅读.*晨间长文/ });
+  await expect(resume).toBeVisible();
+  await expect(body).toHaveCount(0);
+  await expect(page.locator(".article-card")).toHaveCount(0);
+  await resume.click();
+  await expect(body).toHaveAttribute("data-reading-complete", "true");
+  await expect.poll(() => paragraph.evaluate(p => {
+    const rect = p.getBoundingClientRect();
+    return rect.top < 160 && rect.bottom > 0;
+  })).toBe(true);
+  expect(await page.evaluate(async () => (await import("/src/stores/articlesStore.js")).filter.get())).toBe("unread");
+  await page.evaluate(async () => {
+    await (await import("/src/stores/settingsStore.js")).updateSettings({ rememberReading: false });
+    await window.__startupNative.flush();
+  });
+  expect(await page.evaluate(() => window.ToolBox.storage.get("nextflux.reading-position.v1"))).toBeNull();
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await expect(resume).toHaveCount(0);
+});
+
+test("resume suppresses another account and rechecks a removed article before navigating", async ({ page }) => {
+  const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
+  await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0" }, persistStorage: true });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async server => {
+    const db = await import("/src/db/storage.js");
+    const at = "2026-10-01T00:00:00Z";
+    const token = await db.prepareArticleSync({ syncedAt: at });
+    await db.stageArticleSync(token, [{ id: 82, feedId: 1, title: "本地文章", status: "read", starred: 0,
+      published_at: at, changed_at: at, url: "https://example.test/82", content: "<p>正文</p>" }]);
+    await db.commitArticleSync(token, { feeds: [{ id: 1, title: "测试", categoryId: 5 }], categories: [{ id: 5, title: "分类" }] });
+    await window.ToolBox.storage.set("nextflux.reading-position.v1", { account: JSON.stringify([server, "8"]), id: 82, top: 30, range: 120 });
+  }, auth.serverUrl);
+  await page.reload();
+  await expect(page.locator(".article-card")).toBeVisible();
+  const resume = page.getByRole("button", { name: /继续阅读.*本地文章/ });
+  expect(await page.evaluate(async () => (await import("/src/stores/readingPosition.js")).loadReadingPosition())).toBeNull();
+  await expect(resume).toHaveCount(0);
+  await page.evaluate(async server => {
+    await window.ToolBox.storage.set("nextflux.reading-position.v1", { account: JSON.stringify([server, "7"]), id: 82, top: 30, range: 120 });
+  }, auth.serverUrl);
+  await page.reload();
+  await expect(resume).toBeVisible();
+  await page.evaluate(async () => (await import("/src/db/storage.js")).deleteFeedWithArticles(1));
+  await resume.click();
+  await expect(resume).toHaveCount(0);
+  await expect(page).not.toHaveURL(/article\/82/);
+  expect(await page.evaluate(() => window.ToolBox.storage.get("nextflux.reading-position.v1"))).toBeNull();
+});

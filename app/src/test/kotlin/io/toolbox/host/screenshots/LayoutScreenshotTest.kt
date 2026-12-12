@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onFirst
@@ -64,6 +66,7 @@ import io.toolbox.host.browser.BrowserScreenActions
 import io.toolbox.host.browser.BrowserCloseButton
 import io.toolbox.host.browser.BrowserUiState
 import io.toolbox.host.browser.BrowserUserAgentMode
+import io.toolbox.host.catalog.CatalogAction
 import io.toolbox.host.catalog.CatalogTool
 import io.toolbox.host.catalog.CatalogUiState
 import io.toolbox.host.catalog.RunningToolsUiState
@@ -78,6 +81,7 @@ import io.toolbox.host.settings.SettingsContent
 import io.toolbox.host.settings.SettingsUiState
 import io.toolbox.host.ui.AppText
 import io.toolbox.host.ui.CatalogGroupFolderOverlay
+import io.toolbox.host.ui.CatalogRunningToolsContent
 import io.toolbox.host.ui.MainDestination
 import io.toolbox.host.ui.PrimaryScreen
 import io.toolbox.host.ui.RuntimeShellPreviewContent
@@ -263,6 +267,38 @@ class LayoutScreenshotTest(private val fontScale: Float) {
         assertShows("NextFlux 阅读器", "工作效率")
     }
 
+    @Test fun homeRunningStatusAndLastLaunch() {
+        var launched: String? = null
+        var stopped: String? = null
+        val sync = sessions[1].copy(
+            activityPrimaryText = "11:34 已同步 · 新增 12 条",
+            activitySecondaryText = "未读 102 条",
+            activityUpdatedAt = now,
+        )
+        render("home_running") {
+            ToolManagerContent(
+                state = catalog, importState = ImportUiState(), listState = rememberLazyListState(),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+                onAction = { if (it is CatalogAction.RequestRuntimeLaunch) launched = it.toolId },
+                onImport = {}, onInstallExamples = {}, onDismissImport = {}, onOpenDetails = {}, home = true,
+                runningTools = {
+                    CatalogRunningToolsContent(
+                        RunningToolsUiState(sessions = listOf(sync, sessions.first())), tools,
+                        onOpen = { launched = it }, onRequestStop = { stopped = it },
+                        onCancelStop = {}, onConfirmStop = {}, onDismissFeedback = {},
+                    )
+                },
+            )
+        }
+        assertShows("11:34 已同步 · 新增 12 条", "未读 102 条")
+        compose.onNodeWithTag("home_recent").performClick()
+        assertEquals(sync.toolId, launched)
+        launched = null
+        compose.onNodeWithContentDescription("停止NextFlux 阅读器后台运行").performClick()
+        assertEquals(sync.sessionId, stopped)
+        assertEquals(null, launched)
+    }
+
     @Test fun allTools() {
         render("tools") { Catalog(home = false) }
         assertShows("番茄钟专注计时")
@@ -394,11 +430,31 @@ class LayoutScreenshotTest(private val fontScale: Float) {
         CatalogGroupFolderOverlay(groups[0], tools.filter { it.toolId in groups[0].members }, editing = false, {}, {}, {}, {})
     }
 
-    @Test fun softwareUpdate() = render("update") { SoftwareUpdate() }
+    private val busyInBanner = hasAnyAncestor(hasTestTag("update_check_feedback")) and
+        SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo.Indeterminate)
+
+    @Test fun softwareUpdate() {
+        render("update") { SoftwareUpdate() }
+        compose.onNode(busyInBanner, useUnmergedTree = true).assertDoesNotExist()
+    }
 
     @Test fun softwareUpdateCheckingKeepsCachedFeed() {
         render("update_checking") { SoftwareUpdate(loading = true) }
         assertShows("正在检查更新…")
+        val icon = compose.onNode(busyInBanner, useUnmergedTree = true).getBoundsInRoot()
+        val label = compose.onNode(hasText("正在检查更新…"), useUnmergedTree = true).getBoundsInRoot()
+        assertEquals("refresh indicator and label centers",
+            (label.top + label.bottom).value / 2, (icon.top + icon.bottom).value / 2, 1f)
+        // A second sample lets reviewers inspect the moving glyph, not just the settled page.
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.mainClock.advanceTimeBy(208)
+            compose.waitForIdle()
+            val frame = File(outputDir, "update_checking_next_font${fontScale}.png")
+            compose.onRoot().captureRoboImage(frame.path, roborazziOptions = pixelCopy)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
         val refresh = compose.onNodeWithTag("update_refresh").assertIsNotEnabled().fetchSemanticsNode()
         assertEquals("正在检查更新", refresh.config.getOrNull(SemanticsProperties.StateDescription))
         assertEquals(ProgressBarRangeInfo.Indeterminate, refresh.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo))

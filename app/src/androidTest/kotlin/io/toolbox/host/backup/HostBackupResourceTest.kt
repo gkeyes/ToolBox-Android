@@ -108,7 +108,13 @@ class HostBackupResourceTest {
             val exported = normal.export { _, _ -> }
             assertTrue(settings.update { it.copy(catalogLayout = local) } is DataResult.Success)
             val preview = normal.inspect(exported.file.inputStream()) { _, _ -> }
-            try { normal.restore(preview) { _, _ -> } } finally { preview.prepared.close() }
+            try {
+                assertTrue(preview.settingsChanges.contains("收藏与分组布局"))
+                assertEquals(local, settings.settings.first().catalogLayout)
+                assertEquals(RestoreAction.Replace, preview.tools.single().action)
+                assertEquals(RestoreSecureEffect.ClearIfPresent, preview.tools.single().details?.secure)
+                normal.restore(preview) { _, _ -> }
+            } finally { preview.prepared.close() }
             assertEquals(saved, settings.settings.first().catalogLayout)
             assertTrue(normal.committed)
 

@@ -144,26 +144,23 @@ class BackgroundTaskCoordinator(
     }
 
     private suspend fun reconcileScheduledTasks(toolIds: Collection<String>) {
-        toolIds.forEach { toolId ->
-            val tasks = repositories.backgroundTasks.observeActiveTasks(toolId).first()
-            tasks.forEach { task ->
-                val existing = withContext(Dispatchers.IO) {
-                    workManager.getWorkInfosForUniqueWork(workName(task.taskId)).get()
-                }
-                when (task.reconciliationAction(existing.any { !it.state.isFinished })) {
-                    BackgroundReconciliationAction.SCHEDULE_QUEUED -> schedule(task)
-                    BackgroundReconciliationAction.REQUEUE_RUNNING_AND_SCHEDULE -> {
-                        val now = maxOf(clock.nowMillis(), task.updatedAt)
-                        if (
-                            repositories.backgroundTasks.requeueInterruptedRun(task.taskId, now) is DataResult.Success
-                        ) {
-                            val recovered = (repositories.backgroundTasks.getTask(task.taskId) as? DataResult.Success)
-                                ?.value
-                            if (recovered != null) schedule(recovered)
-                        }
+        repositories.backgroundTasks.forEachActiveTask(toolIds) { task ->
+            val existing = withContext(Dispatchers.IO) {
+                workManager.getWorkInfosForUniqueWork(workName(task.taskId)).get()
+            }
+            when (task.reconciliationAction(existing.any { !it.state.isFinished })) {
+                BackgroundReconciliationAction.SCHEDULE_QUEUED -> schedule(task)
+                BackgroundReconciliationAction.REQUEUE_RUNNING_AND_SCHEDULE -> {
+                    val now = maxOf(clock.nowMillis(), task.updatedAt)
+                    if (
+                        repositories.backgroundTasks.requeueInterruptedRun(task.taskId, now) is DataResult.Success
+                    ) {
+                        val recovered = (repositories.backgroundTasks.getTask(task.taskId) as? DataResult.Success)
+                            ?.value
+                        if (recovered != null) schedule(recovered)
                     }
-                    null -> Unit
                 }
+                null -> Unit
             }
         }
     }

@@ -48,6 +48,13 @@ class BackgroundTaskMigrationTest {
                     )
                 }
                 old.execSQL("INSERT INTO background_tasks (taskId, toolId, versionCode, `key`, operation, specJson, periodic, state, createdAt, updatedAt, runAttempt) VALUES ('active', 'tool', 1, 'active', 'NOTIFY', '{}', 0, 'QUEUED', 101, 101, 0)")
+                old.execSQL("INSERT INTO tools (id, name, securityProfile, installedAt) VALUES ('other', 'Other', 'STRICT', 1)")
+                for ((id, state) in listOf("job-b" to "RUNNING", "job-a" to "QUEUED", "job-c" to "CANCELLED")) {
+                    old.execSQL(
+                        "INSERT INTO background_tasks (taskId, toolId, versionCode, `key`, operation, specJson, periodic, state, createdAt, updatedAt, runAttempt) VALUES (?, 'other', 1, ?, 'NOTIFY', '{}', 0, ?, 101, 101, 0)",
+                        arrayOf<Any?>(id, id, state),
+                    )
+                }
                 old.execSQL("INSERT INTO task_results (taskId, outcome, completedAt, attemptCount) VALUES ('task-000', ?, 100, 1)",
                     arrayOf<Any?>(RunOutcome.SUCCEEDED.name))
             }
@@ -55,6 +62,12 @@ class BackgroundTaskMigrationTest {
             CoreDataFactory.create(context, name, "settings-$name").use { stores ->
                 val tasks = stores.repositories.backgroundTasks
                 assertEquals(listOf("active"), tasks.observeActiveTasks("tool").first().map { it.taskId })
+                val active = mutableListOf<String>()
+                tasks.forEachActiveTask(listOf("tool")) { active += it.taskId }
+                assertEquals(listOf("active"), active)
+                active.clear()
+                tasks.forEachActiveTask(listOf("tool", "absent", "other")) { active += it.taskId }
+                assertEquals(listOf("active", "job-a", "job-b"), active)
                 val first = tasks.observeRecentHistory("tool").first()
                 assertEquals(50, first.tasks.size)
                 assertTrue(first.hasMore)

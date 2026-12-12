@@ -189,7 +189,17 @@ internal class HostBackupService(
     private suspend fun preview(prepared: PreparedBackup, progress: (String, Int) -> Unit): RestorePreview {
         val warnings = prepared.contents.warnings.toMutableList()
         val current = repositories.catalog.observeTools().first()
-        BackupDataCodec.settings(repositories.settings.settings.first(), J.read(File(prepared.directory, "host/settings.json")), warnings)
+        val installedVersions = current.associate { it.metadata.id to it.currentVersion }
+        val localSettings = repositories.settings.settings.first()
+        val archivedSettings = J.read(File(prepared.directory, "host/settings.json"))
+        val settings = BackupDataCodec.settings(localSettings, archivedSettings, warnings)
+        val settingsChanges = buildList {
+            if (localSettings.theme != settings.theme) add("明暗模式或系统取色")
+            if (localSettings.themeStyle != settings.themeStyle) add("界面风格")
+            if (localSettings.reduceTransparency != settings.reduceTransparency) add(if (settings.reduceTransparency) "减少透明度开启" else "减少透明度关闭")
+            if (localSettings.backgroundEnabled != settings.backgroundEnabled) add(if (settings.backgroundEnabled) "后台运行开启" else "后台运行关闭")
+            if (localSettings.catalogLayout != settings.catalogLayout) add("收藏与分组布局")
+        }
         // The host version makes a tool for a newer ToolBox a per-tool skip instead of failing the whole preview.
         val inspector = ToolPackageInspectors.create(
             File(prepared.directory.parentFile, "inspection"), resourceProbe, hostVersion = BuildConfig.VERSION_NAME,
@@ -210,8 +220,9 @@ internal class HostBackupService(
                 manifest.permissions.any { it.required && it.name !in SupportedToolCapabilities.All } -> "当前宿主缺少该工具要求的能力"
                 else -> null
             }
-            val installed = current.firstOrNull { it.metadata.id == tool.id }?.currentVersion
+            val installed = installedVersions[tool.id]
             var keepInstalled = false
+            var identityConflict = false
             if (skipped == null && installed != null) {
                 // Hashing a large installed bundle must stop when the user cancels the restore preview.
                 val installedKey = try {
@@ -227,12 +238,16 @@ internal class HostBackupService(
                         keepInstalled = true
                         warnings += "${tool.name}：包身份无法验证，保留本机版本 ${installed.version}，仅恢复普通数据；安全存储（登录凭据等）不会交给无法确认作者的本机版本。"
                     }
-                    is RestoreIdentity.Skip -> skipped = identity.reason
+                    is RestoreIdentity.Skip -> {
+                        identityConflict = true
+                        skipped = identity.reason
+                    }
                 }
             }
             if (skipped == null) validatePresentation(metadata)
             val keys = mutableSetOf<String>()
             var controls = 0
+            var encryptedRows = 0
             dataFiles(folder, "kv").forEach { file ->
                 val row = J.read(file)
                 if (J.int(row["dataVersion"]) != 1) { skipped = "部分数据格式不兼容，跳过整个工具，避免丢失无法识别的数据" }
@@ -241,12 +256,16 @@ internal class HostBackupService(
                     if (key.isBlank() || !keys.add(key) || file.name != BackupDataCodec.keyFile(key) || J.long(row["updatedAt"]) < 0) throw BackupException("INDEX")
                     J.string(row["valueJson"])
                     if (BackupDataCodec.hostControl(key)) controls++
+                    if (BackupDataCodec.secureKey(key)) encryptedRows++
                     BackupArchive.unknown(row, setOf("dataVersion", "key", "valueJson", "updatedAt"), warnings)
                 }
             }
-            File(folder, "data/secure.json").takeIf(File::exists)?.let { J.read(it) }
+            val secureFile = File(folder, "data/secure.json").takeIf(File::exists)
+            if (secureFile != null) J.read(secureFile)
+            var taskRows = 0
             dataFiles(folder, "tasks").forEach { file ->
                 parseTask(file, tool.id, warnings)?.let { (task, _) ->
+                    taskRows++
                     if (!taskIds.add(task.taskId)) throw BackupException("INDEX")
                     val old = (repositories.backgroundTasks.getTask(task.taskId) as? DataResult.Success)?.value
                     if (old != null && old.toolId != tool.id) throw BackupException("INDEX")
@@ -258,9 +277,27 @@ internal class HostBackupService(
             if (BackupArchive.regularFiles(folder).any { it.relativeTo(folder).invariantSeparatorsPath !in known }) warnings += "${tool.name}：未知扩展文件暂不应用，原备份完整保留。"
             progress("按现有流程校验工具包", 70 + (index + 1) * 30 / maxOf(1, prepared.contents.tools.size))
             // A kept install shows its own version as the result, not a downgrade to the backup's.
-            RestoreToolPlan(tool.id, tool.name, if (keepInstalled) checkNotNull(installed).version else tool.version, installed?.version, skipped, keepInstalled)
+            RestoreToolPlan(
+                tool.id, tool.name, if (keepInstalled) checkNotNull(installed).version else tool.version,
+                installed?.version, skipped, keepInstalled,
+                details = RestoreToolDetails(
+                    archivedVersion = tool.version,
+                    identityConflict = identityConflict,
+                    ordinaryRows = keys.size - controls - encryptedRows,
+                    taskRows = taskRows,
+                    secure = restoreSecureEffect(
+                        skipped = skipped != null, keepInstalled = keepInstalled, installed = installed != null,
+                        portable = secureFile != null, encrypted = encryptedRows > 0,
+                        declaresSecure = manifest?.permissions?.any { it.name == "storage.secure" } == true,
+                    ),
+                    usesExternalFiles = !keepInstalled && manifest?.permissions?.any { it.name == "files.open" } == true,
+                ),
+            )
         }
-        return RestorePreview(prepared, plans, current.associate { it.metadata.id to it.currentVersion }, runtimeIds(), activeTasks(current), warnings.distinct())
+        return RestorePreview(
+            prepared, plans, installedVersions, runtimeIds(), activeTasks(current), warnings.distinct(),
+            settingsChanges = settingsChanges, settingsCompatible = J.int(archivedSettings["dataVersion"]) == 1,
+        )
     }
 
     override suspend fun restore(preview: RestorePreview, progress: (String, Int) -> Unit): List<String> = withContext(Dispatchers.IO) {

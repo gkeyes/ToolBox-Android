@@ -1,6 +1,7 @@
 package io.toolbox.core.data
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 interface CatalogRepository {
@@ -65,6 +66,16 @@ interface InstallTransactionRepository {
 interface BackgroundTaskRepository {
     fun observeTasks(toolId: String): Flow<List<BackgroundTask>>
     fun observeActiveTasks(toolId: String): Flow<List<BackgroundTask>>
+
+    /**
+     * One pass in caller order, preserving the active list's order within each tool.
+     * Backends may read in batches. Never hold a transaction over [visit], which can
+     * requeue a task. A failed read or visitor stops the pass, including cancellation.
+     */
+    suspend fun forEachActiveTask(toolIds: Collection<String>, visit: suspend (BackgroundTask) -> Unit) {
+        for (toolId in toolIds) observeActiveTasks(toolId).first().forEach { visit(it) }
+    }
+
     fun observeRecentHistory(toolId: String): Flow<BackgroundTaskHistoryPage>
     fun observeHistoryThrough(toolId: String, createdAt: Long, taskId: String): Flow<List<BackgroundTask>>
     suspend fun historyBefore(toolId: String, createdAt: Long, taskId: String): BackgroundTaskHistoryPage

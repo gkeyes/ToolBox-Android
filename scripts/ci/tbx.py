@@ -260,6 +260,14 @@ def plan(selection, validation_scope="full", test_filter=""):
         raise ValueError(f"Browser tests are registered for {', '.join(unsupported)}, but tbx.yml has no browser-test step for them")
     for name in selected:
         metadata(name, registry[name])
+    # Only select has full history. A failed matrix-wide gate would prevent
+    # unrelated tools from publishing, so keep mixed pushes on the per-tool
+    # publish check. The final check is still authoritative in every case.
+    if (selection == "changed" and selected == ["nextflux"] and os.environ["GITHUB_EVENT_NAME"] == "push"
+            and event.get("ref") == "refs/heads/main"):
+        subprocess.run([sys.executable, "scripts/ci/version_bump.py", "--push", "--base", event["before"],
+                        "--head", event["after"], "--only", "nextflux", "--quiet"],
+                       cwd=ROOT, check=True, stdout=sys.stderr)
     test_changes = without_version_only_changes(changed, event, os.environ["GITHUB_EVENT_NAME"]) if selection == "changed" else changed
     matrix = {"include": [
         {"tool": name, "npm": registry[name].get("npm", False), "bundled": registry[name].get("bundled", False),
@@ -358,6 +366,32 @@ def stream_digest(stream):
         return digest.hexdigest()
 
 
+def verify_nextflux_preview():
+    """Playwright must preview the same files we just packaged in this Actions job."""
+    source, manifest, _ = metadata("nextflux", targets()["nextflux"])
+    package = ROOT / "build/tbx/nextflux/delivery" / f"nextflux-v{manifest['version']}.tbx"
+    digest = stream_digest(package.open("rb"))
+    if os.environ.get("NEXTFLUX_TBX_PREVIEW") != f"{os.environ['GITHUB_SHA']}:{digest}":
+        raise ValueError("NextFlux preview does not match the verified package for this commit")
+    with zipfile.ZipFile(package) as archive:
+        expected = json.loads(archive.read("integrity.json"))["files"]
+    # package.py adds these three files to the production dist tree.
+    for name in ("manifest.json", "LICENSE", "THIRD_PARTY_NOTICES.txt"):
+        del expected[name]
+    dist = source / "dist"
+    if dist.is_symlink() or not (dist / manifest["entry"]).is_file():
+        raise ValueError("Missing NextFlux production entry")
+    actual = {}
+    for path in dist.rglob("*"):
+        if path.is_symlink() or not (path.is_file() or path.is_dir()):
+            raise ValueError(f"Unexpected NextFlux preview path: {path}")
+        if path.is_file():
+            actual[path.relative_to(dist).as_posix()] = stream_digest(path.open("rb"))
+    if actual != expected:
+        raise ValueError("NextFlux dist changed after packaging; refusing to preview different files")
+    print(f"Previewing {len(actual)} NextFlux files from the verified build")
+
+
 def build(name):
     config = targets()[name]
     source, manifest, _ = metadata(name, config)
@@ -377,12 +411,16 @@ def build(name):
         delivery.mkdir(exist_ok=True)
         os.replace(output, delivery / filename)
         (delivery / "SHA256SUMS.txt").write_text(f"{digest}  {filename}\n")
+    if name == "nextflux" and os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_SHA"):
+        append_values(os.environ.get("GITHUB_ENV"), {
+            "NEXTFLUX_TBX_PREVIEW": f"{os.environ['GITHUB_SHA']}:{digest}",
+        })
     print(f"{digest}  {delivery / filename}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "build", "test-unit", "test-browser", "superseded"))
+    parser.add_argument("command", choices=("plan", "build", "test-unit", "test-browser", "superseded", "verify-nextflux-preview"))
     parser.add_argument("--tool", default="all")
     parser.add_argument("--validation-scope", default="full")
     parser.add_argument("--test-filter", default="")
@@ -390,6 +428,8 @@ def main():
     try:
         if args.command == "plan":
             plan(args.tool, args.validation_scope, args.test_filter)
+        elif args.command == "verify-nextflux-preview":
+            verify_nextflux_preview()
         elif args.command == "superseded":
             # Paths changed on main after this run's commit, one per line on stdin; prints the tools a
             # newer push run rebuilds, so this run must not publish its older packages for them.

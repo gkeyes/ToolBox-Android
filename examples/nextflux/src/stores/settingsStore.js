@@ -9,6 +9,7 @@ const defaultValue = {
   fontSize: 16,
   maxWidth: 65, // 单位为ch
   alignJustify: false,
+  rememberReading: true,
   fontFamily: "system-ui",
   titleFontSize: 1.6, // 标题相对于正文大小的倍数
   titleAlignType: "left",
@@ -74,6 +75,7 @@ export function decodeSettings(str) {
     ...defaultValue, ...storedValue,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
     aiContextWindow: normalizeAiContextWindow(storedValue.aiContextWindow),
+    rememberReading: storedValue.rememberReading !== false,
     autoBoardEnabled: storedValue.autoBoardEnabled !== false,
   };
 }
@@ -84,6 +86,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
       if (key in defaultValue) {
         // Missing means auto. Keep upgraded preferences byte-compatible and
         // avoid a native write just from mounting the new default field.
+        if (key === "rememberReading" && value[key] === true) return acc;
         if (key === "aiContextWindow" && value[key] === "auto") return acc;
         acc[key] = value[key];
       }

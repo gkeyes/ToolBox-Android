@@ -1,5 +1,6 @@
 import { useEffect, Fragment } from "react";
 import {
+  BookOpen,
   AlignCenter,
   AlignJustify,
   AlignLeft,
@@ -136,6 +137,9 @@ export default function Readability() {
         />
       </ItemWrapper>
       <ItemWrapper title={t("settings.readability.text")}>
+        <SwitchItem
+          {...field("rememberReading", "settings.readability.rememberReading", BookOpen, "green")}
+        />
         <FontSelector
           {...field("fontFamily", "settings.readability.font", Type, "blue")}
         />

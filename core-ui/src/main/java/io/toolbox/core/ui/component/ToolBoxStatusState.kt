@@ -1,5 +1,15 @@
 package io.toolbox.core.ui.component
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -117,6 +127,7 @@ fun ToolBoxBanner(
     tone: ToolBoxTone,
     modifier: Modifier = Modifier,
     icon: ToolBoxIconKey? = null,
+    refreshing: Boolean = false,
 ) {
     val (container, content) = toolBoxToneColors(tone)
     val bg = androidx.compose.animation.animateColorAsState(container, ToolBoxMotion.effects(), label = "banner container")
@@ -126,14 +137,38 @@ fun ToolBoxBanner(
             .clip(toolBoxShape(ToolBoxThemeTokens.radii.control))
             .drawBehind { drawRect(bg.value) }
             .padding(horizontal = ToolBoxThemeTokens.spacing.sm, vertical = ToolBoxThemeTokens.spacing.sm),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            ToolBoxIcon(icon, null, Modifier.size(18.dp), tint = fg.value)
+        if (refreshing || icon != null) {
+            // Rotate the artwork inside a fixed slot. Only the layer reads the angle each frame.
+            Box(
+                Modifier.size(20.dp).alignBy { it.measuredHeight / 2 }
+                    .then(if (refreshing) Modifier.progressSemantics() else Modifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (refreshing) {
+                    val rotation = rememberInfiniteTransition(label = "banner refresh").animateFloat(
+                        initialValue = 0f,
+                        targetValue = 360f,
+                        animationSpec = infiniteRepeatable(tween(960, easing = LinearEasing)),
+                        label = "refresh angle",
+                    )
+                    ToolBoxIcon(ToolBoxIconKey.Refresh, null, Modifier.graphicsLayer { rotationZ = rotation.value }, tint = fg.value)
+                } else if (icon != null) {
+                    ToolBoxIcon(icon, null, tint = fg.value)
+                }
+            }
             Spacer(Modifier.size(ToolBoxThemeTokens.spacing.xs))
         }
         androidx.compose.animation.AnimatedContent(
             targetState = text,
+            // Baseline distance removes any extra lines, including the optional check timestamp.
+            modifier = Modifier.alignBy { measured ->
+                val first = measured[FirstBaseline]
+                val last = measured[LastBaseline]
+                val extra = if (first == AlignmentLine.Unspecified || last == AlignmentLine.Unspecified) 0 else last - first
+                (measured.measuredHeight - extra).coerceAtLeast(0) / 2
+            },
             transitionSpec = {
                 androidx.compose.animation.fadeIn(ToolBoxMotion.effects()) togetherWith
                     androidx.compose.animation.fadeOut(ToolBoxMotion.effects())

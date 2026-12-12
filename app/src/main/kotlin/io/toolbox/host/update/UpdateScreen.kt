@@ -171,15 +171,12 @@ internal fun UpdateContent(
                         }
                         ToolBoxBanner(
                             if (checkedAt != null) "$feedback\n检查时间 $checkedAt" else feedback,
-                            if (state.error != null) ToolBoxTone.Danger else ToolBoxTone.Info,
+                            if (!state.loading && state.error != null) ToolBoxTone.Danger else ToolBoxTone.Info,
                             modifier = Modifier.testTag("update_check_feedback"),
-                            icon = when {
-                                state.loading -> ToolBoxIconKey.Refresh
-                                state.error == null -> ToolBoxIconKey.Check
-                                else -> null
-                            },
+                            refreshing = state.loading,
+                            icon = if (state.error == null) ToolBoxIconKey.Check else null,
                         )
-                        if (state.error != null) ToolBoxTextButton("重试", onRefresh, enabled = !state.loading, outlined = false)
+                        if (!state.loading && state.error != null) ToolBoxTextButton("重试", onRefresh, outlined = false)
                     }
                 }
             }

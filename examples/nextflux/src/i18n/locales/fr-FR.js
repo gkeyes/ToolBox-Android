@@ -130,6 +130,9 @@ export default {
     importOPML: "Importer OPML",
   },
   articleList: {
+    resume: "Reprendre la lecture",
+    dismissResume: "Effacer la position de lecture",
+    resumeMissing: "Cet article est indisponible dans le cache local.",
     emptyPlaceholder: "Aucun article sélectionné",
     markAllRead: "Tout marquer comme lu",
     starred: "Favoris",
@@ -327,6 +330,7 @@ export default {
       useNativeVideoPlayer: "Utiliser le lecteur vidéo natif du navigateur",
     },
     readability: {
+      rememberReading: "Mémoriser la dernière position de lecture",
       title: "Lecture",
       text: "TEXTE",
       autoHideToolbar: "Masquer automatiquement la barre d'outils",

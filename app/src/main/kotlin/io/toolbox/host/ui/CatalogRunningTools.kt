@@ -1,15 +1,13 @@
 package io.toolbox.host.ui
 
-import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -24,7 +22,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -39,11 +36,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import io.toolbox.core.ui.component.ToolBoxGroupDivider
-import io.toolbox.core.ui.component.ToolBoxGroupedSurface
-import io.toolbox.core.ui.component.ToolBoxIconKey
-import io.toolbox.core.ui.component.ToolBoxPrimaryButton
-import io.toolbox.core.ui.component.ToolBoxTextButton
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import io.toolbox.host.catalog.CatalogTool
 import io.toolbox.host.catalog.RunningToolsUiState
@@ -52,8 +44,6 @@ import io.toolbox.host.runtime.RuntimeBackgroundSessionUi
 import io.toolbox.core.ui.component.ToolBoxModalDialog
 import io.toolbox.core.ui.component.toolBoxPressFeedback
 import androidx.compose.animation.animateContentSize
-import java.text.DateFormat
-import java.util.Date
 import io.toolbox.core.ui.component.toolBoxClearGlass
 import io.toolbox.core.ui.component.toolBoxGlassPress
 import io.toolbox.core.ui.component.toolBoxClearGlassFill
@@ -113,23 +103,31 @@ internal fun CatalogRunningToolsContent(
                             textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 15.sp, lineHeight = 20.sp))
                     }
                 }
-                // Compact capsules scroll sideways, so many sessions never push the home content down.
-                Row(
-                    Modifier.fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
-                        .animateContentSize(io.toolbox.core.ui.component.ToolBoxMotion.spatial()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.sessions.forEach { session ->
-                        key(session.sessionId) {
-                            RunningToolCapsule(
-                                session = session,
-                                tool = toolsById[session.toolId],
-                                stopping = state.stoppingSessionId == session.sessionId,
-                                canStop = state.stoppingSessionId == null,
-                                onOpen = { onOpen(session.toolId) },
-                                onStop = { onRequestStop(session.sessionId) },
-                            )
+                // Measure before horizontal scrolling makes the child width unbounded.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val gap = 8.dp
+                    val count = state.sessions.size
+                    val visible = ((maxWidth + gap) / (276.dp + gap)).toInt().coerceIn(1, count)
+                    val peek = if (visible < count) 20.dp else 0.dp
+                    val cardWidth = ((maxWidth - peek + gap) / visible - gap).coerceIn(160.dp, 420.dp)
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .animateContentSize(io.toolbox.core.ui.component.ToolBoxMotion.spatial()),
+                        horizontalArrangement = Arrangement.spacedBy(gap),
+                    ) {
+                        state.sessions.forEach { session ->
+                            key(session.sessionId) {
+                                RunningToolCapsule(
+                                    session = session,
+                                    tool = toolsById[session.toolId],
+                                    stopping = state.stoppingSessionId == session.sessionId,
+                                    canStop = state.stoppingSessionId == null,
+                                    onOpen = { onOpen(session.toolId) },
+                                    onStop = { onRequestStop(session.sessionId) },
+                                    modifier = Modifier.width(cardWidth),
+                                )
+                            }
                         }
                     }
                 }
@@ -169,12 +167,12 @@ internal fun RunningToolsStopDialog(state: RunningToolsUiState, onCancelStop: ()
     }
 }
 
-private data class RunningToolStatusLines(
+internal data class RunningToolStatusLines(
     val primary: String,
     val secondary: String? = null,
 )
 
-private fun runningToolStatusLines(
+internal fun runningToolStatusLines(
     session: RuntimeBackgroundSessionUi,
     stopping: Boolean,
 ): RunningToolStatusLines {
@@ -194,31 +192,17 @@ private fun runningToolStatusLines(
         }
     }
 
-    session.activityPrimaryText?.takeIf(String::isNotBlank)?.let { primary ->
-        return RunningToolStatusLines(
-            primary = primary,
-            secondary = session.activitySecondaryText?.takeIf(String::isNotBlank),
-        )
+    // Keep each pair together. A newer live notification must not borrow a stale activity count.
+    val activity = session.activityPrimaryText?.takeIf(String::isNotBlank)?.let {
+        RunningToolStatusLines(it, session.activitySecondaryText?.takeIf(String::isNotBlank))
     }
-
-    val detailedLiveProgress = session.liveProgress != null
-    val refreshedAt = session.liveUpdatedAt?.let { value ->
-        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(value))
+    val live = session.livePrimaryText?.takeIf(String::isNotBlank)?.let {
+        RunningToolStatusLines(it, session.liveSecondaryText?.takeIf(String::isNotBlank))
     }
-    if (detailedLiveProgress && refreshedAt != null) {
-        return RunningToolStatusLines("$refreshedAt 已刷新")
+    if (activity != null && (live == null || (session.activityUpdatedAt ?: 0L) >= (session.liveUpdatedAt ?: 0L))) {
+        return activity
     }
-
-    session.livePrimaryText?.takeIf(String::isNotBlank)?.let { primary ->
-        return RunningToolStatusLines(
-            primary = primary,
-            secondary = session.liveSecondaryText?.takeIf {
-                !detailedLiveProgress && it.isNotBlank()
-            },
-        )
-    }
-
-    return RunningToolStatusLines("运行中")
+    return live ?: RunningToolStatusLines("运行中")
 }
 
 /**
@@ -364,69 +348,54 @@ private fun RunningToolStopButton(
     }
 }
 
-/** Home "正在运行" capsule: icon with a live dot, name and status, and a separate stop button. */
+/** The session body opens the tool. Stopping is a separate, stable 48dp target. */
 @Composable
-internal fun RunningToolCapsule(
+private fun RunningToolCapsule(
     session: RuntimeBackgroundSessionUi,
     tool: CatalogTool?,
     stopping: Boolean,
     canStop: Boolean,
     onOpen: () -> Unit,
     onStop: () -> Unit,
+    modifier: Modifier,
 ) {
     val colors = ToolBoxThemeTokens.colors
-    val visual = tool?.visual(colors.primary) ?: ToolVisual(ToolBoxIconKey.Tools, colors.primary)
-    val status = runningToolStatusLines(session, stopping)
+    val visual = tool?.visual(colors.primary) ?: toolVisual(session.toolId, session.toolName, colors.primary)
+    val status = remember(session, stopping) { runningToolStatusLines(session, stopping) }
     val openInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val stopInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
-    val capsule = toolBoxShape(ToolBoxThemeTokens.radii.full)
+    val shape = toolBoxShape(ToolBoxThemeTokens.radii.card)
     Row(
-        Modifier.testTag("catalog-running-${session.sessionId}")
-            // Grows with large text so the two-line name and status are never cut off.
-            .heightIn(min = 52.dp)
-            .height(IntrinsicSize.Min)
+        modifier.testTag("catalog-running-${session.sessionId}")
             .toolBoxClearGlass(
-                capsule,
+                shape,
                 tint = ToolBoxThemeTokens.materials.glassTint.compositeOver(colors.surface.copy(alpha = 0.7f)),
                 shadowEnabled = false,
-            )
-            .padding(start = 10.dp),
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
-            Modifier.fillMaxHeight()
-                .toolBoxGlassPress(openInteraction, shape = capsule)
+            Modifier.weight(1f)
+                .heightIn(min = 60.dp)
+                .toolBoxGlassPress(openInteraction, shape = shape)
                 .clickable(interactionSource = openInteraction, indication = null, role = Role.Button, onClick = onOpen)
                 .semantics(mergeDescendants = true) { contentDescription = "打开${session.toolName}" }
-                .padding(vertical = 8.dp),
+                .padding(start = 12.dp, top = 9.dp, bottom = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box {
-                CatalogToolGlyph(
-                    toolId = session.toolId,
-                    versionCode = tool?.versionCode,
-                    visual = visual,
-                    size = 32.dp,
-                )
-                Box(
-                    Modifier.align(Alignment.BottomEnd).offset(x = 1.dp, y = 1.dp).size(10.dp)
-                        .clip(CircleShape).background(colors.surface).padding(2.dp)
-                        .clip(CircleShape).background(if (stopping) colors.textTertiary else Color(0xFF34C759)),
-                )
-            }
-            Spacer(Modifier.width(10.dp))
-            Column(Modifier.widthIn(max = 132.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            RunningGlyphWithDot(session, tool, visual, stopping, size = 36.dp, ring = colors.surface)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AppText(
                     text = session.toolName,
                     maxLines = 1,
                     textStyle = ToolBoxThemeTokens.textStyles.title.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
                 )
-                AppText(
-                    text = status.primary,
-                    maxLines = 1,
-                    color = colors.textSecondary,
-                    textStyle = ToolBoxThemeTokens.textStyles.label.copy(fontSize = 12.sp, lineHeight = 15.sp),
-                )
+                val detail = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp)
+                AppText(status.primary, color = colors.textSecondary, textStyle = detail, maxLines = 2)
+                status.secondary?.let {
+                    AppText(it, color = colors.textSecondary, textStyle = detail, maxLines = 2)
+                }
             }
         }
         Box(

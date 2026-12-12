@@ -158,6 +158,9 @@ export default {
     emptyListTitle: "No articles here",
     emptyListText: "New articles will appear here after syncing.",
     selectHint: "Pick an article from the list to start reading.",
+    resume: "Continue reading",
+    dismissResume: "Clear reading position",
+    resumeMissing: "This article is unavailable in the local cache.",
     emptyPlaceholder: "No articles selected",
     markAllRead: "Mark all as read",
     starred: "Starred",
@@ -367,6 +370,7 @@ export default {
       useNativeVideoPlayer: "Use browser's native video player",
     },
     readability: {
+      rememberReading: "Remember last reading position",
       title: "Reading",
       text: "TEXT",
       autoHideToolbar: "Auto hide toolbar",

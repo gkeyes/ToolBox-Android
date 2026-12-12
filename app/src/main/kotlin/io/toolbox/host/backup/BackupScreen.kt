@@ -28,7 +28,10 @@ import io.toolbox.host.settings.SettingsIconTint
 import io.toolbox.host.settings.SettingsNavRow
 import io.toolbox.host.settings.SettingsRowSeparator
 import io.toolbox.host.ui.*
+import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 @Composable
@@ -68,6 +71,10 @@ internal fun BackupContent(state: BackupUiState, onBack: () -> Unit, onExport: (
     val listState = key(stage) { rememberLazyListState() }
     var detailsExpanded by rememberSaveable(stage) { mutableStateOf(false) }
     val entrance = rememberToolBoxEntrance("backup")
+    val scrollScope = rememberCoroutineScope()
+    val checklist = remember(state) {
+        (state as? BackupUiState.ConfirmRestore)?.let { RestoreChecklist(it.preview.tools) }
+    }
     DetailScreen("备份与恢复", onBack) { padding ->
         ToolBoxTitleCollapseSource(listState)
         LazyColumn(Modifier.fillMaxSize().testTag("backup_page"), state = listState, contentPadding = mergePadding(padding, PaddingValues(16.dp))) {
@@ -115,21 +122,65 @@ internal fun BackupContent(state: BackupUiState, onBack: () -> Unit, onExport: (
                     ToolBoxTextButton("取消", onCancel)
                 } }
                 is BackupUiState.ConfirmRestore -> {
-                    val counts = restorePlanCounts(state.preview.tools)
+                    val plan = checkNotNull(checklist)
+                    val counts = plan.counts
                     backupSection(stagger, "confirm-restore") { ToolBoxCard {
                         AppText("恢复前确认", textStyle = ToolBoxThemeTokens.textStyles.headline)
+                        val source = state.preview.prepared.contents
+                        if (source.createdAt > 0) {
+                            val timestamp = Instant.ofEpochMilli(source.createdAt).atZone(ZoneId.systemDefault())
+                                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
+                            RestoreNote("$timestamp · ToolBox ${source.appVersion}")
+                        }
                         AppText("可恢复 ${counts.recoverable} 个 · 覆盖 ${counts.overwritten} 个 · 跳过 ${counts.skipped} 个",
                             textStyle = ToolBoxThemeTokens.textStyles.title, modifier = Modifier.testTag("backup_conflicts"))
                         Spacer(Modifier.height(ToolBoxThemeTokens.spacing.sm))
-                        ToolBoxBanner("将覆盖宿主设置及下方标记的工具；其他工具保留。", ToolBoxTone.Danger)
+                        val impact = when {
+                            counts.recoverable == 0 -> "没有可恢复的工具。仍会应用兼容的宿主设置并停止本机任务。"
+                            counts.overwritten > 0 || RestoreAction.DataOnly in plan.groups ->
+                                "替换工具包或仅恢复数据时，普通数据和任务历史会整批替换。备份中没有的记录会移除。"
+                            else -> "将安装新工具并应用兼容的宿主设置。已有工具的安装包和数据保留。"
+                        }
+                        ToolBoxBanner(impact, ToolBoxTone.Danger)
                         Spacer(Modifier.height(ToolBoxThemeTokens.spacing.sm))
                         AppText("当前有 ${state.preview.runtimeIds.size} 个运行环境和 ${state.preview.activeTaskIds.size} 个待执行或运行任务。恢复将停止全部本机工具会话与任务，完成或取消后均需手动重新打开。")
                         AppText("下方版本覆盖只确认一次；安装时仍执行原有校验。备份中的授权不会绕过当前权限模型。",
                             color = ToolBoxThemeTokens.colors.textSecondary)
                     } }
-                    backupSection(stagger, "tools-heading") { SectionHeader("工具变更清单") }
-                    itemsIndexed(state.preview.tools, key = { _, tool -> "tool-${tool.id}" }) { index, tool ->
-                        RestorePreviewRow(tool, first = index == 0, last = index == state.preview.tools.lastIndex)
+                    backupSection(stagger, "restore-effects") { ToolBoxCard {
+                        AppText("需要核对", textStyle = ToolBoxThemeTokens.textStyles.title)
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val changes = state.preview.settingsChanges
+                            RestoreNote(when {
+                                !state.preview.settingsCompatible -> "备份中的宿主设置不兼容，保留本机设置。"
+                                changes.isEmpty() -> "宿主设置暂未发现差异。"
+                                else -> "宿主设置将变更 · " + changes.joinToString("、")
+                            })
+                            if (plan.existing > 0) RestoreNote("本机已有 ${plan.existing} 个同 ID 工具，其中 ${counts.overwritten} 个会替换工具包。")
+                            if (plan.identityConflicts > 0) RestoreNote("${plan.identityConflicts} 个工具的签名不符或身份无法核实，将跳过。", danger = true)
+                            if (plan.clears > 0) RestoreNote("${plan.clears} 个工具缺少安全存储备份。恢复将清空其本机安全存储（如有），可能需要重新登录。", danger = true)
+                            if (plan.needsFileAccess > 0) RestoreNote("${plan.needsFileAccess} 个工具声明了外部文件读取能力。恢复后可能需要重新选择文件。")
+                            RestoreNote("Android 系统授权和活动会话不会迁移。恢复后请检查登录与后台任务。")
+                        }
+                    } }
+                    if (plan.groups.isNotEmpty()) {
+                        // Each group contributes one heading, followed by lazy rows. There are
+                        // only section items above this point. Links scroll, never select tools.
+                        val firstHeading = stagger.next + 1
+                        backupSection(stagger, "tools-heading") {
+                            RestoreGroupLinks(plan, firstHeading) { index ->
+                                scrollScope.launch { listState.animateScrollToItem(index) }
+                            }
+                        }
+                    }
+                    plan.groups.forEach { (action, tools) ->
+                        backupSection(stagger, "heading-${action.name}") { SectionHeader("${action.label} · ${tools.size}") }
+                        itemsIndexed(tools, key = { _, tool -> "tool-${tool.id}" }) { index, tool ->
+                            RestorePreviewRow(tool, first = index == 0, last = index == tools.lastIndex)
+                        }
+                    }
+                    if (state.preview.warnings.isNotEmpty()) {
+                        backupSection(stagger, "warnings-heading") { SectionHeader("检查提示 · ${state.preview.warnings.size}") }
                     }
                     state.preview.warnings.forEachIndexed { i, warning ->
                         backupSection(stagger, "warning-$i") { AppText(warning, color = ToolBoxThemeTokens.colors.textSecondary) }
@@ -199,6 +250,32 @@ private fun LazyListScope.backupSection(stagger: BackupStagger, key: String, con
 }
 
 @Composable
+private fun RestoreNote(text: String, danger: Boolean = false) {
+    AppText(text, textStyle = ToolBoxThemeTokens.textStyles.metadata,
+        color = if (danger) ToolBoxThemeTokens.colors.danger else ToolBoxThemeTokens.colors.textSecondary)
+}
+
+@Composable
+private fun RestoreGroupLinks(plan: RestoreChecklist, firstHeading: Int, jump: (Int) -> Unit) {
+    Column {
+        SectionHeader("工具变更清单 · 点按定位")
+        ToolBoxGroupedSurface {
+            var next = firstHeading
+            plan.groups.forEach { (action, tools) ->
+                val heading = next
+                if (heading != firstHeading) SettingsRowSeparator(start = 16.dp)
+                ToolBoxSettingRow(
+                    title = "${action.label} · ${tools.size} 个",
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag("backup_jump_${action.name}"),
+                    onClick = { jump(heading) },
+                )
+                next += tools.size + 1
+            }
+        }
+    }
+}
+
+@Composable
 private fun RestorePreviewRow(tool: RestoreToolPlan, first: Boolean, last: Boolean) {
     val radius = ToolBoxThemeTokens.radii.denseSurface
     val shape = io.toolbox.core.ui.component.ToolBoxContinuousShape(
@@ -210,30 +287,25 @@ private fun RestorePreviewRow(tool: RestoreToolPlan, first: Boolean, last: Boole
         Column(Modifier.fillMaxWidth().heightIn(min = ToolBoxThemeTokens.sizes.denseRow)
             .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             AppText(tool.name, textStyle = ToolBoxThemeTokens.textStyles.title)
+            RestoreNote(tool.id)
+            RestoreNote(tool.versionSummary)
             if (tool.skipped != null) {
                 AppText("跳过 · ${tool.skipped}", color = ToolBoxThemeTokens.colors.danger)
-            } else if (tool.keepInstalled) {
-                // The package could not be verified, so the installed code stays; only the backup's non-secure data comes back.
-                AppText("包身份无法验证 · 保留本机版本，仅恢复普通数据（不含安全存储）", color = ToolBoxThemeTokens.colors.textSecondary,
-                    textStyle = ToolBoxThemeTokens.textStyles.metadata)
             } else {
-                AppText(if (tool.current == null) "新增安装" else "将覆盖本机版本",
-                    color = if (tool.current == null) ToolBoxThemeTokens.colors.primary else ToolBoxThemeTokens.colors.danger,
-                    textStyle = ToolBoxThemeTokens.textStyles.metadata)
+                if (tool.keepInstalled) RestoreNote("无法核实包身份。保留本机工具包与安全存储，仅恢复普通数据和历史。")
+                tool.details?.let { details ->
+                    RestoreNote("普通记录 ${details.ordinaryRows} 条 · 任务历史 ${details.taskRows} 条")
+                    when (details.secure) {
+                        RestoreSecureEffect.ClearIfPresent -> RestoreNote("备份没有安全记录，将清空本机已有的安全存储。", danger = true)
+                        RestoreSecureEffect.Conditional -> RestoreNote("安装后获准使用安全存储时才会替换其中的数据，否则保留本机记录。")
+                        RestoreSecureEffect.EncryptedOnly -> RestoreNote("加密记录无法迁移，保留本机安全存储，可能需重新登录。")
+                        RestoreSecureEffect.Unchanged -> if (!tool.keepInstalled) RestoreNote("工具未声明安全存储能力，不导入相应记录。")
+                        RestoreSecureEffect.NotIncluded -> Unit
+                    }
+                    if (details.usesExternalFiles) RestoreNote("如需访问外部文件，请重新选择文件。")
+                }
             }
-            AppText(if (tool.keepInstalled) "保留 ${tool.current}" else "${tool.current ?: "未安装"} → ${tool.incoming}", textStyle = ToolBoxThemeTokens.textStyles.metadata,
-                color = ToolBoxThemeTokens.colors.textSecondary)
         }
         if (!last) SettingsRowSeparator(start = 16.dp)
     }
 }
-
-internal data class RestorePlanCounts(val recoverable: Int, val overwritten: Int, val skipped: Int)
-
-/** Skipped conflicts must never be counted as planned overwrites. */
-internal fun restorePlanCounts(tools: List<RestoreToolPlan>): RestorePlanCounts = RestorePlanCounts(
-    recoverable = tools.count { it.skipped == null },
-    // A kept tool restores only its data; its package is not overwritten.
-    overwritten = tools.count { it.skipped == null && it.current != null && !it.keepInstalled },
-    skipped = tools.count { it.skipped != null },
-)

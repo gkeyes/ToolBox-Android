@@ -1,5 +1,11 @@
 import { defineConfig } from "@playwright/test";
 
+// tbx.py exports this receipt only after validating the package in this job.
+// A standalone run (including CI outside that job) always builds from source.
+const preparePreview = process.env.GITHUB_ACTIONS === "true" && process.env.NEXTFLUX_TBX_PREVIEW
+  ? "python3 ../../../../scripts/ci/tbx.py verify-nextflux-preview"
+  : "npm --prefix ../.. run build";
+
 export default defineConfig({
   testDir: ".",
   testMatch: ["reading.spec.js", "controls.spec.js", "sidebar-notifications.spec.js", "title-filter.spec.js", "article-navigation.spec.js", "media-compat.spec.js", "startup.spec.js", "packaged-startup.spec.js", "touch-press.spec.js", "gallery-swipe.spec.js", "board.spec.js", "interval-board.spec.js"],
@@ -40,7 +46,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: "npm --prefix ../.. run build && ../../node_modules/.bin/vite preview ../.. --config ../../vite.config.js --host 127.0.0.1 --port 4177 --strictPort",
+      command: `${preparePreview} && ../../node_modules/.bin/vite preview ../.. --config ../../vite.config.js --host 127.0.0.1 --port 4177 --strictPort`,
       url: "http://127.0.0.1:4177",
       reuseExistingServer: false,
       timeout: 180_000,

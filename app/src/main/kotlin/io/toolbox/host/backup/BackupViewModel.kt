@@ -66,7 +66,9 @@ internal class BackupViewModel(private val operations: BackupOperations, private
         try {
             val warnings = operations.restore(selected, ::progress)
             cleanup()
-            BackupUiState.Result("恢复已完成", "已恢复宿主设置及 ${selected.recoverable.size} 个工具，跳过 ${selected.tools.size - selected.recoverable.size} 个不兼容工具。请重新打开工具检查数据。", warnings)
+            val counts = restorePlanCounts(selected.tools)
+            val settings = if (selected.settingsCompatible) "已应用兼容的宿主设置。" else "已保留本机设置。"
+            BackupUiState.Result("恢复已完成", "${settings}已恢复 ${counts.recoverable} 个工具，跳过 ${counts.skipped} 个。请重新打开工具检查数据。", warnings)
         } catch (failure: BackupException) {
             if (failure.code != "PREVIEW_CHANGED") throw failure
             val refreshed = operations.refresh(selected)

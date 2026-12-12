@@ -72,6 +72,8 @@ fun CoreDataRepositories.withMutationLock(): CoreDataRepositories {
             override suspend fun fail(transactionId: String, updatedAt: Long, failureCode: String) = lock.write { raw.installs.fail(transactionId, updatedAt, failureCode) }
         },
         backgroundTasks = object : BackgroundTaskRepository by raw.backgroundTasks {
+            override suspend fun forEachActiveTask(toolIds: Collection<String>, visit: suspend (BackgroundTask) -> Unit) =
+                raw.backgroundTasks.forEachActiveTask(toolIds, visit)
             // Spelled out so the raw prefix query is used, not the interface's full-result default.
             override fun observeResultPreview(taskId: String) = raw.backgroundTasks.observeResultPreview(taskId)
             override suspend fun create(task: BackgroundTask) = lock.write { raw.backgroundTasks.create(task) }

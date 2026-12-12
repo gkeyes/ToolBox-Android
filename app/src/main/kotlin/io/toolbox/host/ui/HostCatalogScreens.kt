@@ -950,7 +950,7 @@ internal fun FeedbackSurface(
     val containerState = androidx.compose.animation.animateColorAsState(toneContainer, ToolBoxMotion.effects(), label = "feedback container")
     val content = androidx.compose.animation.animateColorAsState(toneContent, ToolBoxMotion.effects(), label = "feedback content").value
     val icon = when (tone) {
-        FeedbackTone.Progress -> ToolBoxIconKey.Clock
+        FeedbackTone.Progress -> null
         FeedbackTone.Success -> ToolBoxIconKey.Check
         FeedbackTone.Neutral -> ToolBoxIconKey.Close
         FeedbackTone.Error -> ToolBoxIconKey.Close
@@ -967,7 +967,8 @@ internal fun FeedbackSurface(
             .heightIn(min = ToolBoxThemeTokens.sizes.touchTarget).padding(start = ToolBoxThemeTokens.spacing.oneHalf),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ToolBoxIcon(icon = icon, contentDescription = null, tint = content)
+        if (icon == null) io.toolbox.core.ui.component.ToolBoxBusyIndicator()
+        else ToolBoxIcon(icon = icon, contentDescription = null, tint = content)
         Spacer(Modifier.width(ToolBoxThemeTokens.spacing.one))
         androidx.compose.animation.AnimatedContent(
             targetState = message,

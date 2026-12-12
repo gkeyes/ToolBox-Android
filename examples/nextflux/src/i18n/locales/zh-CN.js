@@ -157,6 +157,9 @@ export default {
     emptyListTitle: "这里还没有文章",
     emptyListText: "同步后，新文章会出现在这里。",
     selectHint: "从列表中选择一篇文章开始阅读。",
+    resume: "继续阅读",
+    dismissResume: "清除阅读位置",
+    resumeMissing: "本地缓存中找不到这篇文章。",
     emptyPlaceholder: "请选择文章",
     markAllRead: "全部标记为已读",
     starred: "收藏",
@@ -365,6 +368,7 @@ export default {
       useNativeVideoPlayer: "使用浏览器原生播放器",
     },
     readability: {
+      rememberReading: "记住上次阅读位置",
       title: "阅读",
       text: "文本",
       autoHideToolbar: "自动隐藏工具栏",
