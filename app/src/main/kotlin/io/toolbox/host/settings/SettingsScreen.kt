@@ -146,7 +146,7 @@ internal fun SettingsContent(
                 )
                 SettingsRowSeparator()
                 SettingsNavRow(
-                    title = "后台保障", summary = "通知、电池与系统权限",
+                    title = "后台保障", summary = "运行记录、通知与电池权限",
                     icon = ToolBoxIconKey.Clock, tint = SettingsIconTint.Orange,
                     onClick = onBackgroundSafeguards, enabled = state.loaded,
                 )

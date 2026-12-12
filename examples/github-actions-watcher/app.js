@@ -4,7 +4,7 @@
   const API_ROOT = "https://api.github.com";
   const API_VERSION = "2026-03-10";
   // Keep in sync with manifest.json "version" (checked by watcher-reliability tests).
-  const TOOL_VERSION = "1.1.15";
+  const TOOL_VERSION = "1.2.0";
   const USER_AGENT = `ToolBox-GitHub-Actions-Watcher/${TOOL_VERSION}`;
   const STORAGE_KEY = "github-actions-watcher-state-v1";
   const TOKEN_KEY = "github-actions-watcher-token";
@@ -38,6 +38,8 @@
   let generation = 0;
   const discoveryVisited = new Set();
   let clockSessionId = null;
+  let legacyActivityHost = null;
+  let activitySequence = 0;
   let bootPromise = null;
   let resumeInFlight = null;
   let restorePending = false;
@@ -191,7 +193,7 @@
     document.querySelectorAll("#setup-screen button, #stop-watching").forEach((button) => {
       button.disabled = value || button.dataset.forceDisabled === "true";
     });
-    $("refresh-now").disabled = value || state.pollInFlight;
+    $("refresh-now").disabled = value || state.pollInFlight || (state.rateRemaining === 0 && state.rateResetAt > Date.now());
     $("branch-select").disabled = value || document.querySelector('input[name="branch-mode"]:checked')?.value === "all";
     updateStartButton();
   }
@@ -493,7 +495,7 @@
       const primaryResetAt = responseRemaining === 0 && Number.isFinite(resetSeconds) ? resetSeconds * 1000 : 0;
       let blockedUntil;
       if (retryAfterSeconds !== null) {
-        blockedUntil = Date.now() + retryAfterSeconds * 1000;
+        blockedUntil = Date.now() + Math.ceil(retryAfterSeconds * 1000);
       } else if (primaryResetAt > Date.now()) {
         blockedUntil = primaryResetAt;
       } else {
@@ -727,18 +729,20 @@
   async function configureTimers(lease) {
     if (!state.monitoring || runtimeClosing) return;
     lease?.assert();
+    const owner = generation, session = state.sessionId;
+    const current = () => owner === generation && session === state.sessionId && state.monitoring && !runtimeClosing;
     const started = state.pollStartedAt || Date.now();
     const delay = reliability.nextDelay(started, currentPollInterval(), Date.now(),
       state.rateRemaining === 0 ? state.rateResetAt || 0 : 0);
     await bounded(toolbox().background.setTimer(POLL_TIMER, delay), lease, 5_000);
     lease?.assert();
-    if (!state.monitoring || runtimeClosing) return;
+    if (!current()) return;
     state.nextPollAt = Date.now() + delay;
     // The independent native clock is also a watchdog. Do not reset it every poll.
     if (clockSessionId !== state.sessionId) {
       await bounded(toolbox().background.setTimer(CLOCK_TIMER, CLOCK_INTERVAL_MS), lease, 5_000);
       lease?.assert();
-      clockSessionId = state.sessionId;
+      if (current()) clockSessionId = session;
     }
   }
 
@@ -804,7 +808,7 @@
         branch: branchMode === "branch" ? branch : ""
       };
       state.runs = model.selectedRuns(state.discoveryRuns, workflowIds, branchMode, branch).map(model.slimRun);
-      state.lastPollAt = null;
+      state.lastAttemptAt = state.lastPollAt = state.nextPollAt = null;
       state.monitoring = true;
       liveSignature = null;
       state.watchStartedAt = Date.now();
@@ -978,8 +982,8 @@
     if (state.rateResetAt && state.rateRemaining === 0 && Date.now() < state.rateResetAt) {
       state.warning = "rate_limit";
       state.warningMessage = `额度将在 ${formatClock(state.rateResetAt)} 恢复`;
-      state.nextPollAt = state.rateResetAt;
-      await updateBackgroundStatus();
+      // No GitHub request was made. Preserve the timer deadline and the prior outcome.
+      state.nextPollAt = Math.max(state.nextPollAt || 0, state.rateResetAt);
       renderDashboard();
       return;
     }
@@ -998,6 +1002,16 @@
     const requestsBefore = requestCount;
     let skipExtras = false;
     let pollCompleted = false;
+    let attempted = false;
+    let refreshed = false;
+    const readRuns = (url) => {
+      attempted = true;
+      return apiRequest(url, undefined, lease);
+    };
+    const recordSnapshot = () => {
+      refreshed = true;
+      state.lastPollAt = Date.now();
+    };
     try {
       // Current run IDs first: completion cannot disappear behind a newer history page.
       const tracked = state.runs.filter((run) => (unavailableRuns.get(run.id) || 0) <= Date.now() &&
@@ -1010,7 +1024,7 @@
       for (const run of batch) {
         let latest;
         try {
-          latest = (await apiRequest(repoUrl(`/actions/runs/${run.id}`), undefined, lease)).data;
+          latest = (await readRuns(repoUrl(`/actions/runs/${run.id}`))).data;
         } catch (error) {
           lease.assert();
           if (error?.status !== 404) throw error;
@@ -1019,8 +1033,9 @@
           detailError = error;
           continue;
         }
+        if (Number(latest?.id) !== Number(run.id) || !latest?.status) throw createError("github", "GitHub 响应缺少目标构建");
         acceptRuns([latest], lease);
-        state.lastPollAt = Date.now();
+        recordSnapshot();
         state.warning = null;
         state.warningMessage = "";
         await bounded(updateLiveNotification(), lease, 5_000);
@@ -1035,10 +1050,11 @@
       const yieldToDiscovery = !state.hasToken && discoveryQueue.length > 0 && lastAnonymousListRead === "front";
       if (!skipExtras && !yieldToDiscovery && Date.now() - lastFrontPageAt >= (state.hasToken ? 60_000 : 300_000) && lease.remaining() > 5_000) {
         const branch = state.config.branchMode === "branch" ? `&branch=${encodeURIComponent(state.config.branch)}` : "";
-        const front = (await apiRequest(repoUrl(`/actions/runs?per_page=100${branch}`), undefined, lease)).data;
+        const front = (await readRuns(repoUrl(`/actions/runs?per_page=100${branch}`))).data;
         if (!Array.isArray(front?.workflow_runs)) throw createError("github", "GitHub 响应缺少构建列表");
         acceptRuns(front.workflow_runs, lease);
-        state.lastPollAt = lastFrontPageAt = Date.now();
+        recordSnapshot();
+        lastFrontPageAt = state.lastPollAt;
         freshPageReads = 1;
         lastAnonymousListRead = "front";
       }
@@ -1049,7 +1065,7 @@
         if (failedPages.has(url)) break;
         let response;
         try {
-          response = await apiRequest(url, undefined, lease);
+          response = await readRuns(url);
         } catch (error) {
           lease.assert();
           if (error?.code || ["rate_limit", "offline", "invalid_token"].includes(error?.kind)) throw error;
@@ -1069,11 +1085,14 @@
         lastAnonymousListRead = "discovery";
         const next = model.parseNextLink(headerValue(response.headers, "link"));
         if (next && !discoveryVisited.has(next) && !discoveryQueue.includes(next)) discoveryQueue.push(next);
-        state.lastPollAt = Date.now();
+        recordSnapshot();
       }
       lease.assert();
-      state.warning = null;
-      state.warningMessage = "";
+      if (!refreshed && detailError) throw detailError;
+      if (refreshed) {
+        state.warning = null;
+        state.warningMessage = "";
+      }
       // Publish the authoritative run state before slower job-detail requests.
       await bounded(updateLiveNotification(), lease, 5_000);
       await bounded(processTerminalResults(), lease, 5_000);
@@ -1090,13 +1109,11 @@
       state.rateResetAt = state.rateRemaining === 0 ? state.rateResetAt : null;
       if (detailError) state.warningMessage = `部分构建或任务详情稍后重试：${errorLabel(detailError)}`;
       await bounded(updateLiveNotification(), lease, 5_000);
-      await updateBackgroundStatus();
       pollCompleted = true;
     } catch (error) {
       if (activePoll !== lease || !state.monitoring || runtimeClosing) return;
       state.warning = ["rate_limit", "invalid_token", "permission", "not_found"].includes(error?.kind) ? error.kind : "offline";
       state.warningMessage = errorLabel(error);
-      await updateBackgroundStatus();
       if (manual) showToast(errorLabel(error));
     } finally {
       try {
@@ -1106,17 +1123,35 @@
           // A poll cut short by an error only raises the estimate, never lowers it.
           const spent = requestCount - requestsBefore, kind = skipExtras ? "light" : "full";
           if (!state.hasToken && spent > 0 && (pollCompleted || spent > anonymousCost[kind])) anonymousCost[kind] = spent;
+          // A failing workflow is still a successful observation. Only a real
+          // run/list check owns an outcome, not an idle tick or a stale cache.
+          const outcome = attempted ? (pollCompleted && refreshed ? "success" : "failure") : null;
+          const completedAt = Date.now();
           const cleanup = new reliability.Lease(8_000);
+          let report;
           try {
-            if (state.monitoring) await configureTimers(cleanup);
-          } catch (error) {
+            if (state.monitoring && !runtimeClosing) {
+              state.nextPollAt = null;
+              await configureTimers(cleanup);
+            }
+          } catch {
             if (activePoll === lease && state.monitoring && !runtimeClosing) {
-              state.nextPollAt = Date.now() + currentPollInterval();
-              state.warningMessage = `定时器安排失败，将由后台时钟重试：${errorLabel(error)}`;
+              // If only the watchdog failed, keep the accepted poll timer. If only
+              // the watchdog survives, let it retry without bypassing the quota.
+              let note = "定时器未启用，请手动刷新";
+              if (state.nextPollAt) {
+                note = "辅助时钟未启用，仍会按计划刷新";
+              } else if (state.sessionId && clockSessionId === state.sessionId) {
+                state.nextPollAt = Math.max(Date.now() + currentPollInterval(),
+                  state.rateRemaining === 0 ? state.rateResetAt || 0 : 0);
+                note = "定时器安排失败，将由后台时钟重试";
+              }
+              if (!state.warningMessage.includes(note)) state.warningMessage = [state.warningMessage, note].filter(Boolean).join(" · ");
             }
           } finally {
             cleanup.invalidate();
             if (activePoll === lease) {
+              if (outcome) report = updateBackgroundStatus(outcome, completedAt);
               activePoll = null;
               state.pollInFlight = false;
               state.pollStartedAt = null;
@@ -1126,6 +1161,8 @@
               if (state.monitoring && !runtimeClosing) learnTimingLater();
             }
           }
+          // Flush waits for the report, but a slow activity RPC never owns the poll lock.
+          await report;
         }
       } finally {
         finishPoll();
@@ -1169,49 +1206,64 @@
     };
   }
 
-  function backgroundStatusFor(run = chooseDisplayedRun()) {
-    const updatedAt = state.lastPollAt || state.lastAttemptAt || state.watchStartedAt || Date.now();
-    if (state.warning) {
+  function backgroundStatusFor(outcome, updatedAt) {
+    const run = chooseDisplayedRun();
+    if (outcome === "failure") {
       return {
-        primaryText: `${formatStatusClock(updatedAt)} 刷新异常 · 将自动重试`,
-        secondaryText: cleanText(state.warningMessage || "GitHub 状态暂时不可用"),
-        updatedAt
+        primaryText: `${formatStatusClock(updatedAt)} 刷新异常`,
+        secondaryText: cleanText(state.warningMessage || "GitHub 状态暂时不可用")
       };
     }
     if (!state.lastPollAt) {
-      return { primaryText: "守望已启动 · 等待首次刷新", secondaryText: state.config?.fullName || "", updatedAt };
+      return { primaryText: "守望已启动 · 等待首次刷新", secondaryText: state.config?.fullName || "" };
     }
     if (!run) {
-      return { primaryText: `${formatStatusClock(updatedAt)} 已刷新 · 暂无活动构建`, secondaryText: state.config?.fullName || "", updatedAt };
+      return { primaryText: `${formatStatusClock(updatedAt)} 已刷新 · 暂无活动构建`, secondaryText: state.config?.fullName || "" };
     }
     const workflow = configWorkflowName(run);
     if (run.status === "completed") {
       return {
         primaryText: `${formatStatusClock(updatedAt)} 已刷新 · ${workflow} ${resultLabel(run)}`,
-        secondaryText: `#${run.run_number || run.id} · ${run.head_branch || "未知分支"}`,
-        updatedAt
+        secondaryText: `#${run.run_number || run.id} · ${run.head_branch || "未知分支"}`
       };
     }
     return {
       primaryText: `${formatStatusClock(updatedAt)} 已刷新 · 有构建运行中`,
-      secondaryText: `${workflow} · #${run.run_number || run.id}`,
-      updatedAt
+      secondaryText: `${workflow} · #${run.run_number || run.id}`
     };
   }
 
-  async function updateBackgroundStatus() {
-    if (runtimeClosing || !state.monitoring || !state.sessionId) return;
+  async function updateBackgroundStatus(outcome, updatedAt = Date.now()) {
+    const background = toolbox()?.background;
+    if (runtimeClosing || !state.monitoring || !state.sessionId || typeof background?.updateActivity !== "function") return;
+    const sessionId = state.sessionId, owner = generation, sequence = ++activitySequence;
+    const current = () => owner === generation && sequence === activitySequence && sessionId === state.sessionId &&
+      state.monitoring && !runtimeClosing;
+    const deadline = new reliability.Lease(5_000);
+    const send = (request) => deadline.wait(background.updateActivity(request));
     try {
-      const background = toolbox()?.background;
-      const status = backgroundStatusFor();
-      await bounded(background.updateActivity({
-        sessionId: state.sessionId,
-        text: status.primaryText,
-        detail: status.secondaryText,
-        updatedAt: status.updatedAt,
-      }), null, 5_000);
+      const status = backgroundStatusFor(outcome, updatedAt);
+      const detail = [status.secondaryText, outcome === "success" && state.warningMessage].filter(Boolean).join(" · ");
+      const base = { sessionId, text: cleanText(status.primaryText), detail: cleanText(detail), updatedAt };
+      if (!outcome || background === legacyActivityHost) {
+        await send(base);
+        return;
+      }
+      const request = { ...base, outcome };
+      if (Number.isSafeInteger(state.nextPollAt) && state.nextPollAt > updatedAt) request.nextRunAt = state.nextPollAt;
+      try {
+        await send(request);
+      } catch (error) {
+        // Older hosts accept only the four original keys. Cache a successful
+        // fallback, never replay a timed-out, superseded or retired report.
+        if (error?.code !== "INVALID_REQUEST" || !current() || !deadline.remaining()) return;
+        await send(base);
+        if (current()) legacyActivityHost = background;
+      }
     } catch (_) {
       // Host activity reporting is best effort; polling remains independent.
+    } finally {
+      deadline.invalidate();
     }
   }
 
@@ -1635,7 +1687,7 @@
     if (state.pollInFlight) {
       countdown = `正在刷新 · ${formatDuration(Math.max(0, now - state.pollStartedAt), true)}`;
     } else if (!state.nextPollAt) {
-      countdown = "等待首次刷新";
+      countdown = state.lastAttemptAt ? "未安排自动刷新 · 可手动刷新" : "等待首次刷新";
     } else if (state.nextPollAt <= now) {
       countdown = `刷新已延迟 ${formatDuration(now - state.nextPollAt, true)} · 可手动刷新`;
     } else {
@@ -1644,7 +1696,7 @@
       countdown = `${label} · ${formatDuration(Math.ceil((state.nextPollAt - now) / 1000) * 1000, true)}`;
     }
     $("poll-countdown").textContent = countdown + (discoveryQueue.length ? ` · 新构建扫描中（${discoveryQueue.length} 页待查）` : "");
-    $("refresh-now").disabled = state.busy || state.pollInFlight;
+    $("refresh-now").disabled = state.busy || state.pollInFlight || (state.rateRemaining === 0 && state.rateResetAt > now);
     $("poll-caption").textContent = state.lastPollAt
       ? `上次同步 ${formatClock(state.lastPollAt)} · ${tokenLabel}轮询 ${formatDuration(interval, true)}${rate}`
       : `等待首次同步 · ${tokenLabel}轮询 ${formatDuration(interval, true)}`;

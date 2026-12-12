@@ -220,6 +220,7 @@ internal fun RunningToolRow(
     onOpen: (() -> Unit)?,
     onStop: () -> Unit,
     dangerStop: Boolean = false,
+    openDescription: String = "打开${session.toolName}",
 ) {
     val colors = ToolBoxThemeTokens.colors
     val visual = tool?.visual(colors.primary) ?: toolVisual(session.toolId, session.toolName, colors.primary)
@@ -235,7 +236,7 @@ internal fun RunningToolRow(
                 .then(if (onOpen != null) Modifier
                     .toolBoxPressFeedback(interaction, scale = io.toolbox.core.ui.component.ToolBoxMotion.RowPressScale)
                     .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onOpen)
-                    .semantics { contentDescription = "打开${session.toolName}" } else Modifier)
+                    .semantics { contentDescription = openDescription } else Modifier)
                 .padding(start = ToolBoxThemeTokens.spacing.md, end = ToolBoxThemeTokens.spacing.xs, top = ToolBoxThemeTokens.spacing.sm, bottom = ToolBoxThemeTokens.spacing.sm),
             verticalAlignment = Alignment.CenterVertically,
         ) {

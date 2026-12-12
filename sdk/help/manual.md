@@ -712,6 +712,11 @@ export interface BackgroundActivityRequest {
   readonly detail?: string;
   /** Timestamp represented by this summary; defaults to the host receive time. */
   readonly updatedAt?: number;
+  /** A completed check, not the external service's status. Omit for progress updates.
+   *  Since 0.39.0. On INVALID_REQUEST from older hosts retry without both new fields. */
+  readonly outcome?: "success" | "failure";
+  /** Estimated next check in epoch milliseconds. Omit to clear. This never schedules work. */
+  readonly nextRunAt?: number;
 }
 
 export interface BackgroundRestoreEvent {

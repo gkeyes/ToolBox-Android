@@ -230,7 +230,12 @@ test("system back after touch returns to an unadorned AI summary button; keyboar
   await trigger.tap();
   await expect(dialog.locator(".nextflux-summary-text")).toHaveText("Fixture summary.");
   await expect(page.locator('.nextflux-summary-container[data-entering]')).toHaveCount(0);
-  expect(await page.evaluate(() => !window.dispatchEvent(new Event("toolboxback", { cancelable: true })))).toBe(true);
+  expect(await page.evaluate(() => {
+    const handled = !window.dispatchEvent(new Event("toolboxback", { cancelable: true }));
+    // Some WebViews hit-test the newly exposed page under a stationary mouse.
+    document.body.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    return handled;
+  })).toBe(true);
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect(page.getByRole("tooltip")).toHaveCount(0);
@@ -244,6 +249,9 @@ test("system back after touch returns to an unadorned AI summary button; keyboar
   await expect(dialog).toHaveCount(0);
   await expect(trigger).toBeFocused();
   await expect.poll(ringPainted).toBe(true);
+  await expect(page.locator("html")).toHaveAttribute("data-nf-input", "keyboard");
+  await page.mouse.move(30, 50);
+  await expect(page.locator("html")).toHaveAttribute("data-nf-input", "mouse");
 });
 
 test("AI summary close, Escape, backdrop and system back stop the stream and retain received text", async ({ page }) => {

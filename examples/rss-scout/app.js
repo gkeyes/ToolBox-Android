@@ -1,4 +1,4 @@
-/* RSS Scout 1.4.11 — unified RSSHub instance + additive private rules + Radar + Miniflux discovery. */
+/* RSS Scout 1.5.0 — unified RSSHub instance + additive private rules + Radar + Miniflux discovery. */
 (function () {
   'use strict';
   const C = window.RSSScoutCore,
@@ -1119,16 +1119,30 @@
       render();
     }
   }
-  async function copyFeed(f) {
+  async function copyFeed(f, hint) {
     await state.api.clipboard.writeText(f.url);
     toast(
-      carriesAccessKey(f.url) ? '已复制；链接含鉴权参数，请勿公开分享' : '已复制订阅链接'
+      hint || (carriesAccessKey(f.url) ? '已复制；链接含鉴权参数，请勿公开分享' : '已复制订阅链接')
     );
+  }
+  function copyForNextFlux(f) {
+    const copy = () => nativeAction(() =>
+      copyFeed(f, '已复制。在 NextFlux 的「新增订阅」中点「粘贴订阅链接」，核对后保存。')
+    );
+    if (carriesAccessKey(f.url)) {
+      confirmAction(
+        '复制含鉴权参数的订阅链接？',
+        '完整链接会进入系统剪贴板。若在 NextFlux 保存，访问密钥也将保存在 Miniflux 服务器上。',
+        '继续复制',
+        copy
+      );
+    } else copy();
   }
   function showFeedActions(f) {
     const detail = $('feed-detail');
     detail.replaceChildren(element('h3', '', f.title), element('p', 'detail-url', displayURL(f.url)));
     const list = element('div', 'action-list');
+    list.append(button('复制给 NextFlux', () => copyForNextFlux(f)));
     list.append(button('复制完整链接', () => nativeAction(() => copyFeed(f))));
     list.append(button('在内置浏览器打开', () => nativeAction(() => state.api.browser.open(f.url))));
     list.append(
@@ -1449,7 +1463,7 @@
     nativeAction(async () => {
       if (!state.api) throw new Error('请在 ToolBox 中使用复制功能');
       const text =
-        'RSS Scout 1.4.11\n' + redact($('log').textContent) + '\n规则同步\n' + redact($('rule-log').textContent);
+        'RSS Scout 1.5.0\n' + redact($('log').textContent) + '\n规则同步\n' + redact($('rule-log').textContent);
       await state.api.clipboard.writeText(text);
       toast('已复制诊断信息（密钥已隐藏）');
     })

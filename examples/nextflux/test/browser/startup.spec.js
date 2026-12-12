@@ -1331,3 +1331,87 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
   await page.emulateMedia({ reducedMotion: "reduce" });
   expect((await surfaces()).motion).toBe(false);
 });
+
+async function openFeedHandoff(page) {
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async () => {
+    const { feeds, categories } = await import("/src/stores/feedsStore.js");
+    const { addFeedModalOpen } = await import("/src/stores/modalStore.js");
+    categories.set([{ id: 5, title: "科技" }]);
+    feeds.set([{ id: 12, title: "已有订阅", url: "https://example.test/existing", categoryId: 5 }]);
+    const state = window.handoff = { reads: 0, calls: [], text: "https://example.test/rss?%6Bey=private-value&lang=zh" };
+    window.ToolBox.clipboard = { readText: async () => {
+      state.reads++;
+      if (state.denied) throw new Error("permission denied");
+      if (state.pending) return new Promise(resolve => { state.resolve = resolve; });
+      return state.text;
+    } };
+    const original = window.ToolBox.network.request;
+    window.ToolBox.network.request = async req => {
+      const path = new URL(req.url).pathname;
+      if (path === "/v1/discover" || path === "/v1/feeds" && req.method === "POST") {
+        state.calls.push({ path, data: JSON.parse(req.body) });
+        return { status: 201, body: '{"feed_id":19}' };
+      }
+      return original(req);
+    };
+    addFeedModalOpen.set(true);
+  });
+  return page.getByRole("dialog");
+}
+
+test("RSS Scout handoff reads only on press and creates one feed only on save", async ({ page }) => {
+  const dialog = await openFeedHandoff(page);
+  const paste = dialog.getByRole("button", { name: "粘贴订阅链接" });
+  await expect(paste).toBeVisible();
+  expect(await page.evaluate(() => window.handoff.reads)).toBe(0);
+  await paste.click();
+  await expect(dialog.getByRole("status")).toContainText("鉴权参数");
+  await expect(dialog).not.toContainText("private-value");
+  await expect(dialog.locator('input[name="feed_url"]')).toHaveCount(0);
+  await dialog.getByRole("button", { name: "查看并编辑完整链接" }).click();
+  const url = await page.evaluate(() => window.handoff.text);
+  await expect(dialog.locator('input[name="feed_url"]')).toHaveValue(url);
+  await dialog.getByRole("button", { name: /分类/ }).click();
+  await page.getByRole("option", { name: "科技" }).click();
+  expect(await page.evaluate(() => window.handoff.calls)).toEqual([]);
+  await dialog.getByRole("button", { name: "保存" }).click();
+  await expect.poll(() => page.evaluate(() => window.handoff.calls)).toEqual([
+    { path: "/v1/feeds", data: expect.objectContaining({ feed_url: url, category_id: 5 }) },
+  ]);
+  expect(await page.evaluate(() => window.handoff.reads)).toBe(1);
+});
+
+test("RSS Scout handoff rejects invalid input and lets manual edits supersede a delayed clipboard", async ({ page }) => {
+  const dialog = await openFeedHandoff(page);
+  const paste = dialog.getByRole("button", { name: "粘贴订阅链接" });
+  await page.evaluate(() => { window.handoff.text = "https://first.test\nhttps://second.test"; });
+  await paste.click();
+  await expect(dialog.getByRole("alert")).toContainText("完整");
+  await page.evaluate(() => { window.handoff.denied = true; });
+  await paste.click();
+  await expect(dialog.getByRole("alert")).toContainText("手动粘贴");
+  await page.evaluate(() => { Object.assign(window.handoff, { denied: false, pending: true }); });
+  await paste.click();
+  await dialog.getByRole("textbox").fill("https://example.test/existing");
+  await page.evaluate(() => window.handoff.resolve("https://late.test/feed"));
+  await dialog.getByRole("button", { name: "直接预览此链接" }).click();
+  await expect(dialog.getByRole("status")).toContainText("已有");
+  const save = dialog.getByRole("button", { name: "保存" });
+  await expect(save).toBeDisabled();
+  const field = dialog.locator('input[name="feed_url"]');
+  await field.fill("file:///invalid");
+  await expect(save).toBeDisabled();
+  await field.fill("https://example.test/other");
+  await expect(dialog.getByRole("status")).toContainText("尚未联网验证");
+  await expect(save).toBeEnabled();
+  await dialog.getByRole("button", { name: "返回" }).click();
+  await expect(dialog.getByRole("textbox")).toHaveValue("https://example.test/existing");
+  expect(await page.evaluate(() => window.handoff.reads)).toBe(3);
+  expect(await page.evaluate(() => window.handoff.calls)).toEqual([]);
+});

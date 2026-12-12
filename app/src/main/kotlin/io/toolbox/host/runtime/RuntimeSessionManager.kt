@@ -6,6 +6,8 @@ import android.webkit.WebView
 import io.toolbox.core.data.CoreDataRepositories
 import io.toolbox.core.data.ToolVersion
 import io.toolbox.core.data.ThemeMode
+import io.toolbox.core.data.SessionEvent
+import io.toolbox.tool.runtime.RuntimeActivityOutcome
 import io.toolbox.tool.runtime.RuntimeWebViewTheme
 import io.toolbox.host.HostTrace
 import io.toolbox.host.icons.ToolIconLoader
@@ -295,7 +297,7 @@ internal class RuntimeSessionManager(
 
     suspend fun stopSession(sessionId: String): Boolean = withContext(Dispatchers.Main.immediate) {
         val owner = sessionsByTool.entries.firstOrNull { sessionId in it.value }?.key ?: return@withContext false
-        stopSession(owner, sessionId)
+        stopSession(owner, sessionId, SessionEvent.MANUAL_STOP)
     }
 
     suspend fun stopTool(toolId: String, removeAlarms: Boolean = true) = withContext(Dispatchers.Main.immediate) {
@@ -309,7 +311,7 @@ internal class RuntimeSessionManager(
         locationWatches.clearAllWatches(toolId)
         notifications.cancelRuntimeNotifications(removedSessionIds)
         if (removeAlarms) alarmService.removeAll(toolId)
-        persistSessions(toolId)
+        persistSessions(toolId, SessionEvent.ENDED.takeIf { removedSessionIds.isNotEmpty() })
         updateSessionProjection()
         if (toolId !in visibleTools) destroyHost(toolId)
         refreshForegroundService()
@@ -708,7 +710,7 @@ internal class RuntimeSessionManager(
 
         override suspend fun stop(sessionId: String): Boolean = withContext(Dispatchers.Main.immediate) {
             ensureCurrentRuntime(toolId, versionCode)
-            stopSession(toolId, sessionId)
+            stopSession(toolId, sessionId, SessionEvent.ENDED)
         }
 
         override suspend fun status(sessionId: String): RuntimeBackgroundSessionSummary? =
@@ -731,11 +733,17 @@ internal class RuntimeSessionManager(
                     activityPrimaryText = request.text,
                     activitySecondaryText = request.detail?.takeIf(String::isNotBlank),
                     activityUpdatedAt = request.updatedAt ?: nowMillis(),
+                    nextRunAt = request.nextRunAt,
                 )
-                if (updated == current) return@withContext
+                val event = when (request.outcome) {
+                    RuntimeActivityOutcome.SUCCESS -> SessionEvent.SUCCESS
+                    RuntimeActivityOutcome.FAILURE -> SessionEvent.FAILURE
+                    null -> null
+                }
+                if (updated == current && event == null) return@withContext
                 sessionsByTool.getValue(toolId)[request.sessionId] = updated
                 try {
-                    persistSessions(toolId)
+                    persistSessions(toolId, event)
                 } catch (failure: Exception) {
                     sessionsByTool.getValue(toolId)[request.sessionId] = current
                     throw failure
@@ -757,7 +765,7 @@ internal class RuntimeSessionManager(
         }
     }
 
-    private suspend fun stopSession(toolId: String, sessionId: String): Boolean {
+    private suspend fun stopSession(toolId: String, sessionId: String, event: SessionEvent): Boolean {
         val removed = sessionsByTool[toolId]?.remove(sessionId) ?: return false
         notificationIds.release(sessionId)
         reminders.cancel(removed.sessionId)
@@ -781,7 +789,7 @@ internal class RuntimeSessionManager(
             // Start the close deadline before waiting for a cancelled recovery job to finish.
             cancelledRecovery?.join()
         }
-        persistSessions(toolId)
+        persistSessions(toolId, event)
         refreshForegroundService()
         return true
     }
@@ -825,13 +833,14 @@ internal class RuntimeSessionManager(
                     activityPrimaryText = record.activityPrimaryText,
                     activitySecondaryText = record.activitySecondaryText,
                     activityUpdatedAt = record.activityUpdatedAt,
+                    nextRunAt = record.nextRunAt.takeIf { toolId !in recoveryStatus },
                 )
             }
         }.sortedBy(RuntimeBackgroundSessionUi::startedAt)
     }
 
-    private suspend fun persistSessions(toolId: String) {
-        store.persistSessions(toolId, sessionsByTool[toolId].orEmpty().values.toList())
+    private suspend fun persistSessions(toolId: String, event: SessionEvent? = null) {
+        store.persistSessions(toolId, sessionsByTool[toolId].orEmpty().values.toList(), event)
     }
 
     private fun refreshForegroundService() {

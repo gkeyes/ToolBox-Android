@@ -24,7 +24,8 @@ class BrowserChromeGestureTest {
         scrollY: Int = 500,
         locked: Boolean = false,
         pointers: Int = 1,
-    ) = onTouch(locked, scrollY, top, pointers, action, rawY, density)
+        rawX: Float = 100f,
+    ) = onTouch(locked, scrollY, top, pointers, action, rawY, density, rawX, touchSlopPx = 16f)
 
     @Test fun deliberateDownwardScrollHidesOncePerGesture() {
         val gesture = newGesture()
@@ -73,6 +74,61 @@ class BrowserChromeGestureTest {
         gesture.touch(MotionEvent.ACTION_MOVE, 410f)
         gesture.touch(MotionEvent.ACTION_MOVE, 380f)
         assertFalse(gesture.hidden)
+    }
+
+    @Test fun horizontalScrubWithVerticalDriftNeverFlipsChrome() {
+        val gesture = newGesture()
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 440f, rawX = 300f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 240f, rawX = 301f)
+        assertFalse(gesture.hidden)
+        gesture.touch(MotionEvent.ACTION_UP, 240f)
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 440f)
+        assertTrue(gesture.hidden)
+        gesture.touch(MotionEvent.ACTION_UP, 440f)
+        gesture.touch(MotionEvent.ACTION_DOWN, 300f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 340f, rawX = 10f)
+        assertTrue(gesture.hidden)
+    }
+
+    @Test fun diagonalWaitsUntilDirectionIsClearAndStillCountsFirstMotion() {
+        val gesture = newGesture()
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 498f, rawX = 113f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 450f, rawX = 151f)
+        assertFalse(gesture.hidden)
+        gesture.touch(MotionEvent.ACTION_MOVE, 435f, rawX = 151f)
+        assertTrue(gesture.hidden)
+    }
+
+    @Test fun pinchCancellationAndWindowChangesRequireAnotherDown() {
+        val gesture = newGesture()
+        for (interrupt in 0..3) {
+            gesture.touch(MotionEvent.ACTION_DOWN, 500f)
+            gesture.touch(MotionEvent.ACTION_MOVE, 460f)
+            when (interrupt) {
+                0 -> gesture.touch(MotionEvent.ACTION_MOVE, 440f, pointers = 2)
+                1 -> gesture.touch(MotionEvent.ACTION_CANCEL, 440f)
+                2 -> gesture.reset()
+                else -> gesture.show()
+            }
+            gesture.touch(MotionEvent.ACTION_MOVE, 400f)
+            gesture.touch(MotionEvent.ACTION_MOVE, 200f)
+            assertFalse(gesture.hidden)
+        }
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f)
+        gesture.touch(MotionEvent.ACTION_MOVE, 400f)
+        assertTrue(gesture.hidden)
+    }
+
+    @Test fun pageTopCallbackKeepsTheNewDragAlive() {
+        val gesture = newGesture()
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f, scrollY = 0)
+        gesture.reachedTop()
+        gesture.touch(MotionEvent.ACTION_MOVE, 490f, scrollY = 0)
+        gesture.touch(MotionEvent.ACTION_MOVE, 440f, scrollY = 20)
+        assertTrue(gesture.hidden)
     }
 
     @Test fun showClearsHiddenState() {

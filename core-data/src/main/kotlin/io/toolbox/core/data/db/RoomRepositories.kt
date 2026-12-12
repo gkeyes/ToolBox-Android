@@ -3,6 +3,7 @@ package io.toolbox.core.data.db
 import androidx.room.withTransaction
 import io.toolbox.core.data.BackgroundTask
 import io.toolbox.core.data.BackgroundTaskRepository
+import io.toolbox.core.data.SessionEvent
 import io.toolbox.core.data.CatalogEntry
 import io.toolbox.core.data.CatalogGrantEpoch
 import io.toolbox.core.data.CatalogInstallAttempt
@@ -375,6 +376,13 @@ internal suspend fun visitActiveTaskBatches(
 internal class RoomBackgroundTaskRepository(
     private val database: ToolBoxDatabase,
 ) : BackgroundTaskRepository {
+    override fun observeSessionHistory() = database.backgroundTasks().observeSessionHistory(
+        SessionEvent.SUCCESS.storageKey, SessionEvent.FAILURE.storageKey,
+        SessionEvent.MANUAL_STOP.storageKey, SessionEvent.ENDED.storageKey,
+    )
+
+    override fun observeScheduledHistory() = database.backgroundTasks().observeScheduledHistory()
+
     override fun observeTasks(toolId: String): Flow<List<BackgroundTask>> =
         database.backgroundTasks().observeForTool(toolId).map { rows -> rows.map(BackgroundTaskEntity::toDomain) }
 

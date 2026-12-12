@@ -356,7 +356,7 @@ internal class BrowserWebViewFactory(
         }
         page.setOnScrollChangeListener { view, _, scrollY, _, _ ->
             if (view === state.webView && scrollY <= host.browserChromeTopThresholdPx()) {
-                state.chrome.show()
+                state.chrome.reachedTop()
             }
         }
         page.setDownloadListener { url, userAgent, disposition, mimeType, _ ->

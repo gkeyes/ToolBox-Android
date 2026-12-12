@@ -85,6 +85,8 @@ internal fun BackgroundSafeguardsScreen(
     viewModel: SettingsViewModel,
     safeguards: BackgroundSafeguardsViewModel,
     runningTools: RunningToolsViewModel,
+    history: TaskCenterState,
+    onViewTasks: (String) -> Unit,
     onBack: () -> Unit,
     onReady: () -> Unit = {},
 ) {
@@ -159,6 +161,8 @@ internal fun BackgroundSafeguardsScreen(
     BackgroundSafeguardsContent(
         settings = settings,
         runningState = runningState,
+        history = history,
+        onViewTasks = onViewTasks,
         systemState = safeguardsState.systemState,
         focusState = safeguardsState.focusState,
         onBack = onBack,
@@ -249,6 +253,8 @@ internal fun BackgroundSafeguardsContent(
     onOpenHyperOsAutoStart: () -> Unit,
     onOpenHyperOsBatteryPolicy: () -> Unit,
     onRetryBackground: () -> Unit = {},
+    history: TaskCenterState = TaskCenterState(),
+    onViewTasks: (String) -> Unit = {},
 ) {
     val sessions = runningState.sessions
     val entrance = io.toolbox.core.ui.component.rememberToolBoxEntrance("background-safeguards")
@@ -312,8 +318,9 @@ internal fun BackgroundSafeguardsContent(
                                     session = session, tool = null,
                                     stopping = runningState.stoppingSessionId == session.sessionId,
                                     canStop = runningState.stoppingSessionId == null,
-                                    onOpen = null, onStop = { onStopSession(session) },
+                                    onOpen = { onViewTasks(session.toolId) }, onStop = { onStopSession(session) },
                                     dangerStop = true,
+                                    openDescription = "查看${session.toolName}的后台任务",
                                 )
                             }
                             // Inset to the text start: 16dp padding + 46dp tile + 12dp gap.
@@ -332,6 +339,9 @@ internal fun BackgroundSafeguardsContent(
                 }
             }
 
+            if (history.rows.isNotEmpty() || history.unavailable) {
+                item("run-history") { TaskCenterOverview(history, onViewTasks) }
+            }
             item("permissions-title") {
                 Column(Modifier.toolBoxEntrance(entrance, 4).padding(top = ToolBoxThemeTokens.spacing.two)) { ContentSectionHeader("系统保障") }
             }

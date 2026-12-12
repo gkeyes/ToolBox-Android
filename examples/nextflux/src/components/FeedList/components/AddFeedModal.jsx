@@ -11,15 +11,16 @@ import {
   Spinner,
 } from "@heroui/react";
 import { toast } from "sonner";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
-import { categories } from "@/stores/feedsStore";
+import { categories, feeds as cachedFeeds } from "@/stores/feedsStore";
 import { addFeedModalOpen } from "@/stores/modalStore";
 import minifluxAPI from "@/api/miniflux";
 import { backgroundSync, refreshSingleFeed, requestForegroundPriority } from "@/stores/syncStore";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
-import { Search, Rss, Loader2, Podcast } from "lucide-react";
+import { directFeed } from "@/lib/directFeed.mjs";
+import { Search, Rss, Loader2, Podcast, ClipboardPaste, Link2 } from "lucide-react";
 import GlassYellow from "@/assets/glass-yellow.svg";
 import {
   SiYoutube,
@@ -72,47 +73,104 @@ export default function AddFeedModal() {
   const navigate = useNavigate();
   const [formData, setFormData] = useState(EMPTY_FEED);
 
+  const [direct, setDirect] = useState(false);
+  const [pasteError, setPasteError] = useState("");
+  const [pasting, setPasting] = useState(false);
+  const [reveal, setReveal] = useState(false);
+  const request = useRef(0);
+  const queryInput = useRef(null);
+  const subscriptions = useStore(cachedFeeds);
+  const preview = direct ? directFeed(formData.feed_url) : null;
+  const duplicate = preview && subscriptions.some(feed => feed.url === preview.href);
+  const invalid = direct && (!preview || duplicate);
   const source = sources[searchType];
   const selectFeed = (url) => setFormData((current) => ({
     ...current, feed_url: url, rewrite_rules: source.rewriteRule ?? "",
   }));
 
+  // Reading the clipboard is always initiated by a press. Editing the input,
+  // switching source or leaving the sheet invalidates outstanding replies.
+  const cancelPending = () => {
+    request.current++;
+    setPasting(false);
+    setSearching(false);
+    setPasteError("");
+  };
+  useEffect(() => () => { request.current++; }, []);
+  const previewLink = async () => {
+    const serial = ++request.current;
+    let value = searchQuery.trim();
+    if (!value) {
+      setPasting(true);
+      try {
+        value = await window.ToolBox.clipboard.readText();
+      } catch {
+        if (serial === request.current && addFeedModalOpen.get()) {
+          setPasteError(t("feed.pasteFailed"));
+          queryInput.current?.focus();
+        }
+        return;
+      } finally {
+        if (serial === request.current) setPasting(false);
+      }
+    }
+    if (serial !== request.current || !addFeedModalOpen.get()) return;
+    const link = directFeed(value);
+    if (!link) { setPasteError(t("feed.invalidLink")); return; }
+    setPasteError("");
+    setDirect(true);
+    setReveal(!link.sensitive);
+    setFormData({ ...EMPTY_FEED, feed_url: link.href });
+  };
+
   const handleSearch = async () => {
-    if (!searchQuery) return;
+    if (!searchQuery || searching || pasting) return;
+    const serial = ++request.current;
+    setPasteError("");
     requestForegroundPriority();
 
     try {
       setSearching(true);
       const discover = source.discover ?? minifluxAPI.discoverFeeds;
       const feeds = await discover(searchQuery);
+      if (serial !== request.current || !addFeedModalOpen.get()) return;
       setResults(feeds);
       if (feeds.length === 1) selectFeed(feeds[0].url);
     } catch (e) {
+      if (serial !== request.current || !addFeedModalOpen.get()) return;
       toast.error(e.code === "PERMISSION_DENIED" ? "请先开启小工具的网络权限。" : "搜索失败，请检查输入后重试。");
       if (e.response?.status === 404) {
         toast.error(t("search.searchResultsPlaceholder"));
       }
       setResults([]);
     } finally {
-      setSearching(false);
+      if (serial === request.current) setSearching(false);
     }
   };
 
+  const goBack = () => {
+    cancelPending();
+    setDirect(false);
+    setReveal(false);
+    setFormData(EMPTY_FEED);
+    setAdvancedOpen(false);
+  };
   const onClose = () => {
     addFeedModalOpen.set(false);
     setSearchType("feed");
     setSearchQuery("");
     setResults([]);
-    setFormData(EMPTY_FEED);
+    goBack();
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (loading || invalid || !addFeedModalOpen.get()) return;
     requestForegroundPriority();
     try {
       setLoading(true);
       const { feed_url, category_id, ...options } = formData;
-      const response = await minifluxAPI.createFeed(feed_url, category_id, options);
+      const response = await minifluxAPI.createFeed(preview?.href ?? feed_url, category_id, options);
       const feedId = Number(response.feed_id);
       // Server creation is the completion point for this dialog. Do not hold
       // the UI open behind an account-wide article synchronization.
@@ -130,7 +188,7 @@ export default function AddFeedModal() {
     }
   };
 
-  const isDiscoverMode = !formData.feed_url;
+  const isDiscoverMode = !direct && !formData.feed_url;
 
   return (
     <CustomModal
@@ -141,7 +199,7 @@ export default function AddFeedModal() {
         isDiscoverMode ? (
           <Button
             fullWidth
-            isDisabled={searchQuery === "" || searchType === "" || searching}
+            isDisabled={searchQuery === "" || searchType === "" || searching || pasting}
             onPress={handleSearch}
           >
             {searching ? (
@@ -155,7 +213,8 @@ export default function AddFeedModal() {
           <div className="flex gap-2 w-full">
             <Button
               fullWidth
-              onPress={() => setFormData(EMPTY_FEED)}
+              isDisabled={loading}
+              onPress={goBack}
               variant="tertiary"
             >
               {t("common.back")}
@@ -163,6 +222,7 @@ export default function AddFeedModal() {
             <Button
               type="submit"
               form="add-feed-form"
+              isDisabled={Boolean(invalid)}
               isPending={loading}
               fullWidth
             >
@@ -175,7 +235,7 @@ export default function AddFeedModal() {
     >
       <ScrollShadow size={10} className="w-full overflow-y-auto px-4 pb-4">
         <AnimatePresence initial={false} mode="wait">
-          {!formData.feed_url ? (
+          {isDiscoverMode ? (
             <motion.div
               key="discover"
               className="flex flex-col gap-3"
@@ -190,6 +250,7 @@ export default function AddFeedModal() {
                 value={searchType}
                 onChange={(value) => {
                   if (!Object.hasOwn(sources, value)) return;
+                  cancelPending();
                   setSearchType(value);
                   setSearchQuery("");
                   setResults([]);
@@ -221,8 +282,10 @@ export default function AddFeedModal() {
                 <Label>{t("feed.searchQuery")}</Label>
                 <Input
                   placeholder={searchType === "feed" ? "https://www.example.com" : t(source.label + "Placeholder")}
+                  ref={queryInput}
                   value={searchQuery}
                   onChange={(event) => {
+                    cancelPending();
                     setSearchQuery(event.target.value);
                     setResults([]);
                   }}
@@ -236,10 +299,17 @@ export default function AddFeedModal() {
                   }}
                 />
               </TextField>
+              {searchType === "feed" && <>
+                <Button type="button" variant="secondary" fullWidth isDisabled={searching} isPending={pasting} onPress={previewLink}>
+                  {searchQuery.trim() ? <Link2 className="size-4" /> : <ClipboardPaste className="size-4" />}
+                  {t(searchQuery.trim() ? "feed.previewLink" : "feed.pasteLink")}
+                </Button>
+                {pasteError && <p role="alert" className="text-sm text-danger">{pasteError}</p>}
+              </>}
               <ResultListbox
                 results={results}
                 searchType={searchType}
-                handleSelect={(keys) => selectFeed(Array.from(keys)[0])}
+                handleSelect={(keys) => { cancelPending(); selectFeed(Array.from(keys)[0]); }}
               />
             </motion.div>
           ) : (
@@ -252,17 +322,26 @@ export default function AddFeedModal() {
               animate={{ opacity: 1, x: 0 }}
               transition={{ type: "spring", bounce: 0, duration: 0.2 }}
             >
-              <TextField isRequired name="feed_url" variant="secondary">
+              {direct && <p className="text-sm break-words" role="status">
+                {invalid ? t(duplicate ? "feed.alreadySubscribed" : "feed.invalidLink")
+                  : t(preview.sensitive ? "feed.privateLink" : "feed.previewNotice", { host: preview.host })}
+              </p>}
+              {preview?.sensitive && !reveal ? (
+                <Button type="button" variant="secondary" fullWidth onPress={() => setReveal(true)}>
+                  {t("feed.revealLink")}
+                </Button>
+              ) : <TextField isRequired name="feed_url" variant="secondary">
                 <Label>{t("feed.feedUrl")}</Label>
                 <Input
                   placeholder={t("feed.feedUrlPlaceholder")}
+                  autoComplete="off" spellCheck={false}
                   value={formData.feed_url}
                   onChange={(event) =>
                     setFormData({ ...formData, feed_url: event.target.value })
                   }
                 />
                 <FieldError>{t("feed.feedUrlRequired")}</FieldError>
-              </TextField>
+              </TextField>}
               <FeedCategorySelect
                 categories={$categories}
                 value={formData.category_id ?? null}

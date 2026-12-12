@@ -15,7 +15,7 @@ const run = (id = 17, status = 'in_progress', attempt = 1) => ({
 const response = (body, headers = {}) => ({ status: 200, body: JSON.stringify(body), headers });
 
 function harness(request, extraStubs = {}) {
-  const calls = [], posts = [], lives = [], timers = [], writes = [], secureWrites = [];
+  const calls = [], posts = [], lives = [], timers = [], activities = [], writes = [], secureWrites = [];
   const element = () => ({
     value: '', hidden: false, dataset: {}, style: {}, disabled: false,
     addEventListener() {}, setAttribute() {}, focus() {}, replaceChildren() {}, append() {},
@@ -29,7 +29,7 @@ function harness(request, extraStubs = {}) {
   const toolbox = {
     storage: { set: async (key, value) => { writes.push([key, JSON.parse(JSON.stringify(value))]); }, get: async () => null,
       secure: { get: async () => null, set: async (key, value) => { secureWrites.push([key, value]); } } },
-    background: { onTimer() {}, onRestore() {}, setTimer: async (...args) => { timers.push(args); }, cancelTimer: async () => {}, stop: async () => {} },
+    background: { onTimer() {}, onRestore() {}, updateActivity: async (value) => { activities.push({ ...value }); }, setTimer: async (...args) => { timers.push(args); }, cancelTimer: async () => {}, stop: async () => {} },
     network: { request: async (options) => {
       calls.push(options);
       return request ? request(options, calls) : response(options.url.includes('/jobs?') ? { jobs: [] } : options.url.includes('/actions/runs/17') ? run() : { workflow_runs: [] });
@@ -53,7 +53,7 @@ function harness(request, extraStubs = {}) {
   });
   // Use the production model's exact key format.
   api.state.trackedRunKeys = [model.runKey(api.state.runs[0])];
-  return { ...api, calls, posts, lives, timers, writes, secureWrites, toolbox, node: (id) => document.getElementById(id), close() { api.state.monitoring = false; api.retireWork(); } };
+  return { ...api, calls, posts, lives, timers, activities, writes, secureWrites, toolbox, node: (id) => document.getElementById(id), close() { api.state.monitoring = false; api.retireWork(); } };
 }
 
 test('bridge deadline expires and a late value cannot become a successful result', async () => {
@@ -86,6 +86,7 @@ test('foreground seconds only repaint clocks and never poll, notify or persist',
     assert.equal(h.posts.length, 0);
     assert.equal(h.lives.length, 0);
     assert.equal(h.timers.length, 0);
+    assert.equal(h.activities.length, 0);
   } finally { h.close(); }
 });
 
@@ -148,6 +149,7 @@ test('stop invalidates a pending request without restarting timers or accepting 
   assert.equal(h.state.monitoring, false);
   assert.equal(h.state.runs[0].status, 'in_progress');
   assert.equal(h.timers.length, 0);
+  assert.equal(h.activities.length, 0);
 });
 
 test('result notification is immediate and deduplicated while live result can be retained', async () => {
@@ -476,5 +478,154 @@ test('a failed final save while stopping still leaves the watch screen', async (
     await h.stopWatching();
     assert.equal(h.state.monitoring, false);
     assert.ok(renders > 0, 'screen re-rendered after the failed save');
+  } finally { h.close(); }
+});
+
+test('a failed workflow is a successful poll, reported once after the next timer is accepted', async () => {
+  const h = harness((o) => response(o.url.includes('/jobs?') ? { jobs: [] } : o.url.endsWith('/runs/17')
+    ? { ...run(17, 'completed'), conclusion: 'failure' } : { workflow_runs: [] }));
+  const ready = defer();
+  h.toolbox.background.setTimer = async (key, delay) => {
+    h.timers.push([key, delay]);
+    if (key.endsWith('-poll')) await ready.promise;
+  };
+  try {
+    const check = h.pollGitHub(false);
+    await tick();
+    assert.equal(h.activities.length, 0);
+    ready.resolve();
+    await check;
+    assert.equal(h.activities.length, 1);
+    const [activity] = h.activities;
+    assert.equal(activity.sessionId, 's');
+    assert.equal(activity.outcome, 'success');
+    assert.match(activity.text, /CI 失败/);
+    assert.equal(activity.nextRunAt, h.state.nextPollAt);
+    assert.ok(activity.nextRunAt > activity.updatedAt);
+    assert.equal(h.timers.length, 2, 'one native schedule plus the existing watchdog');
+    await h.clockTick(true);
+    await h.clockTick(false);
+    assert.equal(h.activities.length, 1);
+  } finally { ready.resolve(); h.close(); }
+});
+
+test('rate-limit failures have a new timestamp, retain last good data, and do not count blocked clicks', async () => {
+  const h = harness(() => ({ status: 429, body: '{}', headers: { 'retry-after': '480' } }));
+  const old = h.state.lastPollAt = Date.now() - 900_000;
+  try {
+    await h.pollGitHub(false);
+    const [activity] = h.activities;
+    assert.equal(activity.outcome, 'failure');
+    assert.ok(activity.updatedAt >= h.state.lastAttemptAt);
+    assert.equal(h.state.lastPollAt, old);
+    assert.match(activity.detail, /额度/);
+    assert.ok(activity.nextRunAt >= h.state.rateResetAt);
+    assert.equal(activity.nextRunAt, h.state.nextPollAt);
+    await h.pollGitHub(true);
+    await h.clockTick(true);
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.activities.length, 1);
+    assert.equal(h.state.nextPollAt, activity.nextRunAt);
+  } finally { h.close(); }
+});
+
+test('a missing timer never invents a future run, and a surviving watchdog respects the quota', async () => {
+  const broken = harness();
+  const fail = async () => { throw new Error('timer unavailable'); };
+  try {
+    broken.toolbox.background.setTimer = fail;
+    await broken.pollGitHub(false);
+    assert.equal(broken.activities[0].outcome, 'success');
+    assert.equal('nextRunAt' in broken.activities[0], false);
+    assert.match(broken.activities[0].detail, /手动刷新/);
+  } finally { broken.close(); }
+  const h = harness();
+  try {
+    await h.pollGitHub(false);
+    h.toolbox.background.setTimer = fail;
+    h.toolbox.network.request = async () => ({ status: 429, body: '{}', headers: { 'retry-after': '600' } });
+    await h.pollGitHub(false);
+    assert.equal(h.activities[1].outcome, 'failure');
+    assert.ok(h.activities[1].nextRunAt >= h.state.rateResetAt);
+    assert.match(h.activities[1].detail, /后台时钟/);
+  } finally { h.close(); }
+});
+
+test('older hosts get the original payload after INVALID_REQUEST and are not probed every poll', async () => {
+  const h = harness();
+  h.toolbox.background.updateActivity = async (request) => {
+    h.activities.push({ ...request });
+    if ('outcome' in request) throw { code: 'INVALID_REQUEST' };
+  };
+  try {
+    await h.pollGitHub(false);
+    await h.pollGitHub(false);
+    assert.equal(h.activities.length, 3);
+    const [extended, fallback, second] = h.activities;
+    const { outcome, nextRunAt, ...original } = extended;
+    assert.equal(outcome, 'success');
+    assert.ok(nextRunAt > original.updatedAt);
+    assert.deepEqual(fallback, original);
+    assert.deepEqual(Object.keys(second).sort(), ['detail', 'sessionId', 'text', 'updatedAt']);
+  } finally { h.close(); }
+});
+
+test('permission failures do not cause a second activity request or another poll', async () => {
+  const h = harness();
+  h.toolbox.background.updateActivity = async (payload) => {
+    h.activities.push(payload);
+    throw { code: 'PERMISSION_DENIED' };
+  };
+  try {
+    await h.pollGitHub(false);
+    assert.equal(h.activities.length, 1);
+    assert.equal(h.state.warning, null);
+    assert.equal(h.state.pollInFlight, false);
+  } finally { h.close(); }
+});
+
+test('late activity errors cannot block the poll lock or replay an older result', async () => {
+  const h = harness();
+  const waiting = defer();
+  h.toolbox.background.updateActivity = (payload) => {
+    h.activities.push(payload);
+    if (h.activities.length === 1) return waiting.promise;
+    return Promise.resolve();
+  };
+  try {
+    const first = h.pollGitHub(false);
+    await tick();
+    assert.equal(h.state.pollInFlight, false);
+    await h.pollGitHub(true);
+    waiting.reject({ code: 'INVALID_REQUEST' });
+    await first;
+    assert.equal(h.activities.length, 2);
+    assert.equal(h.activities[1].outcome, 'success');
+  } finally { waiting.resolve(); h.close(); }
+});
+
+test('an idle pass without an API read does not count cached data as a new result', async () => {
+  const h = harness();
+  Object.assign(h.state, { runs: [], trackedRunKeys: [], hasToken: true });
+  try {
+    await h.pollGitHub(false);
+    while (h.pendingPages()) await h.pollGitHub(false);
+    const done = h.activities.length;
+    const network = h.calls.length;
+    assert.ok(done > 0);
+    assert.equal(h.activities[0].outcome, 'success');
+    await h.pollGitHub(false);
+    assert.equal(h.calls.length, network);
+    assert.equal(h.activities.length, done);
+  } finally { h.close(); }
+});
+
+test('a malformed tracked run is a failed poll and never refreshes the stored run', async () => {
+  const h = harness(() => response(run(99)));
+  try {
+    await h.pollGitHub(false);
+    assert.equal(h.activities[0].outcome, 'failure');
+    assert.equal(h.state.lastPollAt, null);
+    assert.equal(h.state.runs[0].id, 17);
   } finally { h.close(); }
 });

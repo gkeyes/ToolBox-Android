@@ -18,6 +18,8 @@ import io.toolbox.host.background.BackgroundSafeguardsScreen
 import io.toolbox.host.background.BackgroundSafeguardsViewModel
 import io.toolbox.host.background.BackgroundSafeguardsViewModelFactory
 import io.toolbox.host.background.BackgroundTasksScreen
+import io.toolbox.host.background.TaskCenterState
+import io.toolbox.host.background.observeTaskCenter
 import io.toolbox.host.background.BackgroundTasksViewModel
 import io.toolbox.host.background.BackgroundTasksViewModelFactory
 import io.toolbox.host.catalog.CatalogViewModel
@@ -103,7 +105,10 @@ internal fun SecondaryRouteContent(
                     ),
                 ).get("background-tasks:${route.toolId}", BackgroundTasksViewModel::class.java)
             }
-            BackgroundTasksScreen(tasks, onBack = onBack, onReady = onReady)
+            BackgroundTasksScreen(
+                tasks, onBack = onBack, onReady = onReady,
+                history = taskCenterState(dependencies, route.toolId),
+            )
         }
 
         ToolPermissionsRoute -> {
@@ -135,6 +140,8 @@ internal fun SecondaryRouteContent(
         BackgroundSafeguardsRoute -> BackgroundSafeguardsScreen(
             viewModel = settingsViewModel,
             safeguards = rememberBackgroundSafeguardsViewModel(viewModelStoreOwner),
+            history = taskCenterState(dependencies),
+            onViewTasks = { onNavigate(BackgroundTasksRoute(it)) },
             runningTools = remember(dependencies, viewModelStoreOwner) {
                 ViewModelProvider(viewModelStoreOwner, HostFeatureViewModelFactory(dependencies))
                     .get("host.safeguards-running-tools", RunningToolsViewModel::class.java)
@@ -155,6 +162,15 @@ internal fun SecondaryRouteContent(
         is RuntimeRoute,
         -> error("Route is not a retained secondary page: $route")
     }
+}
+
+@Composable
+private fun taskCenterState(dependencies: HostDependencies, toolId: String? = null): TaskCenterState {
+    val source = remember(dependencies, toolId) {
+        observeTaskCenter(dependencies.repositories.backgroundTasks, dependencies.runtimeSessions.sessions, toolId)
+    }
+    val state by source.collectAsStateWithLifecycle(initialValue = TaskCenterState())
+    return state
 }
 
 /** Scoped to one visit of the page, like the state the page used to remember itself. */

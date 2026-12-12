@@ -53,6 +53,7 @@ import java.util.Date
 @Composable
 internal fun BackgroundTasksScreen(
     viewModel: BackgroundTasksViewModel,
+    history: TaskCenterState,
     onBack: () -> Unit,
     onReady: () -> Unit = {},
 ) {
@@ -65,6 +66,7 @@ internal fun BackgroundTasksScreen(
 
     BackgroundTasksContent(
         page = state.page,
+        history = history,
         message = actionState.message,
         cancellingTaskId = actionState.cancellingTaskId,
         stoppingSessionId = actionState.stoppingSessionId,
@@ -99,6 +101,7 @@ internal fun BackgroundTasksContent(
     loadingHistory: Boolean = false,
     historyError: String? = null,
     onLoadMoreHistory: () -> Unit = {},
+    history: TaskCenterState = TaskCenterState(),
 ) {
     val entrance = io.toolbox.core.ui.component.rememberToolBoxEntrance("background-tasks")
     DetailScreen(title = "后台任务", onBack = onBack) { chromePadding ->
@@ -128,7 +131,13 @@ internal fun BackgroundTasksContent(
                     }
                 }
             }
-            if (page.isEmpty) {
+            val record = history.rows.singleOrNull()
+            if (history.unavailable) {
+                item("run-history-error") { io.toolbox.host.settings.SettingsFooter("暂时无法读取运行记录，重新进入此页可重试") }
+            } else if (record != null) {
+                item("run-history") { TaskCenterDetail(record) }
+            }
+            if (page.isEmpty && record == null && !history.unavailable) {
                 item("empty") {
                     io.toolbox.host.ui.CatalogStatusState(
                         "没有后台任务",

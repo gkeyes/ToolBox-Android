@@ -42,6 +42,8 @@ internal data class RuntimeBackgroundSessionUi(
     val activityPrimaryText: String? = null,
     val activitySecondaryText: String? = null,
     val activityUpdatedAt: Long? = null,
+    // A timer estimate belongs to the current runtime only. Never restore it after process death.
+    val nextRunAt: Long? = null,
 )
 
 internal data class RuntimeForegroundDetachPlan(
@@ -98,6 +100,8 @@ internal data class StoredRuntimeSession(
     val activityPrimaryText: String? = null,
     val activitySecondaryText: String? = null,
     val activityUpdatedAt: Long? = null,
+    // A timer estimate belongs to the current runtime only. Never restore it after process death.
+    val nextRunAt: Long? = null,
 ) {
     fun toRuntimeSummary() = RuntimeBackgroundSessionSummary(
         sessionId,

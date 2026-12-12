@@ -1,6 +1,8 @@
 package io.toolbox.core.data.db
 
 import androidx.room.Dao
+import io.toolbox.core.data.SessionHistory
+import io.toolbox.core.data.ScheduledHistory
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -132,6 +134,33 @@ internal interface InstallTransactionDao {
 
 @Dao
 internal interface BackgroundTaskDao {
+    // Start at tools, then seek only the reserved keys via the (toolId, key) primary key.
+    // Neither the tool's KV values nor the session notification text are read.
+    @Query("""
+        SELECT t.id AS toolId, t.name AS toolName,
+            MAX(CASE WHEN k.`key` = :success THEN k.updatedAt END) AS succeededAt,
+            MAX(CASE WHEN k.`key` = :failure THEN k.updatedAt END) AS failedAt,
+            MAX(CASE WHEN k.`key` = :manual THEN k.updatedAt END) AS manuallyStoppedAt,
+            MAX(CASE WHEN k.`key` = :ended THEN k.updatedAt END) AS endedAt
+        FROM tools t CROSS JOIN tool_kv k
+        WHERE k.toolId = t.id AND k.`key` IN (:success, :failure, :manual, :ended)
+        GROUP BY t.id, t.name ORDER BY t.id
+    """)
+    fun observeSessionHistory(success: String, failure: String, manual: String, ended: String): Flow<List<SessionHistory>>
+
+    @Query("""
+        SELECT t.id AS toolId, t.name AS toolName,
+            MAX(CASE WHEN r.outcome = 'SUCCEEDED' THEN r.completedAt END) AS succeededAt,
+            MAX(CASE WHEN r.outcome = 'FAILED' THEN r.completedAt END) AS failedAt,
+            MAX(CASE WHEN b.state = 'CANCELLED' THEN b.updatedAt END) AS cancelledAt,
+            MIN(CASE WHEN b.state = 'QUEUED' THEN b.nextRunAt END) AS nextRunAt,
+            SUM(CASE WHEN b.state IN ('QUEUED','RUNNING') THEN 1 ELSE 0 END) AS activeCount
+        FROM background_tasks b JOIN tools t ON t.id = b.toolId
+        LEFT JOIN task_results r ON r.taskId = b.taskId
+        GROUP BY t.id, t.name ORDER BY t.id
+    """)
+    fun observeScheduledHistory(): Flow<List<ScheduledHistory>>
+
     @Query("UPDATE background_tasks SET specJson = :specJson WHERE taskId = :taskId")
     suspend fun updateExecutionSpec(taskId: String, specJson: String): Int
 

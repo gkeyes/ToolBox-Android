@@ -221,3 +221,32 @@ test('a rule cache missing one half says so in the summary', async () => {
   const complete = await boot({ storage: { 'rss-scout.radar.v2': { ...cache, partial: '' } } });
   assert.match(complete.$('hub-summary').textContent, /1 个匹配项$/);
 });
+
+for (const sensitive of [false, true]) {
+  test('NextFlux handoff only copies the chosen feed, with confirmation for credentials · ' + sensitive, async () => {
+    const feedUrl = 'https://example.com/feed.xml?' + (sensitive ? '%6Bey=private-value' : 'lang=zh');
+    const { window, $, log } = await boot({
+      storage: { 'rss-scout.settings.v1': { useRadar: false, checkHome: false } },
+      responses: { ['GET ' + feedUrl]: { body: FEED } },
+    });
+    $('url').value = feedUrl;
+    $('search-form').dispatchEvent(new window.Event('submit', { cancelable: true }));
+    await settle(window);
+    const calls = log.requests.length;
+    $('results').querySelector('button[aria-label="更多操作"]').click();
+    const button = [...$('feed-detail').querySelectorAll('button')].find(el => el.textContent === '复制给 NextFlux');
+    assert.equal(log.copied, undefined);
+    button.click();
+    if (sensitive) {
+      assert.equal($('confirm-modal').hidden, false);
+      assert.equal(log.copied, undefined);
+      assert.doesNotMatch($('confirm-modal').textContent + $('feed-detail').textContent, /private-value/);
+      $('confirm-action').click();
+    }
+    await settle(window, 2);
+    assert.equal(log.copied, feedUrl);
+    assert.equal(log.requests.length, calls);
+    assert.match($('toast').textContent, /NextFlux.*粘贴订阅链接/);
+    window.close();
+  });
+}

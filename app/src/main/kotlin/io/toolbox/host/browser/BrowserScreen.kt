@@ -62,7 +62,12 @@ internal fun BrowserScreen(
     }
     val findAvailable = state.canFind
     LaunchedEffect(findAvailable) { if (!findAvailable) state.finding = false }
-    val chromeLocked = hasBrowserPrompt() || state.fullScreenView != null || state.hasOpenPanel ||
+    // A web input can receive focus after the last touch. Only react to the
+    // keyboard's visibility edge, not every animation frame during its slide.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val ime = WindowInsets.ime
+    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 } }
+    val chromeLocked = typing || hasBrowserPrompt() || state.fullScreenView != null || state.hasOpenPanel ||
         filters.sheet || filters.picker.active ||
         state.interaction.showRecoveryPrompt || state.error != null
     LaunchedEffect(chromeLocked) {
@@ -81,7 +86,6 @@ internal fun BrowserScreen(
     // The page runs to the top edge under the floating close button, as in the iOS 27 design.
     val reserveChrome by remember(chromeVisible) { derivedStateOf { chromeVisible || chromeShown > 0.001f } }
     var bottomBarHeight by remember { mutableIntStateOf(0) }
-    val density = androidx.compose.ui.platform.LocalDensity.current
     // Never record the WebView as a glass backdrop: re-drawing a live page into a Compose layer makes
     // it flash white while it repaints (scrolling, video) and cannot capture a video surface at all.
     // The close circle keeps its near-opaque tint instead of blurring the page under it.

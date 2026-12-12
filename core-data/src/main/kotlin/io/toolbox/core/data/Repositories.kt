@@ -64,6 +64,10 @@ interface InstallTransactionRepository {
 }
 
 interface BackgroundTaskRepository {
+    /** Small per-tool projections. Session writes must not cause a scan of scheduled work. */
+    fun observeSessionHistory(): Flow<List<SessionHistory>> = kotlinx.coroutines.flow.flowOf(emptyList())
+    fun observeScheduledHistory(): Flow<List<ScheduledHistory>> = kotlinx.coroutines.flow.flowOf(emptyList())
+
     fun observeTasks(toolId: String): Flow<List<BackgroundTask>>
     fun observeActiveTasks(toolId: String): Flow<List<BackgroundTask>>
 

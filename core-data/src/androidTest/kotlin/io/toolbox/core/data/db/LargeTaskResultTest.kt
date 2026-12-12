@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.toolbox.core.data.CoreDataFactory
 import io.toolbox.core.data.RunOutcome
 import io.toolbox.core.data.SecurityProfile
+import io.toolbox.core.data.SessionEvent
 import io.toolbox.core.data.TASK_RESULT_PREVIEW_CHARS
 import java.io.File
 import java.util.UUID
@@ -56,6 +57,21 @@ class LargeTaskResultTest {
                 val preview = stores.repositories.backgroundTasks.observeResultPreview("big").first()
                 assertEquals(RunOutcome.SUCCEEDED, preview?.outcome)
                 assertEquals(payload.take(TASK_RESULT_PREVIEW_CHARS), preview?.payloadPrefix)
+                // Aggregate without moving the multi-megabyte payload through the CursorWindow.
+                val tasks = stores.repositories.backgroundTasks
+                val scheduled = tasks.observeScheduledHistory().first().single()
+                assertEquals(100L, scheduled.succeededAt)
+                assertEquals(0, scheduled.activeCount)
+                val kv = stores.repositories.keyValues
+                kv.put("tool", SessionEvent.FAILURE.storageKey, "true", 120)
+                kv.put("tool", SessionEvent.FAILURE.storageKey, "true", 123)
+                kv.put("tool", SessionEvent.MANUAL_STOP.storageKey, "true", 130)
+                kv.put("tool", "unrelated", "false", 150)
+                val history = tasks.observeSessionHistory().first().single()
+                assertEquals(123L, history.failedAt)
+                assertEquals(130L, history.manuallyStoppedAt)
+                assertEquals(null, history.succeededAt)
+                assertEquals(null, history.endedAt)
 
                 stores.backup.checkpoint(checkpoint)
                 stores.backup.restoreCheckpoint(checkpoint)

@@ -72,7 +72,11 @@ data class RuntimeBackgroundActivityRequest(
     val text: String,
     val detail: String?,
     val updatedAt: Long?,
+    val outcome: RuntimeActivityOutcome? = null,
+    val nextRunAt: Long? = null,
 )
+
+enum class RuntimeActivityOutcome { SUCCESS, FAILURE }
 
 interface RuntimeContinuousBackgroundHandler {
     suspend fun start(options: RuntimeBackgroundStartOptions): RuntimeBackgroundSessionSummary
@@ -224,13 +228,20 @@ private fun RuntimeBackgroundTaskRunResult.toRpcValue(): RpcValue.ObjectValue {
     })
 }
 
-private fun RpcValue.ObjectValue.toBackgroundActivityRequest(): RuntimeBackgroundActivityRequest {
-    requireOnly("sessionId", "text", "detail", "updatedAt")
+internal fun RpcValue.ObjectValue.toBackgroundActivityRequest(): RuntimeBackgroundActivityRequest {
+    requireOnly("sessionId", "text", "detail", "updatedAt", "outcome", "nextRunAt")
     return RuntimeBackgroundActivityRequest(
         sessionId = requiredSessionId(),
         text = requiredDisplayText("text"),
         detail = optionalDisplayText("detail"),
         updatedAt = optionalLong("updatedAt", 0, MAX_SAFE_INTEGER),
+        outcome = when (optionalString("outcome", 7)) {
+            "success" -> RuntimeActivityOutcome.SUCCESS
+            "failure" -> RuntimeActivityOutcome.FAILURE
+            null -> null
+            else -> throw IllegalArgumentException("outcome")
+        },
+        nextRunAt = optionalLong("nextRunAt", 1, MAX_SAFE_INTEGER),
     )
 }
 

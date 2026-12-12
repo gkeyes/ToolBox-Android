@@ -2,8 +2,11 @@ package io.toolbox.host.browser
 
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -44,6 +47,30 @@ class BrowserControlEdgeTest {
     @Test fun lightThemeOnAGroupedPage() = assertEdgesContrast(dark = false, page = Color(0xFFF2F2F7))
 
     @Test fun darkThemeOnAPageTheColourOfTheFill() = assertEdgesContrast(dark = true, page = Color(0xFF232327))
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w720dp-h900dp-mdpi")
+    fun shortcutsFollowTheMeasuredPaneAndRecoverAfterResizing() {
+        val width = mutableIntStateOf(320)
+        compose.setContent {
+            ToolBoxTheme(reduceTransparency = true) {
+                val context = LocalContext.current
+                val scope = rememberCoroutineScope()
+                val state = remember { BrowserUiState().apply { address = "https://example.com/" } }
+                val filters = remember { BrowserFilterController(context, scope) }
+                Box(Modifier.width(width.intValue.dp)) { BrowserBottomBar(state, filters, NoActions) }
+            }
+        }
+        val find = compose.onNodeWithContentDescription("在页面中查找")
+        find.assertDoesNotExist()
+        compose.onNodeWithTag("browser_address_host", useUnmergedTree = true).assertExists()
+        compose.runOnIdle { width.intValue = 640 }
+        find.assertExists()
+        compose.onNodeWithContentDescription("前进").assertExists()
+        compose.runOnIdle { width.intValue = 350 }
+        find.assertDoesNotExist()
+        compose.onNodeWithContentDescription("更多").assertExists()
+    }
 
     private fun assertEdgesContrast(dark: Boolean, page: Color) {
         compose.setContent {

@@ -16,7 +16,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -94,34 +93,39 @@ private fun BrowserRefreshButton(
  */
 @Composable
 internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterController, actions: BrowserScreenActions) {
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
-    val canInteract = state.canInteract
-    Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).height(52.dp)
-            .testTag("browser_toolbar"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        BrowserGlassCircle(
-            ToolBoxIconKey.Back,
-            "后退",
-            enabled = (state.canBack || filters.picker.active) && canInteract,
+    // The bar can be narrower than the Activity in split windows or beside a cutout.
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val wide = maxWidth >= 600.dp
+        val narrow = maxWidth < 360.dp
+        val inset = if (narrow) 8.dp else 16.dp
+        val canInteract = state.canInteract
+        Row(
+            Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 8.dp, bottom = 12.dp).height(52.dp)
+                .testTag("browser_toolbar"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (filters.picker.active) filters.stopPicker() else actions.traverseHistory(forward = false)
-        }
-        if (wide) {
-            BrowserGlassCircle(ToolBoxIconKey.ChevronRight, "前进", enabled = state.canForward && canInteract && !filters.picker.active) {
-                actions.traverseHistory(forward = true)
+            BrowserGlassCircle(
+                ToolBoxIconKey.Back,
+                "后退",
+                enabled = (state.canBack || filters.picker.active) && canInteract,
+            ) {
+                if (filters.picker.active) filters.stopPicker() else actions.traverseHistory(forward = false)
             }
-        }
-        BrowserAddressCapsule(state, filters, actions, canInteract, Modifier.weight(1f))
-        if (wide) {
-            BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = state.canFind && !filters.picker.active) {
-                state.finding = true
+            if (wide) {
+                BrowserGlassCircle(ToolBoxIconKey.ChevronRight, "前进", enabled = state.canForward && canInteract && !filters.picker.active) {
+                    actions.traverseHistory(forward = true)
+                }
             }
-            BrowserGlassCircle(ToolBoxIconKey.Share, "分享", enabled = canInteract, onClick = actions::share)
+            BrowserAddressCapsule(state, filters, actions, canInteract, narrow, Modifier.weight(1f))
+            if (wide) {
+                BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = state.canFind && !filters.picker.active) {
+                    state.finding = true
+                }
+                BrowserGlassCircle(ToolBoxIconKey.Share, "分享", enabled = canInteract, onClick = actions::share)
+            }
+            BrowserGlassCircle(ToolBoxIconKey.More, "更多", enabled = canInteract && !filters.picker.active) { state.menu = true }
         }
-        BrowserGlassCircle(ToolBoxIconKey.More, "更多", enabled = canInteract && !filters.picker.active) { state.menu = true }
     }
 }
 
@@ -131,6 +135,7 @@ private fun BrowserAddressCapsule(
     filters: BrowserFilterController,
     actions: BrowserScreenActions,
     canInteract: Boolean,
+    narrow: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = ToolBoxThemeTokens.colors
@@ -211,7 +216,6 @@ private fun BrowserAddressCapsule(
             horizontalArrangement = Arrangement.Center,
         ) {
             // On narrow phones the lock gives its room to the domain; an insecure page keeps its warning globe.
-            val narrow = LocalConfiguration.current.screenWidthDp < 360
             if (insecure || !narrow) {
                 ToolBoxIcon(
                     if (insecure) ToolBoxIconKey.Globe else ToolBoxIconKey.Lock,

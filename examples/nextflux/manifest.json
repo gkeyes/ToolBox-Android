@@ -4,8 +4,8 @@
   "name": "NextFlux",
   "shortName": "NextFlux",
   "description": "连接指定 Miniflux 服务的 RSS 阅读器，支持订阅管理、阅读缓存、AI 时段报告、MiniMax 语音朗读及后台同步。",
-  "version": "1.39.1",
-  "versionCode": 215,
+  "version": "1.40.0",
+  "versionCode": 216,
   "entry": "index.html",
   "icon": "icon.svg",
   "apiVersion": "1.0",
@@ -29,6 +29,11 @@
       "name": "network",
       "reason": "同步 Miniflux、请求 AI 摘要与 MiniMax 语音，并通过受控代理获取媒体及字体。",
       "required": true
+    },
+    {
+      "name": "clipboard.read",
+      "reason": "仅在新增订阅时点击粘贴按钮后，读取订阅链接供你核对。",
+      "required": false
     },
     {
       "name": "clipboard.write",

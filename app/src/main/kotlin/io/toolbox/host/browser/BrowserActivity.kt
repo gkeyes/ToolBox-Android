@@ -188,11 +188,10 @@ class BrowserActivity : ComponentActivity() {
     private var tapDownY = 0f
     private var tapCandidate = false
 
-    private fun trackPageTap(event: MotionEvent) {
-        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+    private fun trackPageTap(event: MotionEvent, slop: Int) {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> { tapDownX = event.x; tapDownY = event.y; tapCandidate = true }
-            MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(event.x - tapDownX, event.y - tapDownY) > slop) tapCandidate = false
+            MotionEvent.ACTION_MOVE -> if (tapCandidate && kotlin.math.hypot(event.x - tapDownX, event.y - tapDownY) > slop) tapCandidate = false
             MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_CANCEL -> tapCandidate = false
             MotionEvent.ACTION_UP -> {
                 if (tapCandidate && kotlin.math.hypot(event.x - tapDownX, event.y - tapDownY) <= slop) navigation.pageTapped()
@@ -202,7 +201,8 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun updateBrowserChromeForTouch(page: WebView, event: MotionEvent) {
-        trackPageTap(event)
+        val slop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+        trackPageTap(event, slop)
         if (event.actionMasked == MotionEvent.ACTION_UP && filters.picker.active) {
             // Let Chromium dispatch pointerup before reading the selection.
             page.postDelayed({ if (state.resumed && page === state.webView) filters.poll() }, 60)
@@ -214,6 +214,8 @@ class BrowserActivity : ComponentActivity() {
             pointerCount = event.pointerCount,
             action = event.actionMasked,
             rawY = event.rawY,
+            rawX = event.rawX,
+            touchSlopPx = slop.toFloat(),
             density = resources.displayMetrics.density,
         )
     }
@@ -530,6 +532,9 @@ class BrowserActivity : ComponentActivity() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         val nightChanged = (newConfig.uiMode xor nightUiMode) and Configuration.UI_MODE_NIGHT_MASK != 0
         super.onConfigurationChanged(newConfig)
+        // Folding and moving between displays can change the raw coordinate space.
+        tapCandidate = false
+        state.chrome.reset()
         if (!nightChanged) return
         nightUiMode = newConfig.uiMode
         theme.applyStyle(R.style.Theme_ToolBox, true)
@@ -549,6 +554,8 @@ class BrowserActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        tapCandidate = false
+        state.chrome.reset()
         state.resumed = false
         state.webView?.onPause()
         flushCookies()

@@ -203,3 +203,172 @@ test("首批服务器确认后切换列表，应提交本地状态并停止剩�
 test("旧间隔失败不覆盖最后选择的 15 分钟", { timeout: 3000 }, async () => {
   assert.deepEqual(await backgroundScenario("interval"), [[1800000, 300000, 900000], true, "running"]);
 });
+
+// Exercise the production session queue and actual timer callbacks, with a fake
+// wall clock. No OS timers or network requests are needed.
+async function activityFixture(t) {
+  const previous = globalThis.window;
+  t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
+  const clock = { now: Date.UTC(2026, 1, 1) };
+  t.mock.method(Date, "now", () => clock.now);
+  const calls = [], timers = [], saved = new Map();
+  const task = { claim: () => null, minutes: "5", report: async () => {} };
+  let tick, settingsChanged;
+  const host = {
+    listSessions: async () => [], start: async () => ({ sessionId: "reader" }), stop: async () => {},
+    status: async () => ({ sessionId: "reader" }),
+    setTimer: async (_key, interval) => { timers.push(interval); },
+    cancelTimer: async () => {}, onTimer: fn => { tick = fn; }, onRestore: () => {},
+    updateActivity: async request => { calls.push(request); await task.report(request); },
+  };
+  globalThis.window = { ToolBox: {
+    background: host, storage: { get: async k => saved.get(k), set: async (k, value) => saved.set(k, value) },
+  } };
+  const app = await isolate(
+    'export * from "./toolbox/background.js";',
+    /settingsStore\.js$|syncStore\.js$|foreground\.js$|feed-notifications\.js$|^sonner$/,
+    {
+      settingsState: { get: () => ({ syncInterval: task.minutes }), listen: fn => { settingsChanged = fn; } },
+      runtimeClosing: { get: () => false }, runtimeForeground: { listen: () => {} },
+      claimAutoSync: () => task.claim(),
+      notificationOptionsForSync: () => ({}),
+      checkWatchedFeeds: async () => { throw new Error("independent notification error"); },
+      toast: { error() {} },
+    }
+  );
+  await app.initializeBackground();
+  await app.startContinuousSync();
+  await app.flushBackgroundWork();
+  const fire = (firedAt = clock.now) => tick({ key: "nextflux.sync", firedAt });
+  const change = minutes => settingsChanged({ syncInterval: task.minutes = minutes });
+  return { app, host, clock, task, calls, timers, saved, fire, change };
+}
+
+test("任务中心只报告已提交同步，使用真实完成时间与原生触发时间", async t => {
+  const { app, task, calls, clock, fire, timers } = await activityFixture(t);
+  assert.deepEqual(calls, []);
+  assert.deepEqual(timers, [300000]);
+  const firedAt = clock.now + 320000;
+  clock.now = firedAt + 24000;
+  const committedAt = clock.now - 150;
+  task.claim = async () => ({
+    outcome: "committed", syncedAt: new Date(firedAt).toISOString(),
+    committedAt: new Date(committedAt).toISOString(), newEntryCount: 4, unreadCount: 13,
+  });
+  fire(firedAt);
+  await app.flushBackgroundWork();
+  assert.equal(calls.length, 1);
+  const [result] = calls;
+  assert.equal(result.sessionId, "reader");
+  assert.equal(result.outcome, "success");
+  assert.equal(result.updatedAt, committedAt);
+  assert.match(result.text, /新增 4 条/);
+  assert.equal(result.detail, "未读 13 条");
+  assert.equal(result.nextRunAt, firedAt + 300000);
+  assert.equal(app.backgroundSyncHealth.get().nextRunAt, result.nextRunAt);
+});
+
+test("任务中心失败消息和持久记录不包含原始异常，长同步不会推迟下次估计", async t => {
+  const { app, task, calls, clock, saved } = await activityFixture(t);
+  const startedAt = clock.now;
+  task.claim = async () => {
+    clock.now += 321000;
+    throw Object.assign(new Error("private-fixture-url private-article"), { code: "NETWORK_TIMEOUT" });
+  };
+  assert.equal(await app.runBackgroundSync("timer"), false);
+  await app.flushBackgroundWork();
+  assert.equal(calls[0].outcome, "failure");
+  assert.equal(calls[0].updatedAt, clock.now);
+  assert.equal(calls[0].nextRunAt, startedAt + 600000);
+  assert.match(calls[0].detail, /超时/);
+  assert.doesNotMatch(JSON.stringify([calls, ...saved]), /private-/);
+});
+
+test("旧宿主仅因 INVALID_REQUEST 退回四字段，后续不再发送扩展字段", async t => {
+  const { app, task, calls } = await activityFixture(t);
+  task.claim = async () => ({ outcome: "committed" });
+  task.report = async request => {
+    if (request.outcome) throw Object.assign(new Error("Old host"), { code: "INVALID_REQUEST" });
+  };
+  assert.equal(await app.runBackgroundSync("timer"), true);
+  task.claim = async () => { throw new Error("private-message"); };
+  await app.runBackgroundSync("timer");
+  assert.equal(calls.length, 3);
+  const { outcome, nextRunAt, ...legacy } = calls[0];
+  assert.equal(outcome, "success");
+  assert.ok(nextRunAt > Date.now());
+  assert.deepEqual(calls[1], legacy);
+  assert.deepEqual(Object.keys(calls[2]).sort(), ["detail", "sessionId", "text", "updatedAt"]);
+  assert.doesNotMatch(calls[2].detail, /private-message/);
+});
+
+test("上报失败不伪造同步失败，取消、让位、未提交和关闭后不补报", async t => {
+  const { app, task, calls } = await activityFixture(t);
+  task.claim = async () => ({ outcome: "committed" });
+  task.report = async () => { throw Object.assign(new Error(), { code: "PERMISSION_DENIED" }); };
+  assert.equal(await app.runBackgroundSync("timer"), true);
+  assert.equal(calls.length, 1);
+  assert.equal(app.backgroundSyncHealth.get().state, "running");
+  for (const code of ["ACCOUNT_CHANGED", "CANCELLED", "SYNC_PREEMPTED", "SESSION_ENDED"]) {
+    task.claim = async () => { throw Object.assign(new Error(), { code }); };
+    await app.runBackgroundSync("timer");
+  }
+  task.claim = async () => ({ outcome: "skipped" });
+  await app.runBackgroundSync("timer");
+  assert.equal(calls.length, 1);
+
+  const gate = Promise.withResolvers(), started = Promise.withResolvers();
+  task.claim = async () => ({ outcome: "committed" });
+  task.report = async () => { started.resolve(); return gate.promise; };
+  const pending = app.runBackgroundSync("timer");
+  await started.promise;
+  await app.stopContinuousSync();
+  gate.reject(Object.assign(new Error(), { code: "INVALID_REQUEST" }));
+  await pending;
+  assert.equal(calls.length, 2);
+  assert.equal(app.backgroundSyncHealth.get().nextRunAt, null);
+});
+
+test("间隔切换忽略旧回调，注册成功后按新定时器估计，不重复注册", async t => {
+  const { app, task, clock, calls, host, change, timers, fire } = await activityFixture(t);
+  const old = clock.now;
+  const check = Promise.withResolvers();
+  host.status = () => check.promise;
+  task.claim = async () => ({ outcome: "committed" });
+  fire();
+  clock.now += 20000;
+  change("15");
+  check.resolve({ sessionId: "reader" });
+  await app.flushBackgroundWork();
+  assert.deepEqual(calls, []);
+  const target = clock.now + 900000;
+  assert.equal(app.backgroundSyncHealth.get().nextRunAt, target);
+  fire(old);
+  change("15");
+  await app.flushBackgroundWork();
+  assert.deepEqual(calls, []);
+  assert.deepEqual(timers, [300000, 900000]);
+  clock.now += 60000;
+  await app.runBackgroundSync("timer");
+  assert.equal(calls[0].nextRunAt, target);
+});
+
+test("调整间隔或错过原生触发只修正预计时间，不重复计入上次成功", async t => {
+  const { app, task, clock, calls, change, fire } = await activityFixture(t);
+  task.claim = async () => ({ outcome: "committed", newEntryCount: 8 });
+  await app.runBackgroundSync("timer");
+  const { outcome, nextRunAt, ...summary } = calls[0];
+  assert.equal(outcome, "success");
+  assert.equal(nextRunAt, clock.now + 300000);
+  clock.now += 42000;
+  change("30");
+  await app.flushBackgroundWork();
+  assert.deepEqual(calls[1], { ...summary, nextRunAt: clock.now + 1800000 });
+  task.claim = () => null;
+  clock.now += 1801000;
+  fire();
+  await app.flushBackgroundWork();
+  assert.deepEqual(calls[2], { ...summary, nextRunAt: clock.now + 1800000 });
+  assert.equal(calls.filter(item => item.outcome).length, 1);
+  assert.equal(app.backgroundSyncHealth.get().lastSuccessAt, summary.updatedAt);
+});

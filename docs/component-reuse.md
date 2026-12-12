@@ -8,6 +8,8 @@
 | 首页运行卡 | 已接入的 [Kyant Backdrop](https://github.com/Kyant0/AndroidLiquidGlass) 和宿主会话投影 | 共用玻璃、按压反馈与运行角标。运行卡从同一次报告读取主副文案，停止按钮保持独立。验证 320 dp 下的大字号、停止与重开操作。 |
 | 继续阅读 | 现有 React Virtuoso 列表头、ToolBox 缓存与路由，对照 [Readium 定位模型](https://github.com/readium/architecture/blob/master/models/locators/best-practices/format.md) | 记录文章 ID、段落序号与段内位置，找不到锚点时退回阅读比例。用离线重开、换账号、删除缓存、折叠屏展开验证。没有引入 EPUB 运行时。 |
 | 广告点选 | 参考 [finder](https://github.com/antonmedv/finder) 和 [css-selector-generator](https://github.com/fczbkk/css-selector-generator) 的选择器优先级 | 沿用 ToolBox 点选器与预览校验。先查稳定结构，位置作为兜底。回归用例在同类型元素前插入兄弟，检查正文仍可见。 |
+| 运行记录 | [Room 异步查询](https://developer.android.com/training/data-storage/room/async-queries)、[AndroidX WorkInfo 的运行时间语义](https://developer.android.com/reference/kotlin/androidx/work/WorkInfo) | 会话和定时任务分别聚合，按工具合并。不同表独立观察，界面关闭后取消收集。下次预计仅用于显示，不改变调度，不代表一定准点。 |
+| 订阅交接 | 已有 RSS 探测复制入口、宿主剪贴板权限和 NextFlux 分类表单 | 显式复制或输入单个订阅链接，预览时只查本地缓存，保存时才创建订阅。链接含常见鉴权参数时，复制前确认，预览时折叠。拒绝剪贴板权限仍可手动输入。 |
 
 ## 需要实测再决定的模块
 

@@ -2,6 +2,7 @@ package io.toolbox.host.runtime
 
 import io.toolbox.core.data.CoreDataRepositories
 import io.toolbox.core.data.DataResult
+import io.toolbox.core.data.SessionEvent
 import io.toolbox.tool.runtime.RuntimeHandlerException
 import io.toolbox.tool.runtime.RuntimeRpcErrorCode
 import kotlinx.coroutines.Dispatchers
@@ -14,18 +15,28 @@ internal class RuntimeSessionStore(
     private val repositories: CoreDataRepositories,
     private val nowMillis: () -> Long,
 ) {
-    suspend fun persistSessions(toolId: String, snapshot: List<StoredRuntimeSession>) {
+    suspend fun persistSessions(
+        toolId: String,
+        snapshot: List<StoredRuntimeSession>,
+        event: SessionEvent? = null,
+    ) {
         withContext(Dispatchers.IO) {
-            val result = if (snapshot.isEmpty()) {
-                repositories.keyValues.remove(toolId, RUNTIME_SESSIONS_KEY)
-            } else {
-                repositories.keyValues.put(
-                    toolId,
-                    RUNTIME_SESSIONS_KEY,
-                    JSONArray().also { array -> snapshot.forEach { array.put(it.toJson()) } }.toString(),
-                    nowMillis(),
-                )
+            // One transaction even when the last session is removed. Each marker stores only
+            // its host receive time, never the tool's status text, URLs or request data.
+            val values = buildMap {
+                if (snapshot.isNotEmpty()) {
+                    put(RUNTIME_SESSIONS_KEY, JSONArray().also { array ->
+                        snapshot.forEach { array.put(it.toJson()) }
+                    }.toString())
+                }
+                event?.let { put(it.storageKey, "true") }
             }
+            val result = repositories.keyValues.replace(
+                toolId,
+                removeKeys = if (snapshot.isEmpty()) setOf(RUNTIME_SESSIONS_KEY) else emptySet(),
+                values = values,
+                updatedAt = nowMillis(),
+            )
             requirePersistence(result, allowMissingTool = snapshot.isEmpty())
         }
     }

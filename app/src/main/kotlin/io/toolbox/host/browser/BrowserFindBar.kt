@@ -13,6 +13,14 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -42,9 +50,11 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
     val keyboard = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val window = LocalWindowInfo.current
+    var inputReady by remember(page) { mutableStateOf(false) }
     LaunchedEffect(page) {
         // The More dialog can still own the input connection when this field first appears.
-        snapshotFlow { window.isWindowFocused }.first { it }
+        // BoxWithConstraints attaches the text field during measurement.
+        snapshotFlow { inputReady && window.isWindowFocused }.first { it }
         if (state.webView === page && state.finding) {
             focus.requestFocus()
             keyboard?.show()
@@ -77,53 +87,76 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
     fun move(forward: Boolean) {
         if (state.webView === page && state.finding && count > 0) page.findNext(forward)
     }
+    fun dismiss() {
+        focusManager.clearFocus(force = true)
+        keyboard?.hide()
+        close()
+    }
     Row(
-        Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
+        Modifier.fillMaxWidth().onPreviewKeyEvent { event ->
+            if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            when (event.key) {
+                Key.Escape -> { dismiss(); true }
+                Key.F3 -> { move(!event.isShiftPressed); true }
+                else -> false
+            }
+        }.padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
             .heightIn(min = 52.dp).testTag("browser_find"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Row(
+        BoxWithConstraints(
             Modifier.weight(1f).heightIn(min = 52.dp)
                 .toolBoxClearGlass(
                     RoundedCornerShape(26.dp),
                     tint = ToolBoxThemeTokens.materials.overlayFallback.copy(alpha = 0.92f),
                     solidEdge = colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
                 ).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            contentAlignment = Alignment.CenterStart,
         ) {
-            BasicTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp).focusRequester(focus).semantics { contentDescription = "在页面中查找" },
-                textStyle = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary),
-                cursorBrush = SolidColor(colors.primary),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                    move(true)
-                }),
-                decorationBox = { field ->
-                    Box(contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) ToolBoxText("查找文字", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textSecondary))
-                        field()
+            // Keep the field in the same composition slot when folding or resizing.
+            // Allow the counter its own line rather than taking the last few input pixels.
+            val stacked = maxWidth < 140.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val result = when (count) { -1 -> "查找中"; 0 -> "无匹配"; else -> "$index/$count" }
+            Column(Modifier.fillMaxWidth()) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BasicTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp)
+                            .onSizeChanged { inputReady = it.width > 0 && it.height > 0 }
+                            .focusRequester(focus).semantics { contentDescription = "在页面中查找" },
+                        textStyle = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary),
+                        cursorBrush = SolidColor(colors.primary),
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        // findAllAsync has already selected the first hit. IME Search must not skip it.
+                        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                        decorationBox = { field ->
+                            Box(contentAlignment = Alignment.CenterStart) {
+                                if (query.isEmpty()) ToolBoxText("查找文字", maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textSecondary))
+                                field()
+                            }
+                        },
+                    )
+                    if (!stacked && query.isNotBlank()) {
+                        FindCounter(result, Modifier.widthIn(max = 76.dp).padding(start = 4.dp))
                     }
-                },
-            )
-            if (query.isNotBlank()) ToolBoxText(
-                when (count) { -1 -> "…"; 0 -> "无匹配"; else -> "$index/$count" },
-                modifier = Modifier.widthIn(max = 76.dp).padding(start = 4.dp).semantics { liveRegion = LiveRegionMode.Polite },
-                maxLines = 1, overflow = TextOverflow.Ellipsis, style = ToolBoxThemeTokens.textStyles.metadata,
-            )
+                }
+                if (stacked && query.isNotBlank()) FindCounter(result, Modifier.padding(bottom = 6.dp))
+            }
         }
         BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "上一个匹配", Modifier.rotate(180f), size = 44.dp, enabled = count > 0) { move(false) }
         BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "下一个匹配", size = 44.dp, enabled = count > 0) { move(true) }
-        BrowserGlassCircle(ToolBoxIconKey.Close, "退出查找", size = 44.dp) {
-            focusManager.clearFocus(force = true)
-            keyboard?.hide()
-            close()
-        }
+        BrowserGlassCircle(ToolBoxIconKey.Close, "退出查找", size = 44.dp, onClick = ::dismiss)
     }
+}
+
+@Composable
+private fun FindCounter(result: String, modifier: Modifier) {
+    ToolBoxText(
+        result, modifier = modifier.testTag("browser_match_count").semantics { liveRegion = LiveRegionMode.Polite },
+        maxLines = 1, overflow = TextOverflow.Ellipsis, style = ToolBoxThemeTokens.textStyles.metadata,
+    )
 }

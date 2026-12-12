@@ -281,8 +281,10 @@ export function installGlassPress({ doc = document } = {}) {
   const pointerInput = (event) => { if (event.pointerType) setInput(event.pointerType); };
   // System back dispatches its own Escape to close the top overlay.
   const typed = (event) => { if (event.isTrusted) setInput("keyboard"); };
+  // Removing an overlay can fire pointerover under a stationary mouse.
+  // Keep touch mode through focus restoration until the pointer actually moves.
   listeners.push(["touchstart", () => setInput("touch")], ["pointerdown", pointerInput],
-    ["pointerover", pointerInput], ["keydown", typed]);
+    ["pointermove", pointerInput], ["keydown", typed]);
   const win = doc.defaultView;
   for (const [type, handler] of listeners) doc.addEventListener(type, handler, options);
   win?.addEventListener("blur", release);

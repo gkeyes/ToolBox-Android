@@ -56,6 +56,9 @@ import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import io.toolbox.host.background.BackgroundSafeguardsContent
 import io.toolbox.host.background.BackgroundSystemState
 import io.toolbox.host.background.BackgroundTasksContent
+import io.toolbox.host.background.TaskCenterState
+import io.toolbox.host.background.taskCenterRows
+import io.toolbox.core.data.SessionHistory
 import io.toolbox.host.background.BackgroundTasksPageModel
 import io.toolbox.host.background.LiveNotificationSupportState
 import io.toolbox.host.browser.BrowserBottomBar
@@ -503,8 +506,19 @@ class LayoutScreenshotTest(private val fontScale: Float) {
         )
     }
 
+    private val history = TaskCenterState(taskCenterRows(
+        history = listOf(
+            SessionHistory("io.toolbox.nextflux", "NextFlux 阅读器", now, now - 3_600_000, null, null),
+            SessionHistory("watch", "GitHub 构建守望", now - 600_000, now - 120_000, null, null),
+            SessionHistory("timer", "定时提醒", null, null, now - 900_000, null),
+        ),
+        scheduled = emptyList(),
+        estimates = listOf("io.toolbox.nextflux" to now + 1_800_000),
+    ))
+
     @Test fun backgroundSafeguards() = render("background_safeguards") {
         BackgroundSafeguardsContent(
+            history = history,
             settings = SettingsUiState(loaded = true),
             runningState = RunningToolsUiState(sessions = sessions),
             systemState = BackgroundSystemState(notificationsAllowed = true, backgroundLocationAllowed = false, exactAlarmsAllowed = false, ignoresBatteryOptimizations = false),
@@ -520,6 +534,7 @@ class LayoutScreenshotTest(private val fontScale: Float) {
             BackgroundTask(id, tool, 1, "sync-$id", BackgroundOperation.HTTP_GET, "{}", periodic, if (periodic) 15 else null, state, now - 3_600_000, now - 60_000, now + 600_000, 0)
         }
         BackgroundTasksContent(
+            history = TaskCenterState(history.rows.take(1)),
             page = BackgroundTasksPageModel(
                 tasks = listOf(
                     task("t1", "io.toolbox.nextflux", true, TaskState.QUEUED),
