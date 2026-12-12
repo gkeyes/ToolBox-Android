@@ -164,10 +164,18 @@ private fun HomeShortcutsHeader(recent: CatalogTool, onOpen: () -> Unit) {
                     .semantics { contentDescription = "继续使用${recent.name}" },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val largeType = LocalDensity.current.fontScale >= 1.35f
+                if (largeType) {
+                    ToolBoxIcon(ToolBoxIconKey.Clock, null, Modifier.size(18.dp), tint = ToolBoxThemeTokens.colors.primary)
+                    Spacer(Modifier.width(4.dp))
+                }
                 AppText(
-                    "继续使用 · ${recent.name}", Modifier.weight(1f, fill = false),
-                    color = ToolBoxThemeTokens.colors.primary, maxLines = 1,
-                    textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 14.sp, lineHeight = 19.sp),
+                    if (largeType) recent.name else "继续使用 · ${recent.name}",
+                    Modifier.weight(1f, fill = false), color = ToolBoxThemeTokens.colors.primary,
+                    maxLines = if (largeType) 2 else 1, align = TextAlign.End,
+                    textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(
+                        fontSize = if (largeType) 13.sp else 14.sp, lineHeight = 19.sp,
+                    ),
                 )
                 ToolBoxIcon(ToolBoxIconKey.ChevronRight, null, Modifier.size(16.dp), tint = ToolBoxThemeTokens.colors.primary)
             }
@@ -328,7 +336,7 @@ internal fun LazyListScope.homeToolGrid(
                         tool, editing,
                         onOpen = { onOpen(tool) },
                         onOptions = { onOptions(tool.toolId) },
-                        labelMaxLines = 1,
+                        labelMaxLines = if (surface) 2 else 1,
                         iconSize = iconSize,
                         labelFontSize = 12.sp,
                         labelLineHeight = 16.sp,

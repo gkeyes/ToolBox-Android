@@ -439,19 +439,34 @@ class LayoutScreenshotTest(private val fontScale: Float) {
     }
 
     @Test fun softwareUpdateCheckingKeepsCachedFeed() {
-        render("update_checking") { SoftwareUpdate(loading = true) }
-        assertShows("正在检查更新…")
-        val icon = compose.onNode(busyInBanner, useUnmergedTree = true).getBoundsInRoot()
-        val label = compose.onNode(hasText("正在检查更新…"), useUnmergedTree = true).getBoundsInRoot()
-        assertEquals("refresh indicator and label centers",
-            (label.top + label.bottom).value / 2, (icon.top + icon.bottom).value / 2, 1f)
-        // A second sample lets reviewers inspect the moving glyph, not just the settled page.
+        // Compose cancels infinite transitions at creation while autoAdvance is true.
+        // Freeze before mounting so the test actually observes two different animation frames.
         compose.mainClock.autoAdvance = false
         try {
+            render("update_checking") { SoftwareUpdate(loading = true) }
+            assertShows("正在检查更新…")
+            val indicator = compose.onNode(busyInBanner, useUnmergedTree = true)
+            val icon = indicator.getBoundsInRoot()
+            val label = compose.onNode(hasText("正在检查更新…"), useUnmergedTree = true).getBoundsInRoot()
+            assertEquals("refresh indicator and label centers",
+                (label.top + label.bottom).value / 2, (icon.top + icon.bottom).value / 2, 1f)
+            val bounds = indicator.fetchSemanticsNode().boundsInRoot
+            val first = File(outputDir, "update_checking_font${fontScale}.png")
             compose.mainClock.advanceTimeBy(208)
             compose.waitForIdle()
-            val frame = File(outputDir, "update_checking_next_font${fontScale}.png")
-            compose.onRoot().captureRoboImage(frame.path, roborazziOptions = pixelCopy)
+            val next = File(outputDir, "update_checking_next_font${fontScale}.png")
+            compose.onRoot().captureRoboImage(next.path, roborazziOptions = pixelCopy)
+            // Check only the leading icon. The toolbar has its own spinner.
+            fun glyph(frame: File): IntArray {
+                val image = checkNotNull(android.graphics.BitmapFactory.decodeFile(frame.path))
+                val width = bounds.width.toInt()
+                val height = bounds.height.toInt()
+                val pixels = IntArray(width * height)
+                image.getPixels(pixels, 0, width, bounds.left.toInt(), bounds.top.toInt(), width, height)
+                image.recycle()
+                return pixels
+            }
+            assertFalse("Refresh icon stayed static", glyph(first).contentEquals(glyph(next)))
         } finally {
             compose.mainClock.autoAdvance = true
         }

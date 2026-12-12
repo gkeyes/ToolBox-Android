@@ -13,6 +13,7 @@ function fixture() {
     append(...elements) { for (const el of elements) { el.remove(); this.children.push(el); el.parentElement = this; } }
     remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(el => el !== this); this.parentElement = null; }
     setAttribute(name, value) { this[name] = value; }
+    getAttribute(name) { return this[name] ?? null; }
     addEventListener(name, fn) { this.listeners[name] = fn; }
     getBoundingClientRect() { return { left: 10, top: 20, width: 100, height: 50 }; }
   }
@@ -22,6 +23,9 @@ function fixture() {
   function match(node, token) {
     const nth = token.match(/:nth-of-type\((\d+)\)/); token = token.replace(/:nth-of-type\(\d+\)/, '');
     if (nth && node.parentElement?.children.filter(el => el.localName === node.localName).indexOf(node) !== Number(nth[1]) - 1) return false;
+    const attr = token.match(/\[([\w-]+)="([\w-]+)"\]$/);
+    if (attr && node.getAttribute(attr[1]) !== attr[2]) return false;
+    if (attr) token = token.slice(0, -attr[0].length);
     if (token === '*') return true;
     if (token.startsWith('#')) return node.id === token.slice(1);
     const [tag, ...classes] = token.split('.');
@@ -74,6 +78,47 @@ test('positional fallback actually targets selected nested sibling', () => {
   f.api.start(); const state = f.tap(anotherLink);
   assert.deepEqual(f.query(state.selector), [anotherLink]);
   assert.match(state.warning, /位置/);
+});
+test('a stable ancestor beats a currently unique position after a sibling is inserted', () => {
+  const f = fixture();
+  const rail = new f.Element('section', 'rail'), feed = new f.Element('section', 'feed');
+  const headline = new f.Element('div'), advert = new f.Element('div', '', ['tile']);
+  const story = new f.Element('div', '', ['tile']);
+  f.body.append(rail, feed); rail.append(headline, advert); feed.append(story);
+  f.api.start(); const { selector, warning } = f.tap(advert);
+  assert.equal(selector, '#rail > div.tile'); assert.equal(warning, '');
+  rail.append(new f.Element('div'), headline, advert); feed.append(new f.Element('div'), story);
+  assert.deepEqual(f.query(selector), [advert]);
+  assert.equal(f.api.preview().preview, true);
+  assert.equal(f.api.confirmPreview(selector).valid, true);
+});
+test('stable slot attributes distinguish identical siblings without storing transient attributes', () => {
+  const f = fixture();
+  const story = new f.Element('div', '', ['tile']), advert = new f.Element('div', '', ['tile', 'css-auto']);
+  story.setAttribute('data-slot', 'story');
+  advert.setAttribute('data-ad-slot', 'session123456'); advert.setAttribute('data-slot', 'sponsor');
+  advert.setAttribute('data-test', 'https://example.test/page');
+  f.article.append(story, advert);
+  f.api.start(); const { selector, warning } = f.tap(advert);
+  assert.equal(selector, 'div.tile[data-slot="sponsor"]'); assert.equal(warning, '');
+  f.article.append(new f.Element('div'), story, advert);
+  assert.deepEqual(f.query(selector), [advert]);
+  f.api.preview();
+  story.setAttribute('data-slot', 'sponsor');
+  assert.equal(f.api.confirmPreview(selector).valid, false);
+});
+test('large ambiguous sibling sets cannot silently create a broad filter', () => {
+  const f = fixture();
+  const cards = Array.from({ length: 520 }, (_, i) => new f.Element('div', '', [i < 2 ? 'tile' : 'card']));
+  f.article.append(...cards);
+  const doc = f.context.document, query = doc.querySelectorAll;
+  let scans = 0;
+  doc.querySelectorAll = selector => { scans++; return query(selector); };
+  f.api.start(); const picked = f.tap(cards[1]);
+  assert.ok(scans <= 10);
+  assert.equal(picked.count, 0); assert.equal(picked.selector, '');
+  assert.match(picked.warning, /定位/);
+  assert.equal(f.api.preview().preview, false);
 });
 test('preview cancel restores temporary style while preserving permanent rules', () => {
   const f = fixture(); f.api.apply(['#advert']); f.api.start(); f.tap(f.text);

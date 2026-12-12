@@ -22,6 +22,12 @@ Content filtering is described in [Browser filtering](browser-filtering.md).
   single/multiple selection support; capture-directly-to-camera is not implemented. HTTP(S)
   downloads go to DownloadManager after confirmation. Generated blob/data downloads are not
   currently transferable to the system downloader.
+- **Find in page.** The menu opens an inline WebView search. The bar waits 180 ms after
+  typing, clears stale matches and tracks the current and total matches. At 600 dp
+  and wider, the toolbar also exposes forward, find and share.
+- **History.** The menu uses a snapshot of up to eight steps in either direction.
+  A jump rechecks the current position, current URL and destination before traversal.
+  The browser keeps no separate persistent history database.
 - **Other.** The browser keeps its own cookie store, UA modes, media layout recovery,
   fullscreen player and optional content filtering.
 
@@ -38,6 +44,7 @@ All under `app/src/main/kotlin/io/toolbox/host/browser/` unless noted.
 | `BrowserUiState` | UI state holder (a plain holder, not a ViewModel, so the WebView is never retained across Activity recreation) |
 | `BrowserWebViewFactory` | Creates the WebView and installs its clients |
 | `BrowserScreen`, `BrowserToolbar`, `BrowserMenus` | Compose UI |
+| `BrowserFindBar`, `BrowserHistory` | In-page search and bounded history traversal |
 | `BrowserChromeGesture` | Toolbar show/hide on scroll |
 | `app/src/main/kotlin/io/toolbox/host/runtime/BrowserLauncher.kt` | Entry point from the tool runtime |
 

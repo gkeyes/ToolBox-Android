@@ -388,7 +388,7 @@ private fun RunningToolCapsule(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 AppText(
                     text = session.toolName,
-                    maxLines = 1,
+                    maxLines = 2,
                     textStyle = ToolBoxThemeTokens.textStyles.title.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
                 )
                 val detail = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp)

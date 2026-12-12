@@ -47,32 +47,50 @@
         appliedBody = document.body; appliedState = document.readyState; appliedCSS = css;
     }
     const stable = token => token.length < 70 && !/\d{4,}|[a-f\d]{10,}|^(css|jsx|sc)-/i.test(token);
+    const anchorAttributes = ['data-ad-slot', 'data-slot', 'data-testid', 'data-test', 'itemprop'];
     function fragment(node) {
         if (node.id && stable(node.id)) return '#' + CSS.escape(node.id);
-        const classes = [...node.classList].filter(stable).slice(0, 2);
-        return node.localName + classes.map(name => '.' + CSS.escape(name)).join('');
+        let selector = node.localName;
+        for (let i = 0, kept = 0; i < node.classList.length && i < 16 && kept < 2; i++) {
+            const name = node.classList[i];
+            if (stable(name)) { selector += '.' + CSS.escape(name); kept++; }
+        }
+        // Restrict stored attributes to short, structural tokens (never URLs or text).
+        for (const name of anchorAttributes) {
+            const value = node.getAttribute(name);
+            if (value && stable(value) && /^[a-z][a-z0-9_-]*$/i.test(value)) {
+                return selector + '[' + name + '="' + value + '"]';
+            }
+        }
+        return selector;
     }
     function candidate(node) {
-        const parts = [fragment(node)];
-        let cursor = node, positional = false;
-        for (let level = 0; level < 5; level++) {
-            const result = inspect(parts.join(' > '));
-            if (result.valid && result.count === 1) return { selector: parts.join(' > '), positional, check: result };
-            const parent = cursor.parentElement;
-            if (!parent) break;
-            const siblings = [...parent.children].filter(el => el.localName === cursor.localName);
-            if (siblings.length > 1) {
-                parts[0] = fragment(cursor) + ':nth-of-type(' + (siblings.indexOf(cursor) + 1) + ')';
-                positional = true;
-                const narrowed = inspect(parts.join(' > '));
-                if (narrowed.valid && narrowed.count === 1) return { selector: parts.join(' > '), positional, check: narrowed };
-            }
-            if (parent === document.body || parent === root) break;
-            cursor = parent;
-            parts.unshift(fragment(parent));
+        // At most five structural probes and five positional fallbacks. Check the
+        // stable parent path first: inserting a sibling must not retarget a rule.
+        const parts = [], nodes = [];
+        for (let cursor = node; cursor && cursor !== document.body && cursor !== root && nodes.length < 5; cursor = cursor.parentElement) {
+            nodes.unshift(cursor);
+            parts.unshift(fragment(cursor));
+            const selector = parts.join(' > ');
+            const check = inspect(selector);
+            if (check.valid && check.count === 1) return { selector, positional: false, check };
         }
-        const selector = parts.join(' > ');
-        return { selector, positional, check: inspect(selector) };
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            const cursor = nodes[i], siblings = cursor.parentElement?.children;
+            if (!siblings || siblings.length > 512) continue;
+            let count = 0, index = 0;
+            for (const sibling of siblings) {
+                if (sibling.localName !== cursor.localName) continue;
+                count++;
+                if (sibling === cursor) index = count;
+            }
+            if (!index || count < 2) continue;
+            parts[i] += ':nth-of-type(' + index + ')';
+            const selector = parts.join(' > ');
+            const check = inspect(selector);
+            if (check.valid && check.count === 1) return { selector, positional: true, check };
+        }
+        return { selector: '', check: { valid: false, message: '无法单独定位此区域，请调整选择范围。' } };
     }
 
     function paint() {
