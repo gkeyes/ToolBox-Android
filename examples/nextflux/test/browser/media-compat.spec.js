@@ -644,8 +644,10 @@ test("HLS video starts from the first segment while later segments remain undown
   await pending(page, new URL("part1.ts", HLS).href);
   await page.getByRole("button", { name: "全屏播放" }).click();
   await expect(page.locator(".article-video-stage[popover]")).toBeVisible();
+  await expect(video).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.locator(".article-video-stage[popover]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "全屏播放" })).toBeFocused();
   await expect(video).toBeVisible();
   await page.getByRole("button", { name: "关闭媒体", exact: true }).click();
   await expect.poll(async () => { const state = await snapshot(page); return [state.activeStreams, state.activeObjectUrls.length]; }).toEqual([0, 0]);
@@ -800,15 +802,60 @@ for (const mode of ["native", "embedded-host", "rejected", "legacy"]) {
     const native = mode === "native" || mode === "embedded-host";
     await expect.poll(() => stage.evaluate(el => [el === document.fullscreenElement, el.matches(":popover-open"),
       el.offsetWidth === innerWidth && el.offsetHeight === innerHeight])).toEqual([native, !native, true]);
+    if (!native) {
+      await expect(video).toBeFocused();
+      await page.keyboard.press("Shift+Tab");
+      await expect(page.getByRole("button", { name: "退出全屏" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(video).toBeFocused();
+      // Chromium exposes multiple native video controls as a single video
+      // element. They should remain keyboard-accessible before the exit button.
+      for (const key of ["Tab", "Shift+Tab"]) {
+        await page.keyboard.press(key);
+        expect(await stage.evaluate(el => el.contains(document.activeElement))).toBe(true);
+      }
+    }
     if (mode === "legacy" || mode === "native") {
       expect(await page.evaluate(() => !window.dispatchEvent(new Event("toolboxback", { cancelable: true })))).toBe(true);
     } else {
       await page.getByRole("button", { name: "退出全屏" }).click();
     }
     await expect.poll(() => stage.evaluate(el => !document.fullscreenElement && !el.hasAttribute("popover"))).toBe(true);
+    if (!native) {
+      await expect(page.getByRole("button", { name: "全屏播放" })).toBeFocused();
+      await page.keyboard.press("Tab");
+      await expect(page.getByRole("button", { name: "关闭媒体", exact: true })).toBeFocused();
+    }
     expect(await video.evaluate(el => [el === window.fixturePlayer, el.currentSrc, el.currentTime,
       el.closest(".article-video-card").offsetHeight])).toEqual([true, ...before]);
     await page.getByRole("button", { name: "关闭媒体", exact: true }).click();
     await expect(video).toHaveCount(0);
+  });
+}
+
+for (const action of ["switch article", "pause reader"]) {
+  test("fallback fullscreen releases its focus boundary on " + action, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 760 });
+    await openArticle(page, `<video src="${MP4}"></video>`);
+    await page.getByRole("button", { name: "播放视频", exact: true }).click();
+    await respond(page, MP4, { type: "video/mp4", base64: streamingFixture.mp4 });
+    const video = page.getByTestId("article-body").locator("video");
+    await expect.poll(() => video.evaluate(el => el.videoWidth)).toBe(64);
+    await page.getByRole("button", { name: "全屏播放" }).click();
+    await expect(video).toBeFocused();
+    await page.setViewportSize({ width: 696, height: 840 });
+    await expect.poll(() => video.evaluate(el => [el.clientWidth, el.clientHeight])).toEqual([696, 840]);
+    if (action === "switch article") {
+      await page.evaluate(() => window.mediaCompatFixture.renderArticle("<p>下一篇文章</p>"));
+      await expect(page.getByText("下一篇文章", { exact: true })).toBeVisible();
+    } else {
+      await page.evaluate(() => window.mediaCompatFixture.setPlaybackAllowed(false));
+      await expect(page.getByRole("button", { name: "播放视频", exact: true })).toBeDisabled();
+      await page.evaluate(() => window.mediaCompatFixture.setPlaybackAllowed(true));
+      await expect(page.getByRole("button", { name: "播放视频", exact: true })).toBeEnabled();
+    }
+    await expect(video).toHaveCount(0);
+    await expect(page.locator(".article-video-stage[popover]")).toHaveCount(0);
+    expect(await page.evaluate(() => window.dispatchEvent(new Event("toolboxback", { cancelable: true })))).toBe(true);
   });
 }

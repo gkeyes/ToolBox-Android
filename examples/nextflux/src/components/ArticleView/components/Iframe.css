@@ -9,7 +9,8 @@
 }
 
 .article-video-frame { aspect-ratio: 16 / 9; }
-.article-video-exit { display: none; }
+.article-video-exit, .article-video-focus-edge { display: none; }
+.article-video-stage[popover] .article-video-focus-edge { display: block; position: absolute; }
 .article-video-stage:is(:fullscreen, [popover]) {
   position: fixed;
   inset: 0;

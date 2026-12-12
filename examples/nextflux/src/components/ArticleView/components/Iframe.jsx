@@ -42,19 +42,19 @@ export default function Iframe({ domNode, sources, posterSources }) {
   useEffect(() => {
     if (!activeVideo) return;
     const stage = stageRef.current;
-    const leave = () => leaveVideoStage(stage);
+    const release = () => leaveVideoStage(stage, { restoreFocus: false });
     const onEscape = (event) => {
       if (event.key !== "Escape" || !stage?.hasAttribute("popover")) return;
       event.preventDefault();
       event.stopImmediatePropagation();
-      leave();
+      leaveVideoStage(stage);
     };
     window.addEventListener("keydown", onEscape, true);
-    window.addEventListener("pagehide", leave);
+    window.addEventListener("pagehide", release);
     return () => {
       window.removeEventListener("keydown", onEscape, true);
-      window.removeEventListener("pagehide", leave);
-      leave();
+      window.removeEventListener("pagehide", release);
+      release();
     };
   }, [activeVideo]);
   useEffect(() => {
@@ -170,6 +170,10 @@ export default function Iframe({ domNode, sources, posterSources }) {
     <div ref={posterRef} className="article-video-card not-prose">
       <div className="article-video-frame">
         <div className="article-video-stage" ref={stageRef} data-swipe-exclude="">
+          {/* Only exposed in the manual popover. Let the browser tab through
+              the video's native controls and wrap only at the two edges. */}
+          {activeVideo && <span className="article-video-focus-edge" tabIndex={0}
+            onFocus={() => stageRef.current?.querySelector(".article-video-exit")?.focus({ preventScroll: true })} />}
           {posterUrl && <img className="article-video-poster" src={posterUrl} alt="" decoding="async" onError={() => posterError(posterUrl)} />}
           {embedded && playbackAllowed && canEmbed ? (
             <EmbeddedVideo source={youtube.embedUrl} onReady={() => { loadingRef.current = false; setLoading(false); }} onFailure={embeddedFailure} onClose={close} />
@@ -191,6 +195,8 @@ export default function Iframe({ domNode, sources, posterSources }) {
             </>
           )}
           {activeVideo && <button type="button" className="article-video-exit" aria-label="退出全屏" onClick={() => leaveVideoStage(stageRef.current)}><Minimize aria-hidden="true" /></button>}
+          {activeVideo && <span className="article-video-focus-edge" tabIndex={0}
+            onFocus={() => stageRef.current?.querySelector("video")?.focus({ preventScroll: true })} />}
         </div>
       </div>
       {url && <div className="article-video-actions">

@@ -5,7 +5,7 @@ export function supportsVideoFullscreen(host = globalThis.window?.ToolBox) {
   return flag === true || (flag === undefined && typeof host?.browser?.openEmbedded === "function");
 }
 
-export function leaveVideoStage(stage) {
+export function leaveVideoStage(stage, { restoreFocus = true } = {}) {
   if (!stage) return;
   const doc = stage.ownerDocument;
   const full = doc.fullscreenElement || doc.webkitFullscreenElement;
@@ -16,6 +16,9 @@ export function leaveVideoStage(stage) {
   if (stage.hasAttribute("popover")) {
     if (stage.isConnected) stage.hidePopover?.();
     stage.removeAttribute("popover");
+    if (restoreFocus && stage.isConnected) {
+      stage.closest(".article-video-card")?.querySelector(".article-video-expand")?.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -35,6 +38,7 @@ export async function expandVideoStage(stage) {
   stage.setAttribute("popover", "manual");
   try {
     stage.showPopover();
+    video.focus({ preventScroll: true });
     return true;
   } catch {
     stage.removeAttribute("popover");
