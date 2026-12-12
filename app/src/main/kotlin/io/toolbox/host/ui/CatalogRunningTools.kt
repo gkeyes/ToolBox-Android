@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.toolbox.core.ui.component.toolBoxShape
@@ -389,7 +390,10 @@ private fun RunningToolCapsule(
                 AppText(
                     text = session.toolName,
                     maxLines = 2,
-                    textStyle = ToolBoxThemeTokens.textStyles.title.copy(fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold),
+                    textStyle = ToolBoxThemeTokens.textStyles.title.copy(
+                        fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.SemiBold,
+                        lineBreak = LineBreak.Heading,
+                    ),
                 )
                 val detail = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp)
                 AppText(status.primary, color = colors.textSecondary, textStyle = detail, maxLines = 2)

@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -175,6 +176,7 @@ private fun HomeShortcutsHeader(recent: CatalogTool, onOpen: () -> Unit) {
                     maxLines = if (largeType) 2 else 1, align = TextAlign.End,
                     textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(
                         fontSize = if (largeType) 13.sp else 14.sp, lineHeight = 19.sp,
+                        lineBreak = LineBreak.Heading,
                     ),
                 )
                 ToolBoxIcon(ToolBoxIconKey.ChevronRight, null, Modifier.size(16.dp), tint = ToolBoxThemeTokens.colors.primary)
@@ -881,6 +883,7 @@ internal fun CatalogHomeTile(
                 textStyle = ToolBoxThemeTokens.textStyles.label.copy(
                     fontSize = labelFontSize,
                     lineHeight = labelLineHeight,
+                    lineBreak = if (labelMaxLines > 1) LineBreak.Heading else LineBreak.Simple,
                 ))
         }
     }
