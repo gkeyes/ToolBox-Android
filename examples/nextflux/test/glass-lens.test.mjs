@@ -35,7 +35,9 @@ test("buttons grow into glass on press instead of shrinking", () => {
   assert.match(css, /--ds-press-scale: 1;/);
   assert.match(css, /--ds-press-scale-row: 1;/);
   assert.match(css, /scale: var\(--nf-press-grow\);\n  filter: brightness\(1\.08\);/);
-  assert.match(css, /--nf-press-grow: 1\.08;/);
+  assert.match(css, /--nf-press-grow: 1\.045;/);
+  assert.match(css, /--nf-press-in: 120ms/);
+  assert.match(css, /--nf-press-out: 290ms/);
   assert.match(source("index.css"), /@import "\.\/design\/ios27\.css";\n@import "\.\/design\/glass-buttons\.css";/);
   const lens = source("design/lens.js");
   assert.match(lens, /export function installGlassPress/);

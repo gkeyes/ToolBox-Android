@@ -1,3 +1,5 @@
+import { supportsVideoFullscreen } from "./mediaFullscreen.js";
+
 // Defensive "overlay janitor".
 //
 // Floating layers opened from the reader (sheets, dialogs, the photo
@@ -115,7 +117,7 @@ export function findStrandedOverlays({ doc = document, win = window } = {}) {
 
 export function createOverlayJanitor({
   isOverlayExpected = () => false,
-  allowFullscreen = () => Boolean(globalThis.window?.ToolBox?.runtime?.supportsFullscreen),
+  allowFullscreen = supportsVideoFullscreen,
   doc = document,
   win = window,
   log = (...args) => console.warn(...args),
@@ -175,9 +177,7 @@ export function createOverlayJanitor({
     timer = win.setTimeout(() => { timer = null; void check(); }, delay);
   };
 
-  // The ToolBox runtime has no custom-view fullscreen. A media element that
-  // still enters fullscreen there leaves the page without input, so leave it
-  // immediately unless the host declares support.
+  // Legacy WebViews without a custom-view host can lose all reader input here.
   const onFullscreenChange = () => {
     const element = fullscreenElement(doc);
     if (element && !allowFullscreen()) {

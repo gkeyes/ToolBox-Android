@@ -5,7 +5,7 @@ import {
   getCategories,
   getArticleCounts,
 } from "../db/storage";
-import { filter } from "@/stores/articlesStore.js";
+import { filter } from "./articleFilter.js";
 import { settingsState } from "@/stores/settingsStore.js";
 
 export const feeds = atom([]);

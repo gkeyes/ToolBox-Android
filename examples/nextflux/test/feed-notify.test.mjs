@@ -64,7 +64,7 @@ function world({ notificationsGranted: granted = true, uncached = new Set(), cac
     feedTitle: (feedId) => (knownTitles ? titles[feedId] : ""), isForeground: () => foreground,
     isCached: async (id) => (cachedRead.has(id) ? "read" : !uncached.has(id)),
   });
-  return { server, toolbox, host, notifier, posted, data, cancelled };
+  return { server, api, toolbox, host, notifier, posted, data, cancelled };
 }
 
 test("the whole chain: watch a feed, background sync finds new entries, notify, tap opens the article", async () => {
@@ -497,4 +497,22 @@ test("a committed feed head skips covered watches only and preserves pending ret
   await notifier.check({ ...options, syncId: 2 });
   assert.equal(posted.length, 1);
   assert.equal(posted[0].body, "新消息");
+});
+
+test("a stopped session cannot post or consume an entry while the feed request is pending", async () => {
+  const { server, api, notifier, posted } = world();
+  server.add(12, 100, "旧文章");
+  await notifier.setWatched(12, true);
+  server.add(12, 101, "新文章");
+  const original = api.newUnreadEntries.bind(api);
+  let live = true;
+  api.newUnreadEntries = async (...args) => {
+    const result = await original(...args);
+    live = false;
+    return result;
+  };
+  await notifier.check({ stillCurrent: () => live });
+  assert.deepEqual(posted, []);
+  await notifier.check();
+  assert.equal(posted.length, 1);
 });

@@ -1,5 +1,6 @@
 import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { atom, map } from "nanostores";
+import { filter } from "./articleFilter.js";
 import { runAccountOperation, runAccountScopeOperation, registerAccountRecovery, onAccountInvalidated } from "./syncStore.js";
 import { createAutoReadQueue } from "../toolbox/auto-read.js";
 import {
@@ -21,7 +22,7 @@ export const loading = atom(false);
 export const loadingMore = atom(false);
 export const fullTextLoadingId = atom(null);
 export const error = atom(null);
-export const filter = atom("all");
+export { filter };
 export const imageGalleryActive = atom(false);
 // Total entries of the current list query (current source + filter), for the tab count.
 export const queryTotal = atom(null);
@@ -147,10 +148,7 @@ export async function loadArticles(sourceId = null, type = "feed", page = 1, app
   return operation;
 }
 
-// Built on first use: feedsStore and this file import each other, so its
-// stores are not defined yet while this file loads.
-let countPublisher;
-const publishCounts = (counts) => (countPublisher ??= createPublishCounts({ unreadCounts, starredCounts, feeds: feedList, settings: settingsState }))(counts);
+const publishCounts = createPublishCounts({ unreadCounts, starredCounts, feeds: feedList, settings: settingsState });
 
 function publishUpdates(result, check) {
   check(false);
@@ -353,17 +351,32 @@ export function markAllAsRead(type = "all", id = null) {
 }
 
 function markRangeAsRead(articleId, direction) {
+  // Freeze the visible range at the tap, before waiting on the account queue.
+  const generation = queryGeneration;
+  const visible = filteredArticles.get();
+  const index = visible.findIndex((article) => article.id === Number(articleId));
+  if (index < 0) return Promise.resolve(0);
+  const selected = (direction === "above" ? visible.slice(0, index + 1) : visible.slice(index)).map((article) => article.id);
   return runAccountOperation(async (check) => {
-    const visible = filteredArticles.get();
-    const index = visible.findIndex((article) => article.id === Number(articleId));
-    if (index < 0) return;
-    // The selected article remains part of both original range operations.
-    const selected = (direction === "above" ? visible.slice(0, index + 1) : visible.slice(index)).map((article) => article.id);
-    const ids = await getArticleIds({ ids: selected, statusNot: "read" });
-    if (!ids.length) return;
-    check();
-    await minifluxAPI.updateEntriesStatus(ids, "read", check);
-    await saveAcknowledged(ids.map((id) => ({ id, status: "read" })), check);
+    const checkWrite = () => {
+      check();
+      if (queryGeneration !== generation) {
+        throw Object.assign(new Error("文章列表已切换，已停止标记。"), { code: "CANCELLED" });
+      }
+    };
+    checkWrite.beforeRequest = checkWrite;
+    checkWrite();
+    const unread = new Set(await getArticleIds({ ids: selected, statusNot: "read" }));
+    checkWrite();
+    const ids = selected.filter((id) => unread.has(id));
+    for (const id of ids) autoReadQueue.cancelUnsent(id);
+    try {
+      return await writeReadBatches(() => ids, check, checkWrite);
+    } catch (error) {
+      // Preserve the original error contract if no batch was acknowledged.
+      if (!error.serverConfirmedCount && error.cause) throw error.cause;
+      throw error;
+    }
   }, { priority: "manual" });
 }
 export const markAboveAsRead = (id) => markRangeAsRead(id, "above");

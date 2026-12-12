@@ -54,6 +54,12 @@ export function closeTopLayer({ doc = document, win = window } = {}) {
     return true;
   }
 
+  const expandedVideo = doc.querySelector(".article-video-stage[popover]");
+  if (expandedVideo) {
+    expandedVideo.querySelector(".article-video-exit")?.click();
+    return true;
+  }
+
   // Native modal dialogs (the link dialog) sit in the top layer, above all.
   const native = [...doc.querySelectorAll("dialog[open]")].pop();
   if (native) {

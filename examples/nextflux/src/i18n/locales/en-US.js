@@ -87,6 +87,7 @@ export default {
     categoryNamePlaceholder: "Please enter category title",
     categoryNameRequired: "Please enter category title",
     backgroundSync: {
+      interrupted: "Interrupted · switch off and on",
       title: "Background sync",
       off: "Off",
       starting: "Starting…",

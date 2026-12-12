@@ -145,7 +145,7 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
                     {previewContent}
                   </span>
                 )}
-                {showReadingTime && (
+                {showReadingTime && Number.isFinite(article.reading_time) && article.reading_time >= 0 && (
                   <div className="card-reading-time ds-caption ds-text-tertiary ds-tnum flex items-center gap-1">
                     <Clock className="size-3 shrink-0" />
                     <span className="line-clamp-1">

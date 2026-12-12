@@ -1,14 +1,15 @@
 import { useEffect, useRef } from "react";
 import { attachProxyHlsMedia } from "@/toolbox/media.js";
 
-// The ToolBox runtime WebView has no custom-view (fullscreen) host. Entering
-// fullscreen there hands the page to a view that is never shown, and the
-// reader stops receiving input. Keep media inline: no fullscreen, picture-in-
-// picture or cast entries in the native controls. Set as DOM attributes so no
-// React version needs to know these properties.
+import { supportsVideoFullscreen } from "@/toolbox/mediaFullscreen.js";
+
+// Start inline. Only video on a capable host may enter native fullscreen.
 export function keepMediaInline(element) {
   if (!element) return;
-  element.setAttribute("controlslist", "nofullscreen noremoteplayback nodownload");
+  const canExpand = element.localName === "video" && supportsVideoFullscreen();
+  element.setAttribute("controlslist", canExpand
+    ? "noremoteplayback nodownload"
+    : "nofullscreen noremoteplayback nodownload");
   element.setAttribute("disablepictureinpicture", "");
   element.setAttribute("disableremoteplayback", "");
 }

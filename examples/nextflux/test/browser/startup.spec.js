@@ -1147,6 +1147,9 @@ for (const width of [600, 696, 767]) {
     })).toBe(true);
     const actions = page.locator(".article-list-header .article-list-actions");
     await expect(actions.locator(".nextflux-toolbar-button")).toHaveCount(2);
-    expect((await actions.boundingBox()).width).toBeLessThanOrEqual(68);
+    const boxes = await actions.locator(".nextflux-toolbar-button").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+    expect(boxes.every(box => box.width >= (width >= 648 ? 44 : 40) && box.height >= 44)).toBe(true);
+    expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left + 0.5);
+    expect((await list.boundingBox()).x + (await list.boundingBox()).width).toBeLessThanOrEqual(boxes[0].left + 1);
   });
 }

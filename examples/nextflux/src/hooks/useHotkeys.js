@@ -40,7 +40,10 @@ export function useHotkeys() {
     );
 
     const handleKeyDown = async (e) => {
-      if (isModalOpen.get()) return;
+      // Let the player own media keys. Reader shortcuts can mutate the article
+      // (read/star/next) even when it is hidden under a fullscreen player.
+      if (isModalOpen.get() || document.fullscreenElement || document.webkitFullscreenElement ||
+          document.querySelector(".article-video-stage[popover]")) return;
       // 如果焦点在输入框中,不触发快捷键
       if (
         e.target.tagName === "INPUT" ||

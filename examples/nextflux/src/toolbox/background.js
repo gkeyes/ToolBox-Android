@@ -15,6 +15,28 @@ const HEALTH_KEY = "nextflux.background-sync.health.v1";
 let sessionId = null;
 let initialized = false;
 let backgroundRun = null;
+let sessionRevision = 0;
+let sessionChange = Promise.resolve();
+
+// Serialize start, stop and restore, never the network sync itself. A stop
+// must be able to invalidate a still-pending sync before its response lands.
+function changeSession(action) {
+  const pending = sessionChange.then(action);
+  sessionChange = pending.catch(() => {});
+  return pending;
+}
+
+function invalidateSession() {
+  sessionRevision++;
+  backgroundRun = null;
+  timerRevision++;
+  nativeTimerEffective.set(false);
+}
+
+function interrupted(message) {
+  invalidateSession();
+  if (continuousSync.get() && !runtimeClosing.get()) setHealth({ type: "interrupted", message });
+}
 let observedInterval = null;
 let timerWrite = Promise.resolve();
 let timerRevision = 0;
@@ -49,7 +71,7 @@ async function publishTaskStatus(primaryText, secondaryText, updatedAt = Date.no
 }
 
 async function publishBackgroundStatus(result) {
-  const updatedAt = Date.parse(result?.syncedAt || "") || Date.now();
+  const updatedAt = Date.parse(result?.committedAt || result?.syncedAt || "") || Date.now();
   const newEntryCount = Math.max(0, Number(result?.newEntryCount) || 0);
   const unreadCount = Math.max(0, Number(result?.unreadCount) || 0);
   const primaryText = result?.initialSync
@@ -118,23 +140,36 @@ async function refreshTimer() {
   nativeTimerEffective.set(false);
   const write = timerWrite.catch(() => {}).then(async () => {
     if (revision !== timerRevision) return null;
-    await api().setTimer(TIMER_KEY, interval);
-    if (revision === timerRevision) nativeTimerEffective.set(true);
+    try {
+      await api().setTimer(TIMER_KEY, interval);
+    } catch (error) {
+      // Only the latest choice may report failure or invalidate the session.
+      if (revision !== timerRevision) return null;
+      throw error;
+    }
+    if (revision !== timerRevision) return null;
+    nativeTimerEffective.set(true);
     return interval;
   });
   timerWrite = write;
-  await write;
-  return interval;
+  return write;
 }
 
 async function verifyNativeSession() {
   if (!continuousSync.get() || !sessionId) { nativeTimerEffective.set(false); return false; }
+  const revision = sessionRevision;
+  const id = sessionId;
   try {
-    const current = await api().status(sessionId);
-    if (!current) { sessionId = null; nativeTimerEffective.set(false); return false; }
+    const current = await api().status(id);
+    if (revision !== sessionRevision || sessionId !== id) return false;
+    if (!current) {
+      sessionId = null;
+      interrupted("后台会话已结束，前台同步会继续。");
+      return false;
+    }
     return true;
   } catch {
-    nativeTimerEffective.set(false);
+    if (revision === sessionRevision && id === sessionId) interrupted("暂时无法确认后台会话，前台同步会继续。");
     return false;
   }
 }
@@ -144,22 +179,25 @@ async function runBackgroundSync(reason) {
   if (backgroundRun) return backgroundRun;
   const scheduled = claimAutoSync({ background: true });
   if (!scheduled) return false;
+  const revision = sessionRevision;
+  const stillCurrent = () => revision === sessionRevision && continuousSync.get() && !runtimeClosing.get();
   const attemptAt = Date.now();
   setHealth({ type: "attempt", reason }, attemptAt);
   backgroundRun = (async () => {
     try {
       const result = await scheduled;
-      if (runtimeClosing.get()) return false;
+      if (!stillCurrent()) return false;
       if (result?.outcome !== "committed") {
         throw new Error("后台同步未完成写入。");
       }
       setHealth({ type: "success" });
       await publishBackgroundStatus(result);
+      if (!stillCurrent()) return false;
       // Per-feed update notifications ride on the same timer; a failure there never fails the sync.
-      await checkWatchedFeeds(notificationOptionsForSync(result, false)).catch(() => {});
+      await checkWatchedFeeds({ ...notificationOptionsForSync(result, false), stillCurrent }).catch(() => {});
       return true;
     } catch (error) {
-      if (runtimeClosing.get()) return false;
+      if (!stillCurrent()) return false;
       if (error?.code === "SYNC_PREEMPTED") {
         setHealth({ type: "deferred", message: "后台同步已让位给明确的前台操作。" });
         return false;
@@ -168,11 +206,13 @@ async function runBackgroundSync(reason) {
       await publishBackgroundFailure(error);
       return false;
     }
-  })().finally(() => { backgroundRun = null; });
+  })().finally(() => { if (revision === sessionRevision) backgroundRun = null; });
   return backgroundRun;
 }
 
 async function restoreContinuousSync() {
+  invalidateSession();
+  await healthWrite.catch(() => {});
   await restoreHealth();
   const enabled = await readEnabledIntent();
   if (!enabled) {
@@ -205,11 +245,11 @@ async function initializeBackgroundWork() {
       if (runtimeClosing.get()) return;
       const work = (async () => {
         try {
-          if (await restoreContinuousSync() && !runtimeClosing.get()) await runBackgroundSync("restore");
+          if (await changeSession(restoreContinuousSync) && !runtimeClosing.get()) await runBackgroundSync("restore");
         } catch {
           sessionId = null;
           nativeTimerEffective.set(false);
-          if (!runtimeClosing.get()) setHealth({ type: "failure", message: "后台定时器恢复失败，前台同步会继续。" });
+          interrupted("后台定时器恢复失败，前台同步会继续。");
         }
       })();
       trackWork(work);
@@ -219,8 +259,10 @@ async function initializeBackgroundWork() {
       if (nextInterval === observedInterval) return;
       observedInterval = nextInterval;
       if (!continuousSync.get() || runtimeClosing.get()) return;
+      const revision = sessionRevision;
       const work = refreshTimer().catch(() => {
-        nativeTimerEffective.set(false);
+        if (revision !== sessionRevision) return;
+        interrupted("后台同步间隔未更新，前台同步会继续。");
         toast.error("后台同步间隔未更新，前台同步会继续。请重新开启后台同步。");
       });
       trackWork(work);
@@ -234,27 +276,31 @@ async function initializeBackgroundWork() {
   } catch {
     sessionId = null;
     nativeTimerEffective.set(false);
-    if (!runtimeClosing.get()) setHealth({ type: "failure", message: "后台定时器未恢复，前台同步会继续。" });
+    interrupted("后台定时器未恢复，前台同步会继续。");
   }
 }
 
 export function initializeBackground() {
-  return trackWork(initializeBackgroundWork());
+  return trackWork(changeSession(initializeBackgroundWork));
 }
 
 export function startContinuousSync() {
-  return trackWork(startContinuousSyncWork());
+  return trackWork(changeSession(startContinuousSyncWork).then(() => {
+    // The switch controls the native session. It must be usable while the first
+    // network request is still running, including on a slow connection.
+    if (continuousSync.get()) trackWork(runBackgroundSync("start"));
+  }));
 }
 
 async function startContinuousSyncWork() {
   if (!api()) throw new Error("当前 ToolBox 不支持后台同步。");
+  invalidateSession();
   try {
     await ensureSession();
     await refreshTimer();
     await writeEnabledIntent(true);
     continuousSync.set(true);
     setHealth({ type: "enabled" });
-    await runBackgroundSync("start");
   } catch {
     try {
       await api().cancelTimer(TIMER_KEY);
@@ -271,15 +317,14 @@ async function startContinuousSyncWork() {
 }
 
 export function stopContinuousSync() {
-  return trackWork(stopContinuousSyncWork());
+  return trackWork(changeSession(stopContinuousSyncWork));
 }
 
 async function stopContinuousSyncWork() {
   if (!api()) return;
   await writeEnabledIntent(false);
   continuousSync.set(false);
-  nativeTimerEffective.set(false);
-  timerRevision += 1;
+  invalidateSession();
   await timerWrite.catch(() => {});
   let cleanupError = null;
   try {

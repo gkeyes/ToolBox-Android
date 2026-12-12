@@ -1,5 +1,5 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ExternalLink, Link2, LoaderCircle, Play, Share2, Video, X } from "lucide-react";
+import { ExternalLink, Link2, LoaderCircle, Maximize, Minimize, Play, Share2, Video, X } from "lucide-react";
 import { imageSourceCandidates, safeContentUrl } from "@/toolbox/content.js";
 import { approvedImageSource, loadProxyMedia, useSafeImage } from "@/toolbox/media.js";
 import { isHlsPlaylist, isMediaPlaylist, mediaPosterSources, mediaSourceCandidates } from "@/reading/media-sources.mjs";
@@ -7,6 +7,7 @@ import StreamingMedia, { keepMediaInline } from "./StreamingMedia.jsx";
 import EmbeddedVideo from "./EmbeddedVideo.jsx";
 import { MediaPlaybackContext } from "./MediaPlaybackContext.js";
 import { youtubeEmbedSource } from "@/reading/embedded-video.mjs";
+import { expandVideoStage, leaveVideoStage } from "@/toolbox/mediaFullscreen.js";
 import "./Iframe.css";
 
 export default function Iframe({ domNode, sources, posterSources }) {
@@ -36,6 +37,26 @@ export default function Iframe({ domNode, sources, posterSources }) {
   const controllerRef = useRef(null);
   const loadingRef = useRef(false);
   const generation = useRef(0);
+  const stageRef = useRef(null);
+  const activeVideo = kind === "video" && (media?.url || stream?.source);
+  useEffect(() => {
+    if (!activeVideo) return;
+    const stage = stageRef.current;
+    const leave = () => leaveVideoStage(stage);
+    const onEscape = (event) => {
+      if (event.key !== "Escape" || !stage?.hasAttribute("popover")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      leave();
+    };
+    window.addEventListener("keydown", onEscape, true);
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("keydown", onEscape, true);
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [activeVideo]);
   useEffect(() => {
     generation.current += 1;
     setMedia(null);
@@ -147,29 +168,35 @@ export default function Iframe({ domNode, sources, posterSources }) {
   };
   if (kind !== "audio") return (
     <div ref={posterRef} className="article-video-card not-prose">
-      <div className="article-video-stage">
-        {posterUrl && <img className="article-video-poster" src={posterUrl} alt="" decoding="async" onError={() => posterError(posterUrl)} />}
-        {embedded && playbackAllowed && canEmbed ? (
-          <EmbeddedVideo source={youtube.embedUrl} onReady={() => { loadingRef.current = false; setLoading(false); }} onFailure={embeddedFailure} onClose={close} />
-        ) : stream ? (
-          <div className="article-video-player"><StreamingMedia source={stream.source} kind={kind} poster={posterUrl || undefined} autoPlay onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} /></div>
-        ) : media ? (
-          <video controls playsInline autoPlay preload="metadata" className="article-video-player" poster={posterUrl || undefined} src={media.url} onError={playbackError} ref={keepMediaInline} />
-        ) : (
-          <>
-            <span className="article-video-shade" aria-hidden="true" />
-            <span className="article-video-badge"><Video aria-hidden="true" />视频</span>
-            {canLoad || canEmbed ? <button type="button" className="article-video-launch" disabled={loading || !playbackAllowed} onClick={start} aria-label={loading ? "正在加载视频" : "播放视频"}>
-              <span className="article-video-play">{loading ? <LoaderCircle className="article-video-spinner" aria-hidden="true" /> : <Play fill="currentColor" aria-hidden="true" />}</span>
-              <span className="article-video-caption">{loading ? "正在加载…" : "播放视频"}</span>
-            </button> : youtube ? <div className="article-video-unavailable"><Video aria-hidden="true" /><span>更新 ToolBox 后可在正文播放</span></div> : url ? <button type="button" className="article-video-launch" disabled={!playbackAllowed} onClick={() => act("open")} aria-label="在浏览器中播放视频">
-              <span className="article-video-play"><Play fill="currentColor" aria-hidden="true" /></span>
-              <span className="article-video-caption">在浏览器中播放</span>
-            </button> : <div className="article-video-unavailable"><Video aria-hidden="true" /><span>暂无可用视频</span></div>}
-          </>
-        )}
+      <div className="article-video-frame">
+        <div className="article-video-stage" ref={stageRef} data-swipe-exclude="">
+          {posterUrl && <img className="article-video-poster" src={posterUrl} alt="" decoding="async" onError={() => posterError(posterUrl)} />}
+          {embedded && playbackAllowed && canEmbed ? (
+            <EmbeddedVideo source={youtube.embedUrl} onReady={() => { loadingRef.current = false; setLoading(false); }} onFailure={embeddedFailure} onClose={close} />
+          ) : stream ? (
+            <div className="article-video-player"><StreamingMedia source={stream.source} kind={kind} poster={posterUrl || undefined} autoPlay onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} /></div>
+          ) : media ? (
+            <video controls playsInline autoPlay preload="metadata" className="article-video-player" poster={posterUrl || undefined} src={media.url} onError={playbackError} ref={keepMediaInline} />
+          ) : (
+            <>
+              <span className="article-video-shade" aria-hidden="true" />
+              <span className="article-video-badge"><Video aria-hidden="true" />视频</span>
+              {canLoad || canEmbed ? <button type="button" className="article-video-launch" disabled={loading || !playbackAllowed} onClick={start} aria-label={loading ? "正在加载视频" : "播放视频"}>
+                <span className="article-video-play">{loading ? <LoaderCircle className="article-video-spinner" aria-hidden="true" /> : <Play fill="currentColor" aria-hidden="true" />}</span>
+                <span className="article-video-caption">{loading ? "正在加载…" : "播放视频"}</span>
+              </button> : youtube ? <div className="article-video-unavailable"><Video aria-hidden="true" /><span>更新 ToolBox 后可在正文播放</span></div> : url ? <button type="button" className="article-video-launch" disabled={!playbackAllowed} onClick={() => act("open")} aria-label="在浏览器中播放视频">
+                <span className="article-video-play"><Play fill="currentColor" aria-hidden="true" /></span>
+                <span className="article-video-caption">在浏览器中播放</span>
+              </button> : <div className="article-video-unavailable"><Video aria-hidden="true" /><span>暂无可用视频</span></div>}
+            </>
+          )}
+          {activeVideo && <button type="button" className="article-video-exit" aria-label="退出全屏" onClick={() => leaveVideoStage(stageRef.current)}><Minimize aria-hidden="true" /></button>}
+        </div>
       </div>
       {url && <div className="article-video-actions">
+        {activeVideo && <button type="button" className="article-video-expand" aria-label="全屏播放" onClick={async () => {
+          if (!await expandVideoStage(stageRef.current)) setStatus("当前环境不支持全屏，请更新 ToolBox 和 WebView。");
+        }}><Maximize aria-hidden="true" />全屏</button>}
         {(loading || media || stream || embedded) && <button type="button" className="article-video-close" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" />{loading ? "取消" : "收起"}</button>}
         {youtube && <button type="button" disabled={!playbackAllowed} onClick={() => act("open")}><ExternalLink aria-hidden="true" />在浏览器中观看</button>}
         <button type="button" onClick={() => act("copy")}><Link2 aria-hidden="true" />复制链接</button>
@@ -182,7 +209,7 @@ export default function Iframe({ domNode, sources, posterSources }) {
   );
   return (
     <div className="my-4 rounded-xl bg-default p-4 text-sm not-prose">
-      {stream ? <><StreamingMedia source={stream.source} kind={kind} onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} /><button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : media ? <>{kind === "audio" ? <audio controls preload="metadata" className="w-full" src={media.url} onError={playbackError} ref={keepMediaInline} /> : <video controls playsInline preload="metadata" className="w-full" src={media.url} onError={playbackError} ref={keepMediaInline} />}<button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : <p>{canLoad ? `${label}可按需加载${hlsSources.length || window.ToolBox?.network?.openMedia ? "，支持流式播放" : "，下载完成后可播放"}。` : `${label}需要在浏览器中播放。`}{url ? "也可复制或分享链接。" : "没有可用的媒体链接。"}</p>}
+      {stream ? <><StreamingMedia source={stream.source} kind={kind} onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} /><button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : media ? <><audio controls preload="metadata" className="w-full" src={media.url} onError={playbackError} ref={keepMediaInline} /><button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : <p>{canLoad ? `${label}可按需加载${hlsSources.length || window.ToolBox?.network?.openMedia ? "，支持流式播放" : "，下载完成后可播放"}。` : `${label}需要在浏览器中播放。`}{url ? "也可复制或分享链接。" : "没有可用的媒体链接。"}</p>}
       {url && <div className="flex flex-wrap gap-4 mt-3">{canLoad && !media && !stream && <button type="button" disabled={loading} className="text-accent min-h-12" onClick={start}>{loading ? "正在加载…" : `加载${label}`}</button>}{loading && <button type="button" className="text-accent min-h-12" onClick={close}>取消加载</button>}<button type="button" className="text-accent min-h-12" onClick={() => act("copy")}>复制链接</button><button type="button" className="text-accent min-h-12" onClick={() => act("share")}>分享链接</button></div>}
       {loading && progress && <p role="status" className="mt-2 text-muted">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
       {status && <p role="status" className="mt-2 text-muted">{status}</p>}

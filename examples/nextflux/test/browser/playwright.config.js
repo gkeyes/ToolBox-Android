@@ -4,7 +4,8 @@ export default defineConfig({
   testDir: ".",
   testMatch: ["reading.spec.js", "controls.spec.js", "sidebar-notifications.spec.js", "title-filter.spec.js", "article-navigation.spec.js", "media-compat.spec.js", "startup.spec.js", "packaged-startup.spec.js", "touch-press.spec.js", "gallery-swipe.spec.js", "board.spec.js", "interval-board.spec.js"],
   fullyParallel: false,
-  workers: 1,
+  // Files have isolated browser contexts. Keep tests within each file ordered.
+  workers: process.env.CI ? 2 : 1,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 30_000,

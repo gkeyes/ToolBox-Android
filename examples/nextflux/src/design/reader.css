@@ -332,7 +332,7 @@
 .article-list-title .ds-topbar-subtitle { margin: 0; min-inline-size: 0; }
 
 /* Very narrow phones: six 44px targets still fit without overlap. */
-@media (max-width: 360px) {
+@media (max-width: 360px), (600px <= width < 649px) and (orientation: portrait) {
   .action-buttons .reader-dock { inset-inline: 8px; padding-inline: 2px; }
   .action-buttons .reader-dock .nextflux-toolbar-button {
     inline-size: 44px;
@@ -496,21 +496,36 @@
 }
 .article-list-caption-row { padding: 0 var(--ds-space-md) 6px; }
 
-/* Compact portrait two-pane list: give the filter capsule the spare width
-   before reducing text. Keep the action height and glass material unchanged. */
+/* Hand a little extra width to the list only when the article keeps at
+   least 350px. Preserve the narrow fold's reading width and 44px target height. */
+@media (600px <= width < 768px) and (orientation: portrait) {
+  .nextflux-reader-list-pane {
+    width: clamp(248px, 100% - 350px, 288px);
+    max-width: 288px;
+  }
+}
 @media (min-width: 600px) and (orientation: portrait) {
   .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-header.ds-topbar {
     gap: 4px;
-    padding-inline: 6px;
+    padding-inline: 5px;
   }
   .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions {
     gap: 0;
     padding-inline: 1px;
   }
   .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions .nextflux-toolbar-button {
-    flex: 0 0 32px;
-    inline-size: 32px;
-    min-inline-size: 32px;
-    max-inline-size: 32px;
+    --action-width: clamp(40px, 100vw - 600px, 44px);
+    flex: 0 0 var(--action-width);
+    inline-size: var(--action-width);
+    min-inline-size: var(--action-width);
+    max-inline-size: var(--action-width);
+    block-size: 44px;
+    min-block-size: 44px;
+    max-block-size: 44px;
+  }
+  .nextflux-reader-list-pane .article-list-inline-tabs:is([data-fit="minimal"], [data-fit="bare"]) .article-list-tabs .tabs__tab {
+    padding-inline: 2px;
+    min-inline-size: 34px;
+    block-size: 40px;
   }
 }

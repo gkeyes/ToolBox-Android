@@ -86,7 +86,7 @@
     z-index: -1;
     border-radius: inherit;
     pointer-events: none;
-    background: var(--nf-glass);
+    background: color-mix(in srgb, var(--surface) 58%, var(--nf-glass));
     box-shadow: var(--nf-glass-inset);
     -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
     backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);

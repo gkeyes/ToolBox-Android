@@ -11,8 +11,8 @@ test("the app installs the overlay janitor with the open-overlay stores", () => 
   assert.match(entry, /installOverlayJanitor\(\{ isOverlayExpected: \(\) => isModalOpen\.get\(\) \|\| imageGalleryActive\.get\(\) \}\)/);
 });
 
-// Every article media element must stay inline (no fullscreen host exists).
-test("article media elements opt out of fullscreen, picture-in-picture and cast", () => {
+// Keep a safe inline path for hosts without custom-view support.
+test("legacy controls opt out of fullscreen and all players disable picture-in-picture and cast", () => {
   const iframe = source("components/ArticleView/components/Iframe.jsx");
   const streaming = source("components/ArticleView/components/StreamingMedia.jsx");
   for (const tag of iframe.match(/<(?:video|audio)\b[^>]*>/g)) assert.match(tag, /ref=\{keepMediaInline\}/, tag);

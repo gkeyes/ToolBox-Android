@@ -87,6 +87,7 @@ export default {
     categoryNamePlaceholder: "Lütfen kategori başlığını girin",
     categoryNameRequired: "Lütfen kategori başlığını girin",
     backgroundSync: {
+      interrupted: "Kesildi · yeniden açın",
       title: "Arka plan senkronizasyonu",
       off: "Kapalı",
       starting: "Başlatılıyor…",

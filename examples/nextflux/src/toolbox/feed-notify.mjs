@@ -116,11 +116,11 @@ export function createFeedNotifier({ api, notifications, storage, feedTitle = ()
    * Runs after a committed sync. One failing feed does not stop the others. `foreground` marks a
    * sync the reader ran on screen: it only moves the cursors, even if NextFlux leaves meanwhile.
    */
-  function check({ foreground = false, knownFeedIds = null, loadKnownFeedIds = null, latestEntryIdForFeed = null, syncId = null } = {}) {
+  function check({ foreground = false, stillCurrent = () => true, knownFeedIds = null, loadKnownFeedIds = null, latestEntryIdForFeed = null, syncId = null } = {}) {
     return serial(async () => {
       const state = await load();
       const results = [];
-      if (!Object.keys(state.feeds).length) return results;
+      if (!stillCurrent() || !Object.keys(state.feeds).length) return results;
       if (loadKnownFeedIds) knownFeedIds = await loadKnownFeedIds();
       let dirty = false;
       // Feeds gone from the committed catalog (deleted on the server) stop being watched.
@@ -136,6 +136,7 @@ export function createFeedNotifier({ api, notifications, storage, feedTitle = ()
         }
       }
       for (const key of Object.keys(state.feeds)) {
+        if (!stillCurrent()) break;
         const feedId = Number(key);
         const watch = state.feeds[key];
         try {
@@ -154,6 +155,7 @@ export function createFeedNotifier({ api, notifications, storage, feedTitle = ()
             continue;
           }
           const { entries = [], total: reported = 0 } = await api.newUnreadEntries(feedId, watch.lastEntryId) || {};
+          if (!stillCurrent()) break;
           const newer = entries.filter((entry) => Number.isSafeInteger(entry?.id) && entry.id > watch.lastEntryId);
           if (!newer.length && !reported && !watch.pending?.length && !watch.backlog?.length) {
             results.push({ feedId, outcome: "none" });
@@ -222,6 +224,7 @@ export function createFeedNotifier({ api, notifications, storage, feedTitle = ()
           const id = feedNotificationId(feedId);
           const text = feedNotificationText(feedTitle(feedId) || fresh[0].feed?.title, fresh, total, strings());
           try {
+            if (!stillCurrent()) break;
             await notifications.post(id, text.title, text.body);
           } catch (error) {
             // The cursor stays put, so these entries notify once posting works again.

@@ -642,6 +642,11 @@ test("HLS video starts from the first segment while later segments remain undown
   expect(await page.evaluate((value) => window.mediaCompatFixture.requestCount(value), MP4)).toBe(0);
   expect(await page.evaluate((value) => window.mediaCompatFixture.requestCount(value), new URL("part3.ts", HLS).href)).toBe(0);
   await pending(page, new URL("part1.ts", HLS).href);
+  await page.getByRole("button", { name: "全屏播放" }).click();
+  await expect(page.locator(".article-video-stage[popover]")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".article-video-stage[popover]")).toHaveCount(0);
+  await expect(video).toBeVisible();
   await page.getByRole("button", { name: "关闭媒体", exact: true }).click();
   await expect.poll(async () => { const state = await snapshot(page); return [state.activeStreams, state.activeObjectUrls.length]; }).toEqual([0, 0]);
 });
@@ -737,9 +742,7 @@ test("account media teardown closes an active native media session", async ({ pa
   await expect.poll(async () => (await snapshot(page)).mediaSessions.filter((value) => !value.closed).length).toBe(0);
 });
 
-// Regression for "tapping a video freezes the reader": the ToolBox runtime has
-// no fullscreen host view, so inline media must not offer fullscreen, and a
-// fullscreen entered anyway is left at once, leaving the page interactive.
+// On legacy hosts an accidental native fullscreen must not leave a dead overlay.
 test("article video stays inline: no fullscreen entry, and a forced fullscreen is left", async ({ page }) => {
   await openArticle(page, `<video src="${MP4}"></video>`);
   await page.getByRole("button", { name: "播放视频", exact: true }).click();
@@ -773,3 +776,39 @@ test("article video stays inline: no fullscreen entry, and a forced fullscreen i
   await page.getByRole("button", { name: "关闭媒体", exact: true }).click();
   await expect(video).toHaveCount(0);
 });
+
+for (const mode of ["native", "embedded-host", "rejected", "legacy"]) {
+  test("video fullscreen preserves the same player and scroll layout · " + mode, async ({ page }) => {
+    await openArticle(page, `<video src="${MP4}"></video>`);
+    await page.evaluate((mode) => {
+      window.ToolBox.browser = { openEmbedded() {} };
+      if (mode !== "embedded-host") window.ToolBox.runtime = { supportsFullscreen: mode !== "legacy" };
+      if (mode === "rejected") Element.prototype.requestFullscreen = () => Promise.reject(new Error("rejected"));
+    }, mode);
+    await page.getByRole("button", { name: "播放视频", exact: true }).click();
+    await respond(page, MP4, { type: "video/mp4", base64: streamingFixture.mp4 });
+    const video = page.getByTestId("article-body").locator("video");
+    await expect.poll(() => video.evaluate(el => el.videoWidth)).toBe(64);
+    expect(await video.evaluate(el => el.controlsList.contains("nofullscreen"))).toBe(mode === "legacy");
+    const before = await video.evaluate(el => {
+      el.pause();
+      window.fixturePlayer = el;
+      return [el.currentSrc, el.currentTime, el.closest(".article-video-card").offsetHeight];
+    });
+    await page.getByRole("button", { name: "全屏播放" }).click();
+    const stage = page.locator(".article-video-stage");
+    const native = mode === "native" || mode === "embedded-host";
+    await expect.poll(() => stage.evaluate(el => [el === document.fullscreenElement, el.matches(":popover-open"),
+      el.offsetWidth === innerWidth && el.offsetHeight === innerHeight])).toEqual([native, !native, true]);
+    if (mode === "legacy" || mode === "native") {
+      expect(await page.evaluate(() => !window.dispatchEvent(new Event("toolboxback", { cancelable: true })))).toBe(true);
+    } else {
+      await page.getByRole("button", { name: "退出全屏" }).click();
+    }
+    await expect.poll(() => stage.evaluate(el => !document.fullscreenElement && !el.hasAttribute("popover"))).toBe(true);
+    expect(await video.evaluate(el => [el === window.fixturePlayer, el.currentSrc, el.currentTime,
+      el.closest(".article-video-card").offsetHeight])).toEqual([true, ...before]);
+    await page.getByRole("button", { name: "关闭媒体", exact: true }).click();
+    await expect(video).toHaveCount(0);
+  });
+}

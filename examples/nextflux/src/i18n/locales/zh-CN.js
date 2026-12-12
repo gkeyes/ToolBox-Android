@@ -87,6 +87,7 @@ export default {
     categoryNameRequired: "请输入分类标题",
     addFeed: "新增订阅",
     backgroundSync: {
+      interrupted: "后台已中断 · 请重新开启",
       title: "后台同步",
       off: "已关闭",
       starting: "正在开启…",

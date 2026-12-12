@@ -88,6 +88,7 @@ export default {
     categoryNamePlaceholder: "Veuillez entrer le titre de la catégorie",
     categoryNameRequired: "Veuillez entrer le titre de la catégorie",
     backgroundSync: {
+      interrupted: "Interrompu · réactivez la synchro",
       title: "Synchronisation en arrière-plan",
       off: "Désactivée",
       starting: "Démarrage…",

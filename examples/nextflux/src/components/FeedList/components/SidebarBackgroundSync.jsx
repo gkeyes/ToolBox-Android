@@ -20,31 +20,30 @@ export default function SidebarBackgroundSync() {
   const active = useStore(continuousSync);
   const health = useStore(backgroundSyncHealth);
   const { syncInterval } = useStore(settingsState);
-  const [changing, setChanging] = useState(false);
+  const [changing, setChanging] = useState(null);
   const minutes = Math.round(backgroundIntervalMs(syncInterval) / 60000);
-
+  const labels = {
+    syncing: "sidebar.backgroundSync.syncing",
+    interrupted: "sidebar.backgroundSync.interrupted",
+    error: "sidebar.backgroundSync.failed",
+    deferred: "sidebar.backgroundSync.deferred",
+  };
   const status = changing
-    ? t(active ? "sidebar.backgroundSync.stopping" : "sidebar.backgroundSync.starting")
+    ? t(changing)
     : !active
       ? t("sidebar.backgroundSync.off")
-      : health.state === "syncing"
-        ? t("sidebar.backgroundSync.syncing")
-        : health.state === "error"
-          ? t("sidebar.backgroundSync.failed")
-          : health.state === "deferred"
-            ? t("sidebar.backgroundSync.deferred")
-            : t("sidebar.backgroundSync.running", { minutes });
+      : t(labels[health.state] || "sidebar.backgroundSync.running", { minutes });
 
   const change = async (selected) => {
     if (changing || selected === active) return;
-    setChanging(true);
+    setChanging(selected ? "sidebar.backgroundSync.starting" : "sidebar.backgroundSync.stopping");
     try {
       if (selected) await startContinuousSync();
       else await stopContinuousSync();
     } catch (error) {
       toast.error(error?.message || t("sidebar.backgroundSync.failed"));
     } finally {
-      setChanging(false);
+      setChanging(null);
     }
   };
 
@@ -60,7 +59,7 @@ export default function SidebarBackgroundSync() {
           aria-label={t("sidebar.backgroundSync.title")}
           size="sm"
           isSelected={active}
-          isDisabled={changing}
+          isDisabled={Boolean(changing)}
           onChange={change}
         >
           <Switch.Control className="rounded-full">

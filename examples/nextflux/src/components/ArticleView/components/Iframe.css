@@ -8,6 +8,38 @@
   font-size: .8125rem;
 }
 
+.article-video-frame { aspect-ratio: 16 / 9; }
+.article-video-exit { display: none; }
+.article-video-stage:is(:fullscreen, [popover]) {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  aspect-ratio: auto;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: black;
+  overscroll-behavior: contain;
+  touch-action: manipulation;
+}
+.article-video-stage:is(:fullscreen, [popover]) .article-video-exit {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  z-index: 3;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  background: #12151bbd;
+  color: white;
+  border: 1px solid #ffffff45;
+  border-radius: 50%;
+}
+.article-video-exit svg { width: 20px; height: 20px; }
 .article-video-stage {
   position: relative;
   isolation: isolate;
@@ -52,14 +84,14 @@
 }
 
 .article-video-launch { cursor: pointer; }
-.article-video-play { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid #fff8; border-radius: 50%; background: #fffffff0; color: #172129; box-shadow: 0 4px 20px #0003; transition: transform .15s ease; }
+.article-video-play { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid #fff8; border-radius: 50%; background: #fffffff0; color: #172129; transition: transform 210ms cubic-bezier(.2,.8,.22,1), background-color 140ms; }
 .article-video-play > svg { width: 24px; height: 24px; }
 .article-video-play > svg:not(.article-video-spinner) { margin-left: 3px; }
 .article-video-launch:active .article-video-play { transform: scale(.94); }
 .article-video-launch:disabled { cursor: default; }
 .article-video-launch:focus-visible { outline: 3px solid #fff; outline-offset: -5px; }
 /* At large text sizes the stage stays 16:9: the circle keeps its shape and the caption one line. */
-.article-video-caption { max-inline-size: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 13px; line-height: 1.3; text-shadow: 0 1px 5px #0008; }
+.article-video-caption { max-inline-size: calc(100% - 32px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 13px; line-height: 1.3; background: #10161e99; border-radius: 8px; padding: 3px 7px; }
 .article-video-unavailable > svg { width: 32px; height: 32px; opacity: .75; }
 .article-video-unavailable > span { font-size: 13px; }
 .article-video-spinner { animation: article-video-spin .9s linear infinite; }
@@ -70,10 +102,22 @@
 .article-video-actions > button:active { background: var(--ds-tone-neutral-bg, var(--default)); }
 .article-video-actions > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .article-video-actions > .article-video-close { margin-right: auto; }
+.article-video-actions:has(.article-video-expand) > button {
+  min-width: 44px;
+  padding: 0 5px;
+  gap: 4px;
+  transition: background-color 150ms, transform 180ms cubic-bezier(.2,.8,.2,1);
+}
+.article-video-actions > .article-video-expand { color: var(--accent); font-weight: 600; }
+.article-video-actions > button:active { transform: scale(.96); }
+@media (prefers-reduced-motion: no-preference) {
+  .article-video-stage:is(:fullscreen, [popover]) .article-video-exit { animation: nf-video-enter 200ms cubic-bezier(.2,.8,.2,1); }
+}
+@keyframes nf-video-enter { from { opacity: 0; transform: translateY(-6px); } }
 .article-video-card .article-video-status { margin: 0 !important; padding: 0 14px 12px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
 
 @keyframes article-video-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .article-video-play { transition: none; }
+  .article-video-play, .article-video-actions:has(.article-video-expand) > button, .article-video-launch:active .article-video-play { transition: none; transform: none; }
   .article-video-spinner { animation: none; }
 }

@@ -339,6 +339,7 @@ div.force-dark-code-theme .shiki span {
   font-weight: 500;
 }
 .nextflux-article-header .article-title {
+  text-wrap: balance;
   margin-block: .5rem .4rem;
   line-height: 1.25;
   font-weight: 700;

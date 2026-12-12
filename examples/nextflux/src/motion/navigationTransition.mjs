@@ -62,14 +62,14 @@ export function navigationVisualState(offset, width) {
   const safeWidth = Math.max(0, Number(width) || 0);
   const progress = safeWidth > 0 ? clamp01((Number(offset) || 0) / safeWidth) : 0;
   const backgroundProgress = easeOutCubic(progress);
-  const reveal = clamp01(progress / 0.045);
+  const reveal = Math.sin(Math.PI * progress);
   const rawListX = -0.23 * safeWidth * (1 - backgroundProgress);
   return {
     progress,
     pageX: safeWidth * progress,
     listX: Math.abs(rawListX) < 1e-9 ? 0 : rawListX,
     coverOpacity: 0.025 * (1 - backgroundProgress),
-    shadowOpacity: reveal * (0.68 - 0.12 * progress),
+    shadowOpacity: progress === 1 ? 0 : reveal * 0.32,
   };
 }
 
@@ -131,8 +131,8 @@ export function animateNavigationPush(page, {
   onDone,
 } = {}) {
   const safeWidth = Math.max(0, Number(width) || page?.clientWidth || 0);
-  const start = Math.max(0, Math.min(safeWidth, Number(from) || safeWidth));
-  if (!page || reduceMotion || !safeWidth) {
+  const start = Math.max(0, Math.min(safeWidth, Number.isFinite(from) ? from : safeWidth));
+  if (!page || reduceMotion || !start) {
     restNavigationVisual(page, safeWidth);
     onDone?.();
     return () => {};
@@ -144,20 +144,18 @@ export function animateNavigationPush(page, {
     { transform: `translate3d(${start}px,0,0)` },
     { transform: "translate3d(0,0,0)" },
   ], options);
-  const listAnimation = animateNode(list, [
-    { transform: "translate3d(0,0,0)" },
-    { transform: `translate3d(${-0.23 * safeWidth}px,0,0)` },
-  ], options);
-  const coverAnimation = animateNode(cover, [{ opacity: 0 }, { opacity: 0.025 }], options);
-  const effectAnimation = animateNode(effect, [
+  // A drag can take over at any frame. Sample the very same offset curve on
+  // the compositor so the list and veil do not jump under a stationary finger.
+  const frames = Array.from({ length: 33 }, (_, i) => navigationVisualState(start * (1 - i / 32), safeWidth));
+  const listAnimation = pageAnimation && animateNode(list, frames.map(({ listX }) => ({
+    transform: `translate3d(${listX}px,0,0)`,
+  })), options);
+  const coverAnimation = pageAnimation && animateNode(cover, frames.map(({ coverOpacity }) => ({ opacity: coverOpacity })), options);
+  const effectAnimation = pageAnimation && animateNode(effect, [
     { transform: `translate3d(${start}px,0,0)` },
     { transform: "translate3d(0,0,0)" },
   ], options);
-  const shadowAnimation = animateNode(shadow, [
-    { opacity: 0.16, offset: 0 },
-    { opacity: 0.62, offset: 0.22 },
-    { opacity: 0.50, offset: 1 },
-  ], options);
+  const shadowAnimation = pageAnimation && animateNode(shadow, frames.map(({ shadowOpacity }) => ({ opacity: shadowOpacity })), options);
   const animations = [pageAnimation, listAnimation, coverAnimation, effectAnimation, shadowAnimation].filter(Boolean);
 
   if (!pageAnimation) {

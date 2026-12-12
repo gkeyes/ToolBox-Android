@@ -34,6 +34,11 @@ export function backgroundHealth(status = {}, event, now = Date.now(), intervalM
   switch (event.type) {
     case "enabled":
       return { ...base, enabled: true, state: "running", nextRunAt: now + intervalMs };
+    case "interrupted":
+      return remember({
+        ...base, enabled: true, state: "interrupted", nextRunAt: null,
+        lastError: String(event.message || "后台会话已中断。").slice(0, 160),
+      }, "interrupted");
     case "attempt":
       return remember(
         { ...base, enabled: true, state: "syncing", lastAttemptAt: now, lastReason: event.reason || null, nextRunAt: now + intervalMs },
