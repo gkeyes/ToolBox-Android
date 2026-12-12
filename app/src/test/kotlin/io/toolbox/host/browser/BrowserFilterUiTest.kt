@@ -107,6 +107,28 @@ class BrowserFilterUiTest {
     }
 
     @Test
+    fun sheetKeepsUndoWhenTheNoticeTimesOut() {
+        notice = BrowserFilterController.Notice("规则已删除")
+        var available by mutableStateOf(true)
+        compose.setContent {
+            CompositionLocalProvider(LocalAccessibilityManager provides null) {
+                ToolBoxTheme(reduceTransparency = true) {
+                    BrowserFilterNoticeTimeout(notice, true) { notice = null }
+                    BrowserFilterSheetFeedback(notice?.message, available) { available = false }
+                }
+            }
+        }
+        compose.waitForIdle()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("规则已删除").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.onNodeWithText("规则已删除").assertDoesNotExist()
+        compose.mainClock.autoAdvance = true
+        compose.onNodeWithText("撤销上次操作").assertIsDisplayed().performClick()
+        compose.onNodeWithText("撤销上次操作").assertDoesNotExist()
+    }
+
+    @Test
     fun repeatedSuccessGetsItsOwnFullUndoWindow() {
         val first = BrowserFilterController.Notice("已对此网站生效")
         notice = first

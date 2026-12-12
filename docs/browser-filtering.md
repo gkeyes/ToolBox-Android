@@ -13,7 +13,9 @@ preview of the same elements in the current document. When those elements change
 pick and preview again. Picker rules apply to the exact hostname. The saved stylesheet
 also hides future matches. Exiting discards the preview and keeps saved rules.
 After a save or deletion, the notice offers undo. 撤销上次操作 remains available
-in the panel after the notice disappears. 清除此网站的点选规则 preserves manual rules.
+in the panel after timeout or manual dismissal. Undo is scoped to the current
+document and the most recent edit. Navigating, starting a new selection or
+changing the filter settings clears it. Undo never replaces another window’s changes. 清除此网站的点选规则 preserves manual rules.
 
 For new picks, the selector generator checks up to five levels of structure, including
 stable IDs, classes and a short allowlist of structural attributes. It tries position

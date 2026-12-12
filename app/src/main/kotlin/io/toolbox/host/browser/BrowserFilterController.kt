@@ -55,7 +55,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     var notice by mutableStateOf<Notice?>(null)
         private set
     private data class RuleEdit(val before: List<BrowserFilterRule>, val after: List<BrowserFilterRule>)
-    private var undo: RuleEdit? = null
+    private var undo by mutableStateOf<RuleEdit?>(null)
     val canUndo get() = undo != null
     /** Requests blocked on the current page, mirrored from the network-thread counter at most every [CountPublishMs]. */
     var blockedCount by mutableIntStateOf(0)
@@ -86,8 +86,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         blockedCount = 0
         picker = PickerState()
         sheet = false
-        notice = null
-        undo = null
+        clearFeedback()
     }
 
     fun historyChanged(url: String) {
@@ -104,6 +103,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         picker = PickerState()
         installedSelectors = null
         page = null
+        clearFeedback()
         generation++
         requestPage = RequestPage("")
         blockedCount = 0
@@ -133,7 +133,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun change(transform: (BrowserFilterSnapshot) -> BrowserFilterSnapshot) {
         val previous = store.read()
         val updated = transform(previous)
-        if (updated != previous) dismissNotice()
+        if (updated != previous) clearFeedback()
         if (updated.rules != previous.rules) {
             undo = RuleEdit(previous.rules, updated.rules)
             notice = Notice("规则已更新")
@@ -227,7 +227,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     fun startPicker() {
         if (!snapshot.active(site)) return
         sheet = false
-        dismissNotice()
+        clearFeedback()
         val epoch = ++pickerEpoch
         pickerRequested = true
         applyToPage(forceInstall = true) { applied ->
@@ -248,7 +248,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         pickerEpoch++
         pickerRequested = false
         pollPending = false
-        if (requested && notice?.autoDismiss == false) dismissNotice()
+        if (requested && notice?.autoDismiss == false) clearFeedback()
         if (requested) page?.evaluateJavascript("window[${JSONObject.quote(key)}]?.stop()", null)
         picker = PickerState()
         if (requested && !saving && installedSelectors?.isEmpty() == true) applyToPage()
@@ -327,7 +327,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             }
             val current = store.read()
             if (current != latest) { result("规则已变更，请重新确认。"); return }
-            dismissNotice()
+            clearFeedback()
             change { state ->
                 val rules = if (state.rules.any { it.id == rule.id }) {
                     state.rules.map { if (it.id == rule.id) rule else it }
@@ -360,13 +360,13 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun delete(rule: BrowserFilterRule) {
-        dismissNotice()
+        clearFeedback()
         change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id }) }
         notice = Notice("规则已删除")
     }
 
     fun resetPicked() {
-        dismissNotice()
+        clearFeedback()
         val host = site
         change { state -> state.copy(rules = state.rules.filterNot { it.site == host && it.source == BrowserFilterSource.Picker }) }
         notice = Notice("此网站的点选规则已清除")
@@ -374,7 +374,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
 
     fun undoLast() {
         val edit = undo ?: return
-        dismissNotice()
+        clearFeedback()
         val current = store.read()
         // Another window may have edited the same rule or filled the rule limit.
         // Do not replace its work. Keep the latest switches and site exceptions.
@@ -388,7 +388,15 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         publish(restored)
         notice = Notice("已撤销")
     }
-    fun dismissNotice() { notice = null; undo = null }
+
+    // A timeout or a close tap hides only the banner. The sheet owns a second undo entry.
+    fun dismissNotice() { notice = null }
+
+    private fun clearFeedback() {
+        dismissNotice()
+        undo = null
+    }
+
     private fun newKey() = "__toolbox_filter_" + UUID.randomUUID().toString().replace("-", "")
 
     private companion object {

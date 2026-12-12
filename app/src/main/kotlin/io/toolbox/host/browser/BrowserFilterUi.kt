@@ -204,6 +204,24 @@ private fun filterGlassModifier(): Modifier = Modifier
     )
     .padding(6.dp)
 
+/** Keep undo above the scrolling rules, including after the transient message disappears. */
+@Composable
+internal fun BrowserFilterSheetFeedback(message: String?, canUndo: Boolean, onUndo: () -> Unit) {
+    if (message == null && !canUndo) return
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 44.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (message != null) {
+            ToolBoxText(message, Modifier.weight(1f), style = ToolBoxThemeTokens.textStyles.metadata,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        if (canUndo) ToolBoxTextButton("撤销上次操作", onUndo, outlined = false)
+    }
+}
+
 @Composable
 fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
     if (!filters.sheet) return
@@ -251,17 +269,8 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                     ToolBoxGlassIconButton(ToolBoxIconKey.Close, "关闭广告过滤", { filters.sheet = false })
                 }
             }
-            // Keep undo in reach even when a rule is deleted far down a long list.
-            if (editing == null && !resetConfirm) filters.notice?.let { message ->
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 44.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ToolBoxText(message.message, Modifier.weight(1f), style = ToolBoxThemeTokens.textStyles.metadata,
-                        maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (filters.canUndo) ToolBoxTextButton("撤销上次操作", filters::undoLast, outlined = false)
-                }
+            if (editing == null && !resetConfirm) {
+                BrowserFilterSheetFeedback(filters.notice?.message, filters.canUndo, filters::undoLast)
             }
             if (editing == null && !resetConfirm && screen != "home") {
                 val allSites = screen == "all"

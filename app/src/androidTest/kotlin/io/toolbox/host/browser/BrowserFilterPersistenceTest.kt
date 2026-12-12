@@ -114,13 +114,27 @@ class BrowserFilterPersistenceTest {
         current.assertHidden("advert")
         current.onMain { delete(rule) }
         current.assertVisible("advert")
-        current.onMain { undoLast() }
+        current.onMain {
+            dismissNotice()
+            assertNull(notice)
+            assertTrue(canUndo)
+            undoLast()
+            assertFalse(canUndo)
+        }
         current.assertHidden("advert")
         current.onMain { delete(rule) }
         val otherRule = BrowserFilterRule(site = FixtureHost, value = "#other")
         val changed = BrowserFilterSnapshot(builtIn = false, rules = listOf(otherRule))
+        current.onMain {
+            dismissNotice()
+            assertTrue(canUndo)
+        }
         secondWindow.write(changed)
-        current.onMain { undoLast() }
+        current.onMain {
+            undoLast()
+            assertFalse(canUndo)
+            assertEquals("规则已在其他窗口变更，无法撤销", notice?.message)
+        }
         assertEquals(changed, current.onMain { snapshot })
         assertEquals(changed, BrowserFilterStore(context).read())
         current.assertVisible("advert")
@@ -172,6 +186,11 @@ class BrowserFilterPersistenceTest {
         current.onMain { savePicker() }
         current.await("picker save completes and closes the selection") {
             current.onMain { !saving && !picker.active && snapshot.rules.size == 1 }
+        }
+        current.onMain {
+            dismissNotice()
+            assertNull(notice)
+            assertTrue(canUndo)
         }
         val saved = BrowserFilterStore(context).read().rules.single()
         assertEquals(FixtureHost, saved.site)
