@@ -271,6 +271,31 @@
     const shift=upper-lower;
     return {...join,seam:upper,shift,overlap:a.h-shift,reviewed:true,manual:true,duplicate:false};
   }
-  root.StitchEngine={detectCrop,rectFor,matchPair,chooseSeam,plan,dragSeam};
+  // Size the same integer canvas that drawPlan will allocate. The rounded
+  // height is monotone in width, so at most 15 probes cover the entire range.
+  function outputSize(plan,w) {
+    return {w,h:Math.max(1,Math.round(plan.height*(w/plan.width)))};
+  }
+  const maxOutputWidth=16384;
+  function fitsCanvas({w,h}) {
+    return w>=1 && h>=1 && w<=maxOutputWidth && h<=32760 && w*h<=32000000;
+  }
+  function maximumOutput(plan) {
+    let lo=0,hi=Math.min(plan.width,maxOutputWidth);
+    while(lo<hi){
+      const w=Math.ceil((lo+hi)/2);
+      if(fitsCanvas(outputSize(plan,w)))lo=w;
+      else hi=w-1;
+    }
+    return lo ? outputSize(plan,lo) : null;
+  }
+  function exportSize(plan,scale) {
+    if(scale==='fit')return maximumOutput(plan);
+    const value=Number(scale);
+    if(!Number.isFinite(value)||value<=0)return null;
+    const width=value>1?Math.min(plan.width,value):plan.width*value;
+    return outputSize(plan,Math.max(1,Math.round(width)));
+  }
+  root.StitchEngine={detectCrop,rectFor,matchPair,chooseSeam,plan,dragSeam,exportSize,maximumOutput,fitsCanvas};
   if(typeof module!=='undefined')module.exports=root.StitchEngine;
 })(typeof self!=='undefined'?self:globalThis);

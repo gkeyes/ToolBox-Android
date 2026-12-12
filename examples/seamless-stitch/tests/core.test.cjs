@@ -121,3 +121,31 @@ test('dragging back restores source cuts without shifting the other picture',()=
 test('invalid drag input fails explicitly',()=>{
   assert.throws(()=>E.dragSeam(sheets,crop0,cuts,0,'upper',NaN));assert.throws(()=>E.dragSeam(sheets,crop0,cuts,0,'sideways',1));
 });
+
+test('export fit keeps originals and chooses the last feasible rounded width',()=>{
+  for(const [width,height] of [[1080,2376],[1440,30555],[960,65000],[80,360000],[16384,120],[16385,126],[1600,20000],[1000,32001],[2560,80000]]){
+    const plan=Object.freeze({width,height}),fit=E.exportSize(plan,'fit');
+    assert.ok(E.fitsCanvas(fit));
+    assert.ok(fit.w<=width);
+    assert.equal(fit.h,Math.max(1,Math.round(height*(fit.w/width))));
+    if(fit.w<width){
+      const w=fit.w+1;
+      assert.ok(!E.fitsCanvas({w,h:Math.max(1,Math.round(height*(w/width)))}));
+    }else assert.deepEqual(fit,{w:width,h:height});
+  }
+  assert.deepEqual(E.maximumOutput({width:900,height:32760}),{w:900,h:32760});
+  assert.equal(E.maximumOutput({width:1,height:32761}),null);
+});
+test('fixed presets remain explicit and fit recalculates after a seam change',()=>{
+  const plan={width:1440,height:60000};
+  assert.deepEqual(E.exportSize(plan,'0.75'),{w:1080,h:45000});
+  assert.deepEqual(E.exportSize(plan,'1080'),{w:1080,h:45000});
+  assert.deepEqual(E.exportSize(plan,'0.5'),{w:720,h:30000});
+  assert.ok(!E.fitsCanvas(E.exportSize(plan,'1')));
+  const fit=E.exportSize(plan,'fit');
+  assert.ok(fit.w>720&&fit.w<1080);
+  plan.height=18000;
+  assert.deepEqual(E.exportSize(plan,'fit'),{w:1440,h:18000});
+  assert.deepEqual(E.exportSize({width:500,height:1600},'1080'),{w:500,h:1600});
+  assert.equal(E.exportSize(plan,'bad'),null);
+});

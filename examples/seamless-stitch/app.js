@@ -432,26 +432,44 @@
       remember(prev);refreshEdited();canvas.focus();
     });
   }
-  function exportDimensions(){
-    if(!state.plan)return null;
-    const p=state.plan,val=Number($('scale').value),ratio=val>1?Math.min(1,val/p.width):val;
-    const w=Math.max(1,Math.round(p.width*ratio)),h=Math.max(1,Math.round(p.height*w/p.width));return {w,h};
-  }
   function updateExport(){
     $('quality-row').hidden=$('format').value!=='jpeg';
-    const dims=exportDimensions(),unchecked=state.joins.some(j=>!j.reviewed);
+    const save=$('export'),p=state.plan;
+    if(!p){save.disabled=true;return null;}
+    const dims=E.exportSize(p,$('scale').value);
+    const unchecked=state.joins.some(j=>!j.reviewed);
     const dirty=state.crop&&Object.entries(readCrop()).some(([k,v])=>v!==state.crop[k]);
-    $('export').disabled=state.busy||!!state.drag||!state.plan||unchecked||dirty;
-    if(!dims)return;
-    const over=dims.w*dims.h>32000000||dims.h>32760||dims.w>16384;
+    const over=!dims||!E.fitsCanvas(dims);
+    const fit=over&&dims?E.maximumOutput(p):null;
     const fmt=$('format').value==='png'?'PNG 无损':`JPG · ${Math.round(Number($('quality').value)*100)}% 画质`;
-    $('export-summary').textContent=`${fmt} · ${dims.w} × ${dims.h} px`;
-    $('export-info').textContent=dirty?'裁切值已改变，请先点击“应用并识别”。':unchecked?'请先检查并确认所有接缝。':over?'当前尺寸超过安全画布范围，请选择较小尺寸或分批拼接。':'';
-    if(over)$('export').disabled=true;
+    const label=d=>`${d.w} × ${d.h} px`;
+    $('export-summary').textContent=fmt+' · '+(dims?label(dims):'尺寸不可用');
+    const ready=!state.busy&&!state.drag&&!unchecked&&!dirty;
+    const suggest=ready&&!!fit;
+    const action=suggest?'适配尺寸':'保存图片';
+    if(save.textContent!==action)save.textContent=action;
+    save.disabled=!ready||(over&&!fit);
+    const message=dirty?'裁切值已改变，请先点击“应用并识别”。'
+      :unchecked?'请先检查并确认所有接缝。'
+      :suggest?`超出画布范围，可调整为 ${label(fit)}。`
+      :over&&!fit?'图片过长，请分批拼接。'
+      :$('scale').value==='fit'&&dims?`已适配 · ${label(dims)}`:'';
+    const info=$('export-info');
+    if(info.textContent!==message)info.textContent=message;
+    return save.disabled?null:{dims,suggest};
   }
   async function exportImage(){
-    if(state.busy||!state.plan||state.joins.some(j=>!j.reviewed))return;
-    const dims=exportDimensions();if(dims.w*dims.h>32000000||dims.h>32760||dims.w>16384){updateExport();return;}
+    const output=updateExport();
+    if(!output)return;
+    if(output.suggest){
+      // The first tap only changes the size. Recompute on each edit, and
+      // leave the actual save to the user after they see the new dimensions.
+      $('scale').value='fit';
+      $('export-status').textContent='';
+      updateExport();
+      return;
+    }
+    const {dims}=output;
     setBusy(true);$('export-status').className='hint';$('export-status').textContent='正在生成图片…';
     const canvas=document.createElement('canvas');
     try{
