@@ -44,6 +44,7 @@ internal data class RuntimeBackgroundSessionUi(
     val activityUpdatedAt: Long? = null,
     // A timer estimate belongs to the current runtime only. Never restore it after process death.
     val nextRunAt: Long? = null,
+    val activityFailed: Boolean = false,
 )
 
 internal data class RuntimeForegroundDetachPlan(
@@ -102,6 +103,7 @@ internal data class StoredRuntimeSession(
     val activityUpdatedAt: Long? = null,
     // A timer estimate belongs to the current runtime only. Never restore it after process death.
     val nextRunAt: Long? = null,
+    val activityFailed: Boolean = false,
 ) {
     fun toRuntimeSummary() = RuntimeBackgroundSessionSummary(
         sessionId,
@@ -121,6 +123,7 @@ internal data class StoredRuntimeSession(
             activityPrimaryText?.let { put("activityPrimaryText", it) }
             activitySecondaryText?.let { put("activitySecondaryText", it) }
             activityUpdatedAt?.let { put("activityUpdatedAt", it) }
+            if (activityFailed) put("activityFailed", true)
         }
 
     companion object {
@@ -134,6 +137,7 @@ internal data class StoredRuntimeSession(
             activityPrimaryText = value.optString("activityPrimaryText").takeIf { value.has("activityPrimaryText") && it.isNotBlank() },
             activitySecondaryText = value.optString("activitySecondaryText").takeIf { value.has("activitySecondaryText") && it.isNotBlank() },
             activityUpdatedAt = value.optLong("activityUpdatedAt").takeIf { value.has("activityUpdatedAt") },
+            activityFailed = value.optBoolean("activityFailed", false),
         )
     }
 }

@@ -462,8 +462,8 @@ test("a tapped control shows no focus ring until a key is pressed", async ({ pag
   expect(await page.evaluate(() => document.documentElement.dataset.nfInput)).toBe("keyboard");
 });
 
-// Large text on a narrow screen: the capsule scrolls, and the selected tab is
-// scrolled into view; at normal size the capsule keeps its place across tabs.
+// On a narrow screen, all labels fit at 200%. Beyond that the selected
+// tab must stay visible even when horizontal scrolling becomes necessary.
 test("the selected tab stays in view and the capsule keeps its place across tabs", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await installNativeBoundary(page, {
@@ -483,6 +483,24 @@ test("the selected tab stays in view and the capsule keeps its place across tabs
   await expect(list).toBeVisible();
   await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
   const tabs = page.locator(".article-list-inline-tabs .tabs__tab");
+  // Verify the actual text, not only the hit boxes or overflow policy.
+  const labelsFit = () => list.evaluate((root) => {
+    const outer = root.getBoundingClientRect();
+    const labels = [...root.querySelectorAll(".article-tab-label > span:first-child")];
+    return labels.length === 3 && labels.every((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const text = range.getBoundingClientRect();
+      return text.width > 0 && text.left >= outer.left + 2 && text.right <= outer.right - 2 &&
+        text.top >= outer.top && text.bottom <= outer.bottom;
+    });
+  });
+  for (const index of [0, 1, 2]) {
+    await tabs.nth(index).evaluate((el) => el.click());
+    await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
+    await expect.poll(labelsFit).toBe(true);
+  }
+  await page.evaluate(() => { document.documentElement.style.fontSize = "40px"; });
   for (const index of [2, 0, 2]) {
     await tabs.nth(index).evaluate((el) => el.click());
     await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");

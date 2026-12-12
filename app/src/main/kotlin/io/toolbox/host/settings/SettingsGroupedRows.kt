@@ -21,6 +21,7 @@ import androidx.compose.ui.res.painterResource
 import io.toolbox.host.R
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -260,7 +261,10 @@ private fun SettingsRowLabels(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(1.dp)) {
         ToolBoxText(
             title,
-            style = textStyles.body.copy(color = if (enabled) colors.textPrimary else ToolBoxThemeTokens.disabledContent),
+            style = textStyles.body.copy(
+                color = if (enabled) colors.textPrimary else ToolBoxThemeTokens.disabledContent,
+                lineBreak = LineBreak.Heading,
+            ),
         )
         summary?.takeIf(String::isNotBlank)?.let {
             ToolBoxText(

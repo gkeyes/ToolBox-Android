@@ -26,6 +26,14 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+// Keep a date and time together at the next line break. Let the label wrap
+// independently, without guessing the font scale or the width of a foldable pane.
+@Composable
+internal fun rememberTaskClock(includeYear: Boolean = false): SimpleDateFormat =
+    remember(LocalConfiguration.current, includeYear) {
+        SimpleDateFormat(if (includeYear) "yyyy‑MM‑dd\u00a0HH:mm" else "MM‑dd\u00a0HH:mm", Locale.getDefault())
+    }
+
 @Composable
 internal fun TaskCenterOverview(state: TaskCenterState, onOpen: (String) -> Unit) {
     if (state.unavailable) {
@@ -35,7 +43,7 @@ internal fun TaskCenterOverview(state: TaskCenterState, onOpen: (String) -> Unit
     if (state.rows.isEmpty()) return
     var expanded by rememberSaveable { mutableStateOf(false) }
     val shown = if (expanded) state.rows else state.rows.take(3)
-    val clock = remember(LocalConfiguration.current) { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
+    val clock = rememberTaskClock()
     Column(Modifier.padding(top = ToolBoxThemeTokens.spacing.two)) {
         ContentSectionHeader("运行记录", "${state.rows.size} 个工具")
         ToolBoxGroupedSurface(Modifier.animateContentSize(ToolBoxMotion.spatial())) {
@@ -74,7 +82,7 @@ internal fun TaskCenterOverview(state: TaskCenterState, onOpen: (String) -> Unit
 
 @Composable
 internal fun TaskCenterDetail(row: TaskCenterRow) {
-    val clock = remember(LocalConfiguration.current) { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    val clock = rememberTaskClock(includeYear = true)
     val summary = buildList {
         row.nextRunAt?.let { add("下次预计  ${clock.format(Date(it))}") }
         row.events.forEach { add("${it.kind.label}  ${clock.format(Date(it.time))}") }

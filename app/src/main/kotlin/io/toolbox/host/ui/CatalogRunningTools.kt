@@ -171,6 +171,7 @@ internal fun RunningToolsStopDialog(state: RunningToolsUiState, onCancelStop: ()
 internal data class RunningToolStatusLines(
     val primary: String,
     val secondary: String? = null,
+    val failed: Boolean = false,
 )
 
 internal fun runningToolStatusLines(
@@ -195,7 +196,7 @@ internal fun runningToolStatusLines(
 
     // Keep each pair together. A newer live notification must not borrow a stale activity count.
     val activity = session.activityPrimaryText?.takeIf(String::isNotBlank)?.let {
-        RunningToolStatusLines(it, session.activitySecondaryText?.takeIf(String::isNotBlank))
+        RunningToolStatusLines(it, session.activitySecondaryText?.takeIf(String::isNotBlank), failed = session.activityFailed)
     }
     val live = session.livePrimaryText?.takeIf(String::isNotBlank)?.let {
         RunningToolStatusLines(it, session.liveSecondaryText?.takeIf(String::isNotBlank))
@@ -248,22 +249,28 @@ internal fun RunningToolRow(
             ) {
                 AppText(
                     text = session.toolName,
-                    textStyle = ToolBoxThemeTokens.textStyles.headline,
-                    maxLines = 1,
+                    textStyle = ToolBoxThemeTokens.textStyles.headline.copy(lineBreak = LineBreak.Heading),
+                    maxLines = 2,
                 )
                 val status = runningToolStatusLines(session, stopping)
                 AppText(
                     text = status.primary,
-                    color = if (stopping) colors.textSecondary else colors.onSoftSuccess,
-                    textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                    maxLines = 1,
+                    color = when {
+                        status.failed -> colors.danger
+                        stopping -> colors.textSecondary
+                        else -> colors.onSoftSuccess
+                    },
+                    textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(
+                        fontSize = 13.sp, lineHeight = 17.sp, lineBreak = LineBreak.Heading,
+                    ),
+                    maxLines = 3,
                 )
                 status.secondary?.let { secondary ->
                     AppText(
                         text = secondary,
                         color = colors.textSecondary,
                         textStyle = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                        maxLines = 1,
+                        maxLines = 2,
                     )
                 }
             }
@@ -397,7 +404,7 @@ private fun RunningToolCapsule(
                     ),
                 )
                 val detail = ToolBoxThemeTokens.textStyles.metadata.copy(fontSize = 13.sp, lineHeight = 17.sp)
-                AppText(status.primary, color = colors.textSecondary, textStyle = detail, maxLines = 2)
+                AppText(status.primary, color = if (status.failed) colors.danger else colors.textSecondary, textStyle = detail, maxLines = 2)
                 status.secondary?.let {
                     AppText(it, color = colors.textSecondary, textStyle = detail, maxLines = 2)
                 }

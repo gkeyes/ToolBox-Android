@@ -17,6 +17,14 @@ class RunningToolStatusTest {
         assertEquals(RunningToolStatusLines("同步中"), runningToolStatusLines(session.copy(liveUpdatedAt = 14L, liveSecondaryText = " "), false))
     }
 
+    @Test fun failureTintBelongsOnlyToTheReportBeingDisplayed() {
+        val failed = session.copy(activityFailed = true, activityPrimaryText = "同步失败", activitySecondaryText = null)
+        assertEquals(RunningToolStatusLines("同步失败", failed = true), runningToolStatusLines(failed, false))
+        assertEquals(false, runningToolStatusLines(failed.copy(liveUpdatedAt = 15L), false).failed)
+        assertEquals(false, runningToolStatusLines(failed.copy(statusText = "正在恢复"), false).failed)
+        assertEquals(false, runningToolStatusLines(failed, true).failed)
+    }
+
     @Test fun stoppingAndRecoveryOverrideSavedResults() {
         val recovering = session.copy(statusText = "正在恢复 · 网络中断 · 稍后重试")
         assertEquals(RunningToolStatusLines("正在恢复 · 网络中断", "稍后重试"), runningToolStatusLines(recovering, false))

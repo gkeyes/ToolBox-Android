@@ -870,6 +870,19 @@ fieldset, .fieldset { min-inline-size: 0; max-inline-size: 100%; }
   }
 }
 
+/* Reserve room for all three labels on the narrow outer display. Keep
+   the same font and button targets even at double text size. Base the
+   available width on the viewport, not data-fit, to avoid a resize loop. */
+@media (max-width: 335px) {
+  .article-list-header-wrap[data-scoped="false"] .article-list-header.ds-topbar {
+    padding-inline: clamp(6px, 50vw - 154px, 12px);
+  }
+  .article-list-inline-tabs[data-fit="bare"] .article-list-tabs .tabs__tab {
+    padding-inline: 3px;
+    block-size: 40px;
+  }
+}
+
 /* The scroll-to-top pill sits under the floating header, not on top of its
    right-hand buttons; when the header tucks away it rises to the top. */
 .article-list-indicator {

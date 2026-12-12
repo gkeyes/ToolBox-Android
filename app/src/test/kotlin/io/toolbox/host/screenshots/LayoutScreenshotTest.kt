@@ -235,7 +235,8 @@ class LayoutScreenshotTest(private val fontScale: Float) {
 
     private val sessions = listOf(
         RuntimeBackgroundSessionUi("s1", "io.toolbox.timer", "番茄钟专注计时", now - 600_000, 11, statusText = "专注中 · 剩余 18 分钟"),
-        RuntimeBackgroundSessionUi("s2", "io.toolbox.nextflux", "NextFlux 阅读器", now - 1_800_000, 12),
+        RuntimeBackgroundSessionUi("s2", "io.toolbox.nextflux", "NextFlux 阅读器", now - 1_800_000, 12,
+            activityPrimaryText = "08:53 已同步 · 新增 12 条", activitySecondaryText = "未读 102 条", activityUpdatedAt = now),
     )
 
     // ---- Screens ----

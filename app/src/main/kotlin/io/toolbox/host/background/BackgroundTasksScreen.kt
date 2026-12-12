@@ -47,7 +47,7 @@ import io.toolbox.host.ui.DetailScreen
 import io.toolbox.host.ui.ContentSectionHeader
 import io.toolbox.host.ui.SurfaceCard
 import io.toolbox.host.ui.mergePadding
-import java.text.DateFormat
+import io.toolbox.host.ui.runningToolStatusLines
 import java.util.Date
 
 @Composable
@@ -253,8 +253,20 @@ private fun RuntimeSessionCard(
     ) {
         AppText("持续运行环境", textStyle = ToolBoxThemeTokens.textStyles.title)
         Spacer(Modifier.height(ToolBoxThemeTokens.spacing.xxs))
+        val status = runningToolStatusLines(session, stopping)
         AppText(
-            "启动于 ${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(session.startedAt))}",
+            status.primary,
+            color = if (status.failed) ToolBoxThemeTokens.colors.danger else ToolBoxThemeTokens.colors.textPrimary,
+            textStyle = ToolBoxThemeTokens.textStyles.metadata,
+            maxLines = 3,
+        )
+        status.secondary?.let { detail ->
+            AppText(detail, color = ToolBoxThemeTokens.colors.textSecondary,
+                textStyle = ToolBoxThemeTokens.textStyles.metadata, maxLines = 3)
+        }
+        val clock = rememberTaskClock(includeYear = true)
+        AppText(
+            "启动于  ${clock.format(Date(session.startedAt))}",
             color = ToolBoxThemeTokens.colors.textSecondary,
             textStyle = ToolBoxThemeTokens.textStyles.metadata,
         )

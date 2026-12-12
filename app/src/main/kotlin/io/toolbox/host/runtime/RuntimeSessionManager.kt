@@ -734,6 +734,13 @@ internal class RuntimeSessionManager(
                     activitySecondaryText = request.detail?.takeIf(String::isNotBlank),
                     activityUpdatedAt = request.updatedAt ?: nowMillis(),
                     nextRunAt = request.nextRunAt,
+                    // A timer correction repeats the previous report without a new outcome.
+                    activityFailed = when (request.outcome) {
+                        RuntimeActivityOutcome.FAILURE -> true
+                        RuntimeActivityOutcome.SUCCESS -> false
+                        null -> current.activityFailed && request.updatedAt == current.activityUpdatedAt &&
+                            request.text == current.activityPrimaryText
+                    },
                 )
                 val event = when (request.outcome) {
                     RuntimeActivityOutcome.SUCCESS -> SessionEvent.SUCCESS
@@ -834,6 +841,7 @@ internal class RuntimeSessionManager(
                     activitySecondaryText = record.activitySecondaryText,
                     activityUpdatedAt = record.activityUpdatedAt,
                     nextRunAt = record.nextRunAt.takeIf { toolId !in recoveryStatus },
+                    activityFailed = record.activityFailed,
                 )
             }
         }.sortedBy(RuntimeBackgroundSessionUi::startedAt)
