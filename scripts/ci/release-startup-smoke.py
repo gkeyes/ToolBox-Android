@@ -29,6 +29,26 @@ def parse_hierarchy(ui):
     return document
 
 
+def capture_logcat(adb, evidence, *, crash_only=False, record=None):
+    """Retry only a failed, read-only emulator log dump. Never clear or relaunch."""
+    buffers = ("-b", "crash") if crash_only else ("-b", "main", "-b", "system", "-b", "crash")
+    for attempt in range(1, 4):
+        try:
+            logs = adb("logcat", *buffers, "-d")
+        except subprocess.CalledProcessError as failure:
+            # Keep the failed dump separate. A partial dump is never startup proof.
+            diagnostic = evidence / f"logcat-error-{time.monotonic_ns()}-{attempt}.txt"
+            diagnostic.write_text(f"{failure}\n{failure.stdout or ''}")
+            if failure.returncode != 255 or attempt == 3:
+                raise
+            print(f"Emulator logcat exited 255, retrying read ({attempt}/2)")
+            time.sleep(.5)
+            continue
+        if record:
+            (evidence / record).write_text(logs)
+        return logs
+
+
 def capture_ui_hierarchy(adb, evidence):
     remote = "/sdcard/toolbox-startup.xml"
     destination = evidence / "home.xml"
@@ -161,7 +181,7 @@ def main():
         deadline = time.monotonic() + 60
         logs = ""
         while time.monotonic() < deadline:
-            logs = adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-d")
+            logs = capture_logcat(adb, evidence)
             if f"Fully drawn {package}/" in logs:
                 break
             time.sleep(.5)
@@ -183,14 +203,14 @@ def main():
                 ui_deadline = time.monotonic() + 30
             time.sleep(1)
             ui = capture_ui_hierarchy(adb, evidence)
-        logs = adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-d", record="startup-logcat.txt")
+        logs = capture_logcat(adb, evidence, record="startup-logcat.txt")
         pid = adb("shell", "pidof", package, record="host-pid.txt")
         validate_startup(package, version, code, start, installed, logs, ui, pid)
         result["status"] = "PASS"
     finally:
         (evidence / "result.json").write_text(json.dumps(result, indent=2) + "\n")
-        adb("logcat", "-b", "main", "-b", "system", "-b", "crash", "-d", record="startup-logcat.txt")
-        adb("logcat", "-b", "crash", "-d", record="crash-buffer.txt")
+        capture_logcat(adb, evidence, record="startup-logcat.txt")
+        capture_logcat(adb, evidence, crash_only=True, record="crash-buffer.txt")
         adb("shell", "rm", "-f", "/sdcard/toolbox-startup.xml")
     print(f"Signed APK cold-start/initial-home smoke: {result['status']} ({version}/{code})")
 

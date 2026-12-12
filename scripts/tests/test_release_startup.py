@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, call, patch
 
 spec = importlib.util.spec_from_file_location("startup", Path(__file__).resolve().parents[1] / "ci/release-startup-smoke.py")
 startup = importlib.util.module_from_spec(spec)
@@ -73,6 +73,33 @@ class ReleaseStartupEvidenceTest(unittest.TestCase):
                 startup.validate_startup(**(self.fixture() | {"ui": ui}))
         # An XML declaration is optional; the actual rendered content remains required.
         startup.validate_startup(**(self.fixture() | {"ui": self.fixture()["ui"].replace('<?xml version="1.0"?>', '')}))
+
+    @patch.object(startup.time, 'sleep')
+    def test_logcat_255_retries_only_the_read_and_keeps_failed_dump_separate(self, sleep):
+        with tempfile.TemporaryDirectory() as directory:
+            evidence = Path(directory)
+            partial = self.fixture()['logs']
+            adb = Mock(side_effect=[subprocess.CalledProcessError(255, 'adb logcat', output=partial), 'no draw yet'])
+            result = startup.capture_logcat(adb, evidence, record='startup-logcat.txt')
+            read = call('logcat', '-b', 'main', '-b', 'system', '-b', 'crash', '-d')
+            self.assertEqual(adb.call_args_list, [read, read])
+            sleep.assert_called_once_with(.5)
+            self.assertIn(partial, next(evidence.glob('logcat-error-*.txt')).read_text())
+            self.assertEqual('no draw yet', result)
+            self.assertEqual(result, (evidence / 'startup-logcat.txt').read_text())
+            with self.assertRaisesRegex(ValueError, 'fully drawn'):
+                startup.validate_startup(**(self.fixture() | {'logs': result}))
+
+    @patch.object(startup.time, 'sleep')
+    def test_logcat_persistent_or_other_errors_remain_blocking(self, _sleep):
+        for code, attempts in [(255, 3), (1, 1)]:
+            with self.subTest(code=code), tempfile.TemporaryDirectory() as directory:
+                evidence = Path(directory)
+                adb = Mock(side_effect=subprocess.CalledProcessError(code, 'adb logcat'))
+                with self.assertRaises(subprocess.CalledProcessError):
+                    startup.capture_logcat(adb, evidence, crash_only=True, record='crash-buffer.txt')
+                self.assertEqual(adb.call_args_list, [call('logcat', '-b', 'crash', '-d')] * attempts)
+                self.assertFalse((evidence / 'crash-buffer.txt').exists())
 
     @patch.object(startup.time, 'sleep')
     def test_zero_exit_dump_without_file_retries_collection_without_reusing_stale_ui(self, _sleep):
