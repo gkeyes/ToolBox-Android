@@ -294,6 +294,12 @@ test("a failed read update remains retryable without marking omitted articles", 
 test("board controls fit a narrow phone with enlarged text and show batch progress", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await prepareBoard(page, { count: 12 });
+  // The summary is shown before its snapshot has finished saving. Wait for
+  // that final publication before simulating the next run in the same store.
+  await expect.poll(() => page.evaluate(async () => {
+    const { board } = await import("/src/toolbox/board/boardStore.js");
+    return Number.isFinite(board.get().expiresAt);
+  })).toBe(true);
   await page.evaluate(() => { document.documentElement.style.fontSize = "24px"; });
   const mark = page.getByRole("button", { name: "看板文章一键已读", exact: true });
   await expect(mark).toBeVisible();
