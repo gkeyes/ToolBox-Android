@@ -56,7 +56,7 @@ assert.deepEqual(pythonStrings('scripts/package-tool.py', 'TOP_LEVEL_FIELDS = {'
   kotlinStrings(validatorPath, 'val TOP_LEVEL_FIELDS = setOf('), 'package-tool.py TOP_LEVEL_FIELDS must match ManifestValidator');
 // The document-start SDK is an asset; RuntimeBridgeSession.shim fills these placeholders.
 const shimTemplate = read('tool-runtime/src/main/assets/toolbox-runtime/runtime-sdk.js');
-const shim = shimTemplate.replaceAll('__TOOLBOX_VERSION_CODE__', '1')
+const shim = shimTemplate.replaceAll('__TOOLBOX_ALLOW_FULLSCREEN__', 'true').replaceAll('__TOOLBOX_VERSION_CODE__', '1')
   .replaceAll('__TOOLBOX_BRIDGE_OBJECT__', '__toolboxNative').replaceAll('__TOOLBOX_NONCE__', '"nonce"')
   .replaceAll('__TOOLBOX_TOOL_ID__', '"io.example.contract"').replaceAll('__TOOLBOX_GENERATION__', '"generation"');
 const sent = [];
@@ -68,6 +68,7 @@ const bridge = { postMessage(encoded) {
 }};
 const context = vm.createContext({ __toolboxNative: bridge, Uint8Array, atob, btoa, queueMicrotask, addEventListener() {}, dispatchEvent() {} });
 vm.runInContext(shim, context);
+assert.equal(context.ToolBox.runtime.supportsFullscreen, true);
 // The SDK's close-ticket write set must equal the native WRITE_METHODS that the close flush admits.
 const sdkWrites = [...shimTemplate.match(/const writeMethods = new Set\(\[([^\]]*)\]\)/)[1].matchAll(/'([^']+)'/g)].map(m => m[1]).sort();
 assert.deepEqual(sdkWrites, kotlinStrings('tool-runtime/src/main/kotlin/io/toolbox/tool/runtime/RuntimePresentationState.kt',

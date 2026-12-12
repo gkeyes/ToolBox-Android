@@ -136,12 +136,11 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun intercept(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-        if (page !== view) return null
+        if (page !== view || request.isForMainFrame) return null
         val current = requestPage
         // Runs on a WebView network thread; the first page waits for stored rules instead of skipping them.
         val rules = engine.awaitLoaded()
-        if (!rules.active(current.host)) return null
-        if (!rules.blocks(current.host, request.url.toString(), request.isForMainFrame)) return null
+        if (!rules.blocks(current.host, request.url.toString(), mainFrame = false)) return null
         current.blocked.incrementAndGet()
         if (countPublishPending.compareAndSet(false, true)) {
             scope.launch {
@@ -253,8 +252,12 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
 
     fun savePicker() {
         if (!picker.active || !picker.preview || picker.count <= 0) return
+        val epoch = pickerEpoch
         save(BrowserFilterRule(site = site, value = picker.selector, source = BrowserFilterSource.Picker)) { failure ->
-            if (failure != null) notice = Notice(failure, autoDismiss = false)
+            if (failure != null && epoch == pickerEpoch) {
+                notice = Notice(failure, autoDismiss = false)
+                poll()
+            }
         }
     }
 
@@ -263,6 +266,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         saving = true
         val savePage = page
         val expectedGeneration = generation
+        val previewEpoch = if (input.source == BrowserFilterSource.Picker && picker.active) pickerEpoch else null
         var finished = false
         fun result(message: String?) {
             if (finished) return
@@ -285,14 +289,25 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         fun commit() {
             if (finished) return
             if (generation != expectedGeneration) { result("页面已变化，请重新选择网站。"); return }
-            val previous = store.read().rules.firstOrNull { it.id == rule.id }
+            if (previewEpoch != null && (previewEpoch != pickerEpoch || !picker.preview || picker.selector != rule.value)) {
+                result("选择已变化，请重新预览。")
+                return
+            }
+            val current = store.read()
+            if (current != latest) { result("规则已变更，请重新确认。"); return }
+            val previous = current.rules.firstOrNull { it.id == rule.id }
             change { state ->
                 state.copy(rules = state.rules.filterNot { it.id == rule.id } + rule)
             }
             undo = {
                 change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id } + listOfNotNull(previous)) }
             }
-            notice = Notice("已对此网站生效")
+            notice = Notice(when {
+                !snapshot.active(rule.site) || !rule.enabled -> "规则已保存，启用后生效"
+                rule.kind == BrowserFilterKind.NetworkHost -> "已保存，新请求生效，刷新可重新加载页面"
+                rule.site != site -> "已保存到 " + rule.site
+                else -> "已对此网站生效"
+            })
             result(null)
         }
         if (rule.kind == BrowserFilterKind.Cosmetic && rule.site == site) {
@@ -301,7 +316,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             applyToPage(forceInstall = true) { applied ->
                 if (finished) return@applyToPage
                 if (!applied) { result("页面暂不可用，请加载完成后重试。"); return@applyToPage }
-                evaluate("inspect", JSONObject.quote(rule.value)) { checked ->
+                evaluate(if (previewEpoch != null) "confirmPreview" else "inspect", JSONObject.quote(rule.value)) { checked ->
                     if (finished) return@evaluate
                     if (checked?.optBoolean("valid") != true) result(checked?.optString("message") ?: "页面已变化，请重新打开后保存。")
                     else if (rule.source == BrowserFilterSource.Picker && checked.optInt("count") <= 0) result("页面已变化，请重新选择。")

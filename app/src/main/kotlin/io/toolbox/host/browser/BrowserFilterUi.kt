@@ -1,5 +1,9 @@
 package io.toolbox.host.browser
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -52,9 +56,14 @@ internal fun BrowserFilterNoticeTimeout(
 fun BrowserFilterControls(filters: BrowserFilterController, resumed: Boolean) {
     val state = filters.picker
     LaunchedEffect(state.active, resumed) {
-        if (state.active && resumed) while (true) { filters.poll(); delay(350) }
+        // Touch release requests an immediate read. Only keep a slow fallback for DOM changes.
+        if (state.active && resumed) while (true) { filters.poll(); delay(1800) }
     }
-    if (state.active) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = state.active,
+        enter = fadeIn(ToolBoxMotion.effects()) + slideInVertically(initialOffsetY = { it / 5 }),
+        exit = fadeOut(ToolBoxMotion.effects()),
+    ) {
         BrowserFilterPickerBar(
             state = state,
             saving = filters.saving,
@@ -81,7 +90,11 @@ internal fun BrowserFilterPickerBar(
     onClose: () -> Unit,
 ) {
     var showStatus by remember { mutableStateOf(false) }
-    val status = if (state.count == 0) "点击网页中的广告区域" else "已选择 · 匹配 ${state.count} 处"
+    val status = when {
+        state.preview -> "预览中 · 隐藏 ${state.count} 处"
+        state.count == 0 -> "点击网页中的广告区域"
+        else -> "已选择 · 匹配 ${state.count} 处"
+    }
     Row(
         filterGlassModifier().testTag("browser_filter_picker"),
         verticalAlignment = Alignment.CenterVertically,
@@ -105,9 +118,9 @@ internal fun BrowserFilterPickerBar(
             )
             BrowserFilterAction("缩小", onShrink, enabled = state.canShrink && !saving)
             BrowserFilterAction("扩大", onExpand, enabled = state.canExpand && !saving)
-            BrowserFilterAction(if (state.preview) "返回" else "预览", onPreview, enabled = state.count > 0 && !saving)
+            BrowserFilterAction(if (state.preview) "返回" else "预览", onPreview, enabled = state.count > 0 && !saving, primary = !state.preview)
         }
-        BrowserFilterAction("保存", onSave, enabled = state.preview && state.count > 0 && !saving)
+        BrowserFilterAction("保存", onSave, enabled = state.preview && state.count > 0 && !saving, primary = state.preview)
         ToolBoxGlassIconButton(ToolBoxIconKey.Close, "退出选择", onClose)
     }
     if (showStatus) {
@@ -128,12 +141,18 @@ private fun BrowserFilterAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    primary: Boolean = false,
 ) {
+    val tint by animateColorAsState(
+        targetValue = if (primary && enabled) ToolBoxThemeTokens.colors.primary.copy(alpha = 0.15f)
+            else androidx.compose.ui.graphics.Color.Transparent,
+        animationSpec = ToolBoxMotion.effects(), label = "filter action",
+    )
     val labelStyle = ToolBoxThemeTokens.textStyles.metadata
     val height = maxOf(44.dp, with(LocalDensity.current) { labelStyle.lineHeight.toDp() } + 12.dp)
     ToolBoxGlassCapsule(
         onClick = onClick,
-        modifier = modifier.widthIn(min = 44.dp),
+        modifier = modifier.widthIn(min = 44.dp).background(tint, RoundedCornerShape(50)),
         enabled = enabled,
         height = height,
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -188,7 +207,15 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
     var expandedRules by remember(screen) { mutableStateOf(emptySet<String>()) }
     val state = filters.snapshot
     val site = filters.site
-    val siteRules = state.rules.filter { it.site == site }
+    var search by remember(screen, site) { mutableStateOf("") }
+    val siteRules = remember(state.rules, site) { state.rules.filter { it.site == site } }
+    val matchingRules = remember(state.rules, screen, site, search) {
+        val rows = if (screen == "site") siteRules else state.rules
+        val needle = search.trim()
+        if (needle.isEmpty()) rows else rows.filter {
+            it.site.contains(needle, ignoreCase = true) || it.value.contains(needle, ignoreCase = true)
+        }
+    }
     val closeOrBack = {
         when {
             editing != null -> editing = null
@@ -249,7 +276,12 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                                     }
                                 },
                                 modifier = Modifier.padding(horizontal = 12.dp),
-                                summary = if (site.isEmpty()) "当前页面不可用" else "仅影响当前网站",
+                                summary = when {
+                                    site.isEmpty() -> "当前页面不可用"
+                                    !state.enabled -> "总开关已关闭 · $site"
+                                    site in state.exceptions -> "已暂停 · $site"
+                                    else -> "$site · ${siteRules.count { it.enabled }} 条规则启用"
+                                },
                                 enabled = state.enabled && site.isNotEmpty(),
                             )
                         }
@@ -284,8 +316,13 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                     }
                     else -> {
                         ToolBoxTextButton("添加规则", { editing = BrowserFilterRule(site = site, value = "") }, Modifier.fillMaxWidth(), outlined = false)
-                        val rows = if (screen == "site") siteRules else state.rules
-                        if (rows.isEmpty()) {
+                        val rows = matchingRules
+                        if (search.isNotEmpty() || (if (screen == "site") siteRules else state.rules).isNotEmpty()) {
+                            FilterField("搜索域名或规则", search) { search = it }
+                        }
+                        if (rows.isEmpty() && search.isNotBlank()) {
+                            ToolBoxTextButton("没有匹配，清除搜索", { search = "" }, Modifier.fillMaxWidth(), outlined = false)
+                        } else if (rows.isEmpty()) {
                             ToolBoxText("还没有自定义规则。可以返回网页点选广告位，也可以手动添加；基础广告拦截使用独立的内置规则。")
                         } else if (screen == "site") {
                             ToolBoxText(
@@ -307,10 +344,12 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                                 )
                             } }
                         } else {
-                            val groups = rows.groupBy { it.site }.entries.sortedWith(
-                                compareByDescending<Map.Entry<String, List<BrowserFilterRule>>> { it.key == site }
-                                    .thenBy { it.key }
-                            )
+                            val groups = remember(rows, site) {
+                                rows.groupBy { it.site }.entries.sortedWith(
+                                    compareByDescending<Map.Entry<String, List<BrowserFilterRule>>> { it.key == site }
+                                        .thenBy { it.key }
+                                )
+                            }
                             groups.forEach { (host, rules) ->
                                 val expanded = host in expandedHosts
                                 FilterHostAccordionHeader(
@@ -339,7 +378,7 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                                 }
                             }
                         }
-                        if (screen == "site" && rows.any { it.source == BrowserFilterSource.Picker }) {
+                        if (screen == "site" && search.isBlank() && rows.any { it.source == BrowserFilterSource.Picker }) {
                             ToolBoxDestructiveButton("清除此网站的点选规则", { resetConfirm = true }, Modifier.fillMaxWidth())
                         }
                     }
@@ -352,7 +391,12 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
             }
             if (screen == "home" && editing == null && !resetConfirm) {
                 ToolBoxPrimaryButton(
-                    label = "选择广告位",
+                    label = when {
+                        !state.enabled -> "请先开启广告过滤"
+                        site in state.exceptions -> "请先启用此网站"
+                        !canPick || site.isBlank() -> "等待网页就绪"
+                        else -> "选择广告位"
+                    },
                     onClick = filters::startPicker,
                     modifier = Modifier.fillMaxWidth(),
                     enabled = canPick && state.active(site),

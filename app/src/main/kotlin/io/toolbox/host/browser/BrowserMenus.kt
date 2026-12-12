@@ -63,6 +63,10 @@ internal fun BrowserMenuSheet(state: BrowserUiState, actions: BrowserScreenActio
                     state.menu = false
                 }
             }
+            BrowserMenuAction("在页面中查找", ToolBoxIconKey.Search, enabled = canInteract && state.webView != null && state.error == null) {
+                state.menu = false
+                state.finding = true
+            }
             BrowserMenuAction("使用系统浏览器", ToolBoxIconKey.Globe) {
                 state.menu = false
                 actions.openSystemBrowser()

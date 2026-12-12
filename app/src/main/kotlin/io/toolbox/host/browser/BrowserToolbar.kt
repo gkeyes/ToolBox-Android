@@ -1,10 +1,6 @@
 package io.toolbox.host.browser
 
 import android.net.Uri
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -59,24 +55,11 @@ internal fun BrowserCloseButton(actions: BrowserScreenActions, modifier: Modifie
 private fun BrowserRefreshButton(
     label: String,
     enabled: Boolean,
-    spinning: Boolean,
+    loading: Boolean,
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) ToolBoxThemeTokens.colors.textSecondary else ToolBoxThemeTokens.disabledContent
     val interactionSource = remember { MutableInteractionSource() }
-    // Animate only while loading; the angle is read in the draw layer, so frames skip recomposition.
-    val rotation = remember { Animatable(0f) }
-    LaunchedEffect(spinning) {
-        rotation.snapTo(0f)
-        if (spinning) {
-            rotation.animateTo(
-                targetValue = 360f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 720, easing = LinearEasing),
-                ),
-            )
-        }
-    }
     val pressed by interactionSource.collectIsPressedAsState()
     Box(
         Modifier.size(40.dp)
@@ -93,9 +76,9 @@ private fun BrowserRefreshButton(
         contentAlignment = Alignment.Center,
     ) {
         ToolBoxIcon(
-            ToolBoxIconKey.Refresh,
+            if (loading) ToolBoxIconKey.Stop else ToolBoxIconKey.Refresh,
             contentDescription = null,
-            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = rotation.value },
+            modifier = Modifier.size(20.dp),
             tint = tint,
         )
     }
@@ -103,11 +86,11 @@ private fun BrowserRefreshButton(
 
 /**
  * Floating glass toolbar: a back circle, the address capsule (ad filter shield with the blocked
- * count, connection icon and host, reload) and a "more" circle. Forward, share and copy link live
- * in the more menu.
+ * count, connection icon and host, reload) and a "more" circle. Wide layouts also expose forward, find and share.
  */
 @Composable
 internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterController, actions: BrowserScreenActions) {
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
     val canInteract = !state.clearing && !state.interaction.unresponsive && !state.interaction.restarting
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).height(52.dp)
@@ -122,8 +105,19 @@ internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterContr
         ) {
             if (filters.picker.active) filters.stopPicker() else actions.traverseHistory(forward = false)
         }
+        if (wide) {
+            BrowserGlassCircle(ToolBoxIconKey.ChevronRight, "前进", enabled = state.canForward && canInteract && !filters.picker.active) {
+                actions.traverseHistory(forward = true)
+            }
+        }
         BrowserAddressCapsule(state, filters, actions, canInteract, Modifier.weight(1f))
-        BrowserGlassCircle(ToolBoxIconKey.More, "更多", enabled = canInteract) { state.menu = true }
+        if (wide) {
+            BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = canInteract && !filters.picker.active && state.webView != null && state.error == null) {
+                state.finding = true
+            }
+            BrowserGlassCircle(ToolBoxIconKey.Share, "分享", enabled = canInteract, onClick = actions::share)
+        }
+        BrowserGlassCircle(ToolBoxIconKey.More, "更多", enabled = canInteract && !filters.picker.active) { state.menu = true }
     }
 }
 
@@ -263,14 +257,14 @@ private fun BrowserAddressCapsule(
                 else -> "重新加载"
             },
             enabled = action != BrowserLoadAction.Disabled,
-            spinning = state.interaction.loading,
+            loading = state.interaction.loading,
             onClick = actions::performLoadAction,
         )
     }
 }
 
 @Composable
-private fun BrowserGlassCircle(
+internal fun BrowserGlassCircle(
     icon: ToolBoxIconKey,
     label: String,
     modifier: Modifier = Modifier,

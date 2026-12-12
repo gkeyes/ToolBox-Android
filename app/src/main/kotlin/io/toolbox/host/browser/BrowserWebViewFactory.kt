@@ -175,6 +175,7 @@ internal class BrowserWebViewFactory(
                     navigation.cancelPage(view)
                 }
                 validBrowserUrl(url)?.let { state.address = it }
+                state.finding = false
                 filters.navigated(url)
                 state.title = ""
                 documentGeneration++

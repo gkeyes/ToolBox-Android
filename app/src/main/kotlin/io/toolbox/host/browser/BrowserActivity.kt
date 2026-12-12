@@ -174,7 +174,7 @@ class BrowserActivity : ComponentActivity() {
     private fun browserChromeLocked(): Boolean {
         val imeVisible = ViewCompat.getRootWindowInsets(window.decorView)
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        return hasBrowserPrompt || imeVisible || state.fullScreenView != null || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
+        return hasBrowserPrompt || imeVisible || state.fullScreenView != null || state.finding || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
             state.fullAddress || state.clearConfirmation || filters.sheet || filters.picker.active ||
             state.interaction.showRecoveryPrompt || state.error != null
     }
@@ -202,6 +202,10 @@ class BrowserActivity : ComponentActivity() {
 
     private fun updateBrowserChromeForTouch(page: WebView, event: MotionEvent) {
         trackPageTap(event)
+        if (event.actionMasked == MotionEvent.ACTION_UP && filters.picker.active) {
+            // Let Chromium dispatch pointerup before reading the selection.
+            page.postDelayed({ if (state.resumed && page === state.webView) filters.poll() }, 60)
+        }
         state.chrome.onTouch(
             locked = browserChromeLocked(),
             scrollY = page.scrollY,
@@ -398,8 +402,9 @@ class BrowserActivity : ComponentActivity() {
         when {
             ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true ->
                 WindowInsetsControllerCompat(window, decor).hide(WindowInsetsCompat.Type.ime())
-            filters.picker.active -> filters.stopPicker()
             state.fullScreenView != null -> hideFullScreen()
+            state.finding -> state.finding = false
+            filters.picker.active -> filters.stopPicker()
             !state.interaction.unresponsive && !state.interaction.restarting && state.webView?.canGoBack() == true -> traverseHistory(forward = false)
             else -> finish()
         }

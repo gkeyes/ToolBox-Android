@@ -43,6 +43,7 @@ internal class BrowserUiState {
         pageMessage = message
         errorIsNotice = true
     }
+    var finding by mutableStateOf(false)
     var menu by mutableStateOf(false)
     var mediaDiagnosticsSheet by mutableStateOf(false)
     var mediaDiagnosticsRunning by mutableStateOf(false)

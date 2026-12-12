@@ -56,7 +56,10 @@ internal fun BrowserScreen(
     LaunchedEffect(lightSystemBars) {
         actions.applySystemBarAppearance(lightSystemBars)
     }
-    val chromeLocked = hasBrowserPrompt() || state.fullScreenView != null || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
+    val findAvailable = state.webView != null && !state.clearing && !state.interaction.unresponsive &&
+        !state.interaction.restarting && state.fullScreenView == null && state.error == null
+    LaunchedEffect(findAvailable) { if (!findAvailable) state.finding = false }
+    val chromeLocked = hasBrowserPrompt() || state.fullScreenView != null || state.finding || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
         state.fullAddress || state.clearConfirmation || filters.sheet || filters.picker.active ||
         state.interaction.showRecoveryPrompt || state.error != null
     LaunchedEffect(chromeLocked) {
@@ -111,7 +114,12 @@ internal fun BrowserScreen(
                     // opening/closing it must not resize the WebView and move the selected advert.
                     if (state.fullScreenView == null) {
                         Box(Modifier.onSizeChanged { bottomBarHeight = it.height }) {
-                            BrowserBottomBar(state, filters, actions)
+                            val page = state.webView
+                            if (state.finding && page != null) {
+                                BrowserFindBar(state, page) { state.finding = false }
+                            } else {
+                                BrowserBottomBar(state, filters, actions)
+                            }
                         }
                     }
                 }
@@ -134,7 +142,7 @@ internal fun BrowserScreen(
     }
     if (state.clearConfirmation) BrowserClearDataDialog(state, actions)
     // Avoid stacked dialogs and background-window prompts; a recovery callback removes this immediately.
-    if (state.interaction.showRecoveryPrompt && state.resumed && !hasBrowserPrompt() && !state.menu && !state.mediaDiagnosticsSheet && !state.userAgentSheet &&
+    if (state.interaction.showRecoveryPrompt && state.resumed && !hasBrowserPrompt() && !state.finding && !state.menu && !state.mediaDiagnosticsSheet && !state.userAgentSheet &&
         !state.fullAddress && !state.clearConfirmation && !filters.sheet && !filters.picker.active) {
         BrowserRecoveryDialog(state, actions)
     }

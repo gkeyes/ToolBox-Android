@@ -62,6 +62,7 @@ class RuntimeBridgeSession internal constructor(
     },
     ordinaryBudget: RuntimeRequestBudget = RuntimeRequestBudget(),
     ordinaryDispatcher: CoroutineDispatcher? = null,
+    private val allowFullscreen: Boolean = false,
 ) {
     // A JSON message is decoded as UTF-16. This is current allocation capacity,
     // not the obsolete per-tool manifest quota.
@@ -463,6 +464,7 @@ class RuntimeBridgeSession internal constructor(
             "__TOOLBOX_NONCE__" to JSONObject.quote(identity.nonce),
             "__TOOLBOX_TOOL_ID__" to JSONObject.quote(identity.toolId),
             "__TOOLBOX_GENERATION__" to JSONObject.quote(identity.generation),
+            "__TOOLBOX_ALLOW_FULLSCREEN__" to allowFullscreen.toString(),
             "__TOOLBOX_VERSION_CODE__" to identity.versionCode.toString(),
         )
         // One pass: substituted values are never rescanned for placeholders.
@@ -716,6 +718,7 @@ internal fun createRuntimeBridgeSession(
     )
     return RuntimeBridgeSession(
         identity = identity,
+        allowFullscreen = runtime.installedManifest.ui.allowFullscreen,
         authorization = configuration.authorization,
         handlers = configuration.handlers,
         serviceHandlers = configuration.serviceHandlers,

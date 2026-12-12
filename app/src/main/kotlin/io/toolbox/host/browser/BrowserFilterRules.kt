@@ -29,15 +29,21 @@ data class BrowserFilterSnapshot(
         .groupBy(BrowserFilterRule::site, BrowserFilterRule::value)
         .mapValues { (_, hosts) -> hosts.toSet() }
 
+    private val selectorsBySite = rules.asSequence()
+        .filter { it.enabled && it.kind == BrowserFilterKind.Cosmetic }
+        .groupBy(BrowserFilterRule::site, BrowserFilterRule::value)
+
     fun active(site: String) = site.isNotEmpty() && enabled && site !in exceptions
     fun selectors(site: String): List<String> = if (!active(site)) emptyList() else
-        rules.filter { it.enabled && it.site == site && it.kind == BrowserFilterKind.Cosmetic }.map { it.value }
+        selectorsBySite[site].orEmpty()
 
     fun blocks(site: String, requestUrl: String, mainFrame: Boolean): Boolean {
         if (mainFrame || !active(site)) return false
+        val custom = networkHostsBySite[site].orEmpty()
+        if (!builtIn && custom.isEmpty()) return false
         val host = BrowserFilterValidation.urlHost(requestUrl) ?: return false
         return (builtIn && containsHostOrParent(BUILT_IN_HOSTS, host)) ||
-            containsHostOrParent(networkHostsBySite[site].orEmpty(), host)
+            containsHostOrParent(custom, host)
     }
 
     companion object {
@@ -46,6 +52,7 @@ data class BrowserFilterSnapshot(
         val builtInRuleCount: Int get() = BUILT_IN_HOSTS.size
 
         private fun containsHostOrParent(blocked: Set<String>, host: String): Boolean {
+            if (blocked.isEmpty()) return false
             if (host in blocked) return true
             var dot = host.indexOf('.')
             while (dot >= 0) {

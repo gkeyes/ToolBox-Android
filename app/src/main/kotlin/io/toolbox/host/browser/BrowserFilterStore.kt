@@ -8,9 +8,16 @@ import org.json.JSONObject
 class BrowserFilterStore(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("browser_filters_v1", Context.MODE_PRIVATE)
 
-    fun read(): BrowserFilterSnapshot {
+    // SharedPreferences.apply() changes the in-process value immediately. Compare
+    // that exact value, so other browser windows and clearing data invalidate the cache.
+    private var lastEncoded: String? = null
+    private var lastRules: List<BrowserFilterRule> = emptyList()
+
+    @Synchronized
+    private fun decode(encoded: String): List<BrowserFilterRule> {
+        if (encoded == lastEncoded) return lastRules
         val rules = runCatching {
-            val array = JSONArray(prefs.getString("rules", "[]"))
+            val array = JSONArray(encoded)
             (0 until minOf(array.length(), BrowserFilterValidation.MAX_RULES)).mapNotNull { i ->
                 runCatching {
                     val row = array.getJSONObject(i)
@@ -22,19 +29,35 @@ class BrowserFilterStore(context: Context) {
                 }.getOrNull()
             }
         }.getOrDefault(emptyList())
+        lastEncoded = encoded
+        lastRules = rules
+        return rules
+    }
+
+    fun read(): BrowserFilterSnapshot {
+        val rules = decode(prefs.getString("rules", "[]") ?: "[]")
         return BrowserFilterSnapshot(
             enabled = prefs.getBoolean("enabled", true), builtIn = prefs.getBoolean("builtIn", true),
             exceptions = prefs.getStringSet("exceptions", emptySet()).orEmpty().toSet(), rules = rules,
         )
     }
 
-    fun write(snapshot: BrowserFilterSnapshot) {
+    @Synchronized
+    private fun encode(rules: List<BrowserFilterRule>): String {
+        lastEncoded?.let { if (rules == lastRules) return it }
         val rows = JSONArray()
-        snapshot.rules.forEach { rule ->
+        rules.forEach { rule ->
             rows.put(JSONObject().put("id", rule.id).put("site", rule.site).put("value", rule.value)
                 .put("kind", rule.kind.name).put("source", rule.source.name).put("enabled", rule.enabled))
         }
+        val encoded = rows.toString()
+        lastEncoded = encoded
+        lastRules = rules.toList()
+        return encoded
+    }
+
+    fun write(snapshot: BrowserFilterSnapshot) {
         prefs.edit().putBoolean("enabled", snapshot.enabled).putBoolean("builtIn", snapshot.builtIn)
-            .putStringSet("exceptions", snapshot.exceptions).putString("rules", rows.toString()).apply()
+            .putStringSet("exceptions", snapshot.exceptions).putString("rules", encode(snapshot.rules)).apply()
     }
 }

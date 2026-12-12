@@ -563,6 +563,7 @@
   const api = {
     ready: ensureReady,
     runtime: {
+      supportsFullscreen: '__TOOLBOX_ALLOW_FULLSCREEN__' === 'true',
       getState: () => call('runtime.getState').then(state => { receiveState(state); return runtimeState; }),
       onStateChanged: subscribeState,
       registerFlushHandler: handler => {

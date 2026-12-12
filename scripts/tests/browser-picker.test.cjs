@@ -111,3 +111,19 @@ test('repeated picker activation leaves a single shield and cancels navigation c
   shields[0].listeners.click({ preventDefault() { prevented = true; }, stopImmediatePropagation() { stopped = true; } });
   assert.equal(prevented, true); assert.equal(stopped, true);
 });
+
+test('saving validates the actual preview nodes even when a replacement reuses the selector', () => {
+  const f = fixture(); f.api.start(); f.tap(f.link); f.api.preview();
+  assert.equal(f.api.confirmPreview('#adlink').valid, true);
+  f.link.remove(); f.ad.append(new f.Element('a', 'adlink'));
+  assert.equal(f.api.confirmPreview('#adlink').valid, false);
+  assert.equal(f.api.state().preview, false);
+  assert.equal(f.api.state().count, 0);
+});
+test('a changed match count or a cancelled preview cannot be committed', () => {
+  const f = fixture(); f.api.start(); f.tap(f.link); f.api.preview();
+  f.ad.append(new f.Element('a', 'adlink'));
+  assert.equal(f.api.confirmPreview('#adlink').valid, false);
+  f.tap(f.text); f.api.preview(); f.api.stop();
+  assert.equal(f.api.confirmPreview('#story').valid, false);
+});

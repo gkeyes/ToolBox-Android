@@ -769,6 +769,8 @@ export interface AlarmEvent extends AlarmSummary {
 export interface ToolBoxApi {
   ready(): Promise<ReadyResult>;
   runtime: {
+    /** 当前宿主允许此工具使用视频全屏。旧宿主可能未提供此字段。 */
+    readonly supportsFullscreen?: boolean;
     getState(): Promise<RuntimePresentationState>;
     /** Replays the latest snapshot and accepts only increasing revisions in this generation. */
     onStateChanged(listener: (state: RuntimePresentationState) => void): () => void;

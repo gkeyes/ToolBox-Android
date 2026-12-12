@@ -240,14 +240,14 @@ private fun PrimaryPager(
         beyondViewportPageCount = 1,
         userScrollEnabled = userScrollEnabled && layout.isCompact,
     ) { page ->
-        val pageOffset = (
-            (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-        ).absoluteValue.coerceIn(0f, 1f)
-        val pageScale = 1f - pageOffset * 0.012f
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    val pageOffset = (
+                        (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
+                    ).absoluteValue.coerceIn(0f, 1f)
+                    val pageScale = 1f - pageOffset * 0.012f
                     alpha = 1f - pageOffset * 0.08f
                     scaleX = pageScale
                     scaleY = pageScale

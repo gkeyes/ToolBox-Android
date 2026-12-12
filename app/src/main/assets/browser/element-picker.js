@@ -12,17 +12,20 @@
     let draft = '', matches = 0, warning = '', preview = false, active = false, frame = 0, down = null;
     const own = node => node === permanent || node === temporary || node === shield || node === outline;
     const allowed = selector => typeof selector === 'string' && selector.length > 0 && selector.length <= 1024 && !/[{};@\x00\r\n]/.test(selector) && !selector.includes('/*') && !selector.includes('*/');
-    function inspect(selector) {
+    let previewNodes = [];
+    function inspect(selector, capture) {
         if (!allowed(selector)) return { valid: false, count: 0, message: '请输入有效的 CSS 选择器，不支持样式或脚本。' };
         try {
             const nodes = [...document.querySelectorAll(selector)].filter(node => !own(node));
             if (nodes.some(node => node === root || node === document.body)) return { valid: false, count: nodes.length, message: '不能隐藏整个页面，请缩小范围。' };
             if (nodes.length > 200) return { valid: false, count: nodes.length, message: '匹配超过 200 处，请缩小范围。' };
+            if (capture) capture(nodes);
             return { valid: true, count: nodes.length, message: nodes.length ? '' : '当前页面没有匹配，保存后将在匹配的页面生效。' };
         } catch (_) { return { valid: false, count: 0, message: '选择器语法无效。' }; }
     }
     function apply(list) {
-        permanent.textContent = list.filter(selector => inspect(selector).valid).map(selector => `:is(${selector}):not(html):not(body){display:none!important;}`).join('\n');
+        const css = list.filter(selector => inspect(selector).valid).map(selector => `:is(${selector}):not(html):not(body){display:none!important;}`).join('\n');
+        if (permanent.textContent !== css) permanent.textContent = css;
         if (!permanent.isConnected) root.append(permanent);
     }
     const stable = token => token.length < 70 && !/\d{4,}|[a-f\d]{10,}|^(css|jsx|sc)-/i.test(token);
@@ -63,6 +66,7 @@
     function schedulePaint() { if (!frame) frame = requestAnimationFrame(paint); }
     function pick(node) {
         if (!node || own(node) || node === root || node === document.body) return;
+        previewNodes = [];
         target = node;
         const result = candidate(node);
         draft = result.selector;
@@ -106,6 +110,7 @@
         return state();
     }
     function stop() {
+        previewNodes = [];
         active = false; preview = false; target = null; draft = ''; matches = 0; warning = ''; chain = []; depth = 0;
         temporary.textContent = ''; shield?.remove(); outline?.remove(); shield = outline = null;
         window.removeEventListener('scroll', schedulePaint, true); window.removeEventListener('resize', schedulePaint);
@@ -119,7 +124,7 @@
         try { delete window[key]; } catch (_) { window[key] = undefined; }
     }
     function state() {
-        if (target && !target.isConnected) { temporary.textContent = ''; target = null; draft = ''; matches = 0; preview = false; warning = '页面内容已变化，请重新选择。'; paint(); }
+        if (target && !target.isConnected) { chain = []; depth = 0; previewNodes = []; temporary.textContent = ''; target = null; draft = ''; matches = 0; preview = false; warning = '页面内容已变化，请重新选择。'; paint(); }
         return { active, selector: draft, count: matches, warning, preview, canShrink: depth > 0, canExpand: depth + 1 < chain.length };
     }
     function adjust(delta) {
@@ -130,12 +135,29 @@
         temporary.textContent = ''; preview = false;
         draft = selector; const check = inspect(selector); matches = check.count; warning = check.message; paint(); return state();
     }
-    function showPreview() {
-        const check = inspect(draft);
-        if (!check.valid || !check.count) { warning = check.message || '请先选择要隐藏的区域。'; return state(); }
-        preview = !preview; temporary.textContent = preview ? `:is(${draft}):not(html):not(body){display:none!important;}` : ''; paint(); return state();
+    function confirmPreview(selector) {
+        let current = [];
+        const check = inspect(selector, nodes => { current = nodes; });
+        if (active && preview && draft === selector && check.valid && current.length &&
+            current.length === previewNodes.length && current.every((node, i) => node === previewNodes[i])) return check;
+        const message = '网页内容已变化，请重新点选并预览。';
+        if (selector === draft) {
+            preview = false; previewNodes = []; temporary.textContent = ''; warning = message;
+            matches = 0; target = null; draft = ''; chain = []; depth = 0; paint();
+        }
+        return { valid: false, count: 0, message };
     }
-    window[key] = { apply, start, stop, destroy, state, adjust, edit, inspect, preview: showPreview };
+    function showPreview() {
+        previewNodes = [];
+        if (preview) { preview = false; temporary.textContent = ''; paint(); return state(); }
+        const check = inspect(draft, nodes => { previewNodes = nodes; });
+        if (!check.valid || !check.count || (target && !previewNodes.includes(target))) {
+            warning = check.message || '页面内容已变化，请重新选择。'; matches = 0; return state();
+        }
+        matches = check.count;
+        preview = true; temporary.textContent = `:is(${draft}):not(html):not(body){display:none!important;}`; paint(); return state();
+    }
+    window[key] = { apply, start, stop, destroy, state, adjust, edit, inspect, confirmPreview, preview: showPreview };
     apply(selectors);
     return true;
 })
