@@ -1235,3 +1235,99 @@ test("resume suppresses another account and rechecks a removed article before na
   await expect(page).not.toHaveURL(/article\/82/);
   expect(await page.evaluate(() => window.ToolBox.storage.get("nextflux.reading-position.v1"))).toBeNull();
 });
+
+test("mixed read and unread rows keep distinct surfaces in every palette and split-pane selection", async ({ page }) => {
+  await page.setViewportSize({ width: 696, height: 900 });
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, showFavicon: false, hideDuplicateArticles: false },
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const at = "2026-10-01T00:00:00Z";
+    const token = await db.prepareArticleSync({ syncedAt: at });
+    await db.stageArticleSync(token, [1, 2].map(id => ({
+      id, feedId: 1, title: "相同标题不挤占正文", status: id === 1 ? "unread" : "read", starred: 0,
+      published_at: at, changed_at: at, reading_time: 3, url: "https://example.test/" + id, content: "<p>预览文字依然清晰。</p>",
+    })));
+    await db.commitArticleSync(token, { feeds: [{ id: 1, title: "订阅" }], categories: [] });
+    await (await import("/src/stores/articlesStore.js")).loadArticles();
+  });
+  const read = page.locator('.article-card[data-read="true"]');
+  const unread = page.locator('.article-card:not([data-read])');
+  await expect(unread.locator(".card-unread-dot")).toBeVisible();
+  await expect(read.locator(".card-unread-dot")).toHaveCount(0);
+
+  // Normalize both rgb() and color(srgb ...) values to rendered sRGB bytes.
+  const surfaces = () => page.evaluate(() => {
+    const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const rgb = color => {
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, 1, 1);
+      return [...ctx.getImageData(0, 0, 1, 1).data].slice(0, 3);
+    };
+    const luminance = channels => channels.reduce((sum, byte, index) => {
+      const channel = byte / 255;
+      return sum + [0.2126, 0.7152, 0.0722][index] * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+    }, 0);
+    const row = document.querySelector('.article-card[data-read="true"]');
+    const fresh = document.querySelector('.article-card:not([data-read])');
+    const fill = rgb(getComputedStyle(row).backgroundColor);
+    const paper = rgb(getComputedStyle(fresh).backgroundColor);
+    const contrast = selector => {
+      const a = luminance(fill), b = luminance(rgb(getComputedStyle(row.querySelector(selector)).color));
+      return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+    };
+    return {
+      fill, paper, theme: rgb(getComputedStyle(fresh).getPropertyValue("--surface")),
+      contrast: Math.min(...[".card-title", ".card-preview", ".card-source-title", ".card-time-wrapper", ".card-reading-time"].map(contrast)),
+      shadow: getComputedStyle(row).boxShadow,
+      widths: [row, fresh].map(card => card.querySelector(".card-title").clientWidth),
+      motion: [row, row.querySelector(".card-title")].some(el => getComputedStyle(el).transitionDuration.split(",").some(s => parseFloat(s) > 0)),
+    };
+  });
+  for (const style of ["lines", "cards"]) {
+    await page.evaluate(async articleListStyle => (await import("/src/stores/settingsStore.js")).updateSettings({ articleListStyle }), style);
+    await expect(page.locator(".nextflux-article-list-page")).toHaveAttribute("data-list-style", style);
+    for (const theme of ["light", "stone", "leaf", "dark", "nord-dark"]) {
+      await page.evaluate(async name => (await import("/src/stores/themeStore.js")).setTheme(name.includes("dark") ? "dark" : "light", name), theme);
+      const result = await surfaces();
+      expect(result.paper, theme).toEqual(result.theme);
+      expect(Math.min(...result.paper.map((value, i) => value - result.fill[i])), theme).toBeGreaterThanOrEqual(12);
+      expect(result.contrast, theme).toBeGreaterThanOrEqual(4.5);
+      expect(result.shadow).toBe("none");
+      expect(result.widths[0]).toBe(result.widths[1]);
+      expect(result.motion).toBe(false);
+      if (theme.includes("dark")) expect(result.contrast).toBeLessThan(5.9);
+
+      await read.click();
+      await expect(read).toHaveClass(/is-active/);
+      const selected = await surfaces();
+      expect(selected.fill).not.toEqual(result.fill);
+      expect(selected.fill).not.toEqual(result.paper);
+      expect(selected.contrast, theme).toBeGreaterThanOrEqual(4.5);
+      if (theme === "dark") {
+        await read.hover();
+        await page.mouse.down();
+        try { expect((await surfaces()).fill).not.toEqual(selected.fill); }
+        finally { await page.mouse.up(); }
+      }
+      await page.evaluate(() => { window.location.hash = "/"; });
+      await expect(read).not.toHaveClass(/is-active/);
+      expect((await surfaces()).fill).toEqual(result.fill);
+    }
+  }
+  // Both the in-app setting and the OS preference should suppress fades.
+  await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).updateSettings({ reduceMotion: false }));
+  await expect(page.locator("html")).not.toHaveAttribute("data-reduce-motion", "true");
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  expect(await read.evaluate(row => {
+    const style = getComputedStyle(row);
+    const index = style.transitionProperty.split(", ").indexOf("background-color");
+    return index >= 0 && parseFloat(style.transitionDuration.split(", ")[index]) > 0;
+  })).toBe(true);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect((await surfaces()).motion).toBe(false);
+});

@@ -27,7 +27,10 @@
   --nf-seg-pill: rgb(255 255 255 / 0.94);
   --nf-card-radius: 26px;
   --nf-tertiary: #626976;
-  --nf-read-title: #505765;
+  --nf-read-title: #474F5D;
+  --nf-read-meta: #545D69;
+  --nf-selected-meta: #414A58;
+  --nf-read-surface: color-mix(in srgb, var(--surface) 87%, #344664);
   --nf-secondary: #6C6C70;
   --nf-star: #F29900;
   --nf-sheet-bg: #F2F2F7;
@@ -45,6 +48,9 @@
   --nf-seg-pill: rgb(255 255 255 / 0.18);
   --nf-tertiary: #A7AFBD;
   --nf-read-title: #C0C7D2;
+  --nf-read-meta: #858994;
+  --nf-selected-meta: var(--nf-secondary);
+  --nf-read-surface: color-mix(in srgb, var(--surface) 48%, black);
   --nf-secondary: #98989F;
   --nf-star: #FF9F0A;
   --nf-sheet-bg: #1C1C1E;
@@ -61,6 +67,9 @@
     --nf-seg-pill: rgb(255 255 255 / 0.18);
     --nf-tertiary: #A7AFBD;
     --nf-read-title: #C0C7D2;
+    --nf-read-meta: #858994;
+    --nf-selected-meta: var(--nf-secondary);
+    --nf-read-surface: color-mix(in srgb, var(--surface) 48%, black);
     --nf-secondary: #98989F;
     --nf-star: #FF9F0A;
     --nf-sheet-bg: #1C1C1E;
@@ -246,7 +255,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 [data-list-style="lines"] .article-card {
   padding: 13px 16px 14px;
   border-radius: 0;
-  background: var(--surface);
 }
 [data-list-style="lines"] .article-list-item.has-day .article-card {
   border-start-start-radius: var(--nf-card-radius);
@@ -268,16 +276,38 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 
 /* Style 2 · Cards: every entry its own rounded card. */
 [data-list-style="cards"] .article-list-item { padding: 0 16px 10px; }
-[data-list-style="cards"] .article-card,
-[data-list-style="cards"] .article-card[data-read="true"] {
+[data-list-style="cards"] .article-card {
   padding: 14px 16px 15px;
   border-radius: 22px;
-  background: var(--surface);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
 }
 
-.article-card.is-active,
-[data-list-style] .article-card.is-active { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); box-shadow: none; }
+/* Keep the theme's original paper for new stories. Selection tints the
+   existing read/unread surface, so both states survive in a split pane. */
+[data-theme="stone"], [data-theme="leaf"] {
+  --nf-read-surface: color-mix(in srgb, var(--surface) 89%, black);
+}
+[data-theme="nord-dark"] {
+  --nf-selected-meta: #B8BFCB;
+}
+[data-theme="nord-dark"] .article-card[data-read="true"] { --row-tint: 27%; }
+[data-list-style] .article-card {
+  --row-paper: var(--surface);
+  --row-fill: var(--row-paper);
+  background: var(--row-fill);
+  box-shadow: none;
+}
+[data-list-style] .article-card[data-read="true"] {
+  --row-paper: var(--nf-read-surface);
+  box-shadow: none;
+}
+[data-list-style] .article-card.is-active {
+  --row-fill: color-mix(in srgb, var(--accent) var(--row-tint, 16%), var(--row-paper));
+  background: var(--row-fill);
+  box-shadow: none;
+}
+[data-list-style] .article-card:active {
+  background: color-mix(in srgb, var(--ds-on-surface) 6%, var(--row-fill));
+}
 
 /* Row type: system font; the list font-size setting scales every line. */
 .article-card .card-title {
@@ -305,14 +335,19 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 .article-card[data-read="true"] .card-title { color: var(--nf-read-title); font-weight: 500; }
 .article-card.is-active .card-title { color: color-mix(in srgb, var(--accent) 22%, var(--ds-on-surface)); font-weight: 600; }
 @media (prefers-reduced-motion: no-preference) {
-  .article-card :is(.card-title, .card-preview, .card-source-title) {
+  :root:not([data-reduce-motion="true"]) .article-card :is(.card-title, .card-preview, .card-source-title) {
     transition: color 190ms var(--ds-ease-effects);
   }
-  .article-card .card-title {
+  :root:not([data-reduce-motion="true"]) .article-card .card-title {
     transition: color 190ms var(--ds-ease-effects), font-weight 220ms var(--ds-ease-effects);
   }
 }
-.article-card[data-read="true"] .card-preview { color: var(--nf-tertiary); }
+.article-card[data-read="true"] :is(.card-preview, .card-source-title, .card-time-wrapper, .card-reading-time) {
+  color: var(--nf-read-meta);
+}
+.article-card.is-active :is(.card-preview, .card-source-title, .card-time-wrapper, .card-reading-time) {
+  color: var(--nf-selected-meta);
+}
 .card-unread-dot { inline-size: 8px; block-size: 8px; background: var(--accent); }
 .article-card .card-image { border-radius: 16px; }
 .article-card .card-content > .card-image,
