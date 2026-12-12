@@ -214,7 +214,10 @@ internal class BrowserWebViewFactory(
 
             override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
                 if (view !== state.webView) return
-                validBrowserUrl(url)?.let { state.address = it }
+                validBrowserUrl(url)?.let {
+                    if (it != state.address) state.finding = false
+                    state.address = it
+                }
                 filters.historyChanged(url)
                 host.updateNavigation(view)
             }
@@ -324,6 +327,8 @@ internal class BrowserWebViewFactory(
                     callback.onCustomViewHidden()
                     return
                 }
+                state.finding = false
+                state.menu = false
                 state.fullScreenCallback = callback
                 state.fullScreenView = view
                 host.setFullscreenSystemBars(hidden = true)

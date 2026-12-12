@@ -1,8 +1,10 @@
 package io.toolbox.host.browser
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.toolbox.core.ui.component.ToolBoxIconKey
+import io.toolbox.core.ui.component.ToolBoxMotion
 import io.toolbox.core.ui.component.ToolBoxTextButton
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 
@@ -27,6 +30,7 @@ internal interface BrowserScreenActions {
     fun reload()
     fun performLoadAction()
     fun traverseHistory(forward: Boolean)
+    fun jumpToHistory(entry: BrowserHistoryEntry) = Unit
     fun share()
     fun openSystemBrowser()
     fun copyAddress()
@@ -56,11 +60,10 @@ internal fun BrowserScreen(
     LaunchedEffect(lightSystemBars) {
         actions.applySystemBarAppearance(lightSystemBars)
     }
-    val findAvailable = state.webView != null && !state.clearing && !state.interaction.unresponsive &&
-        !state.interaction.restarting && state.fullScreenView == null && state.error == null
+    val findAvailable = state.canFind
     LaunchedEffect(findAvailable) { if (!findAvailable) state.finding = false }
-    val chromeLocked = hasBrowserPrompt() || state.fullScreenView != null || state.finding || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
-        state.fullAddress || state.clearConfirmation || filters.sheet || filters.picker.active ||
+    val chromeLocked = hasBrowserPrompt() || state.fullScreenView != null || state.hasOpenPanel ||
+        filters.sheet || filters.picker.active ||
         state.interaction.showRecoveryPrompt || state.error != null
     LaunchedEffect(chromeLocked) {
         if (chromeLocked) state.chrome.show()
@@ -113,9 +116,20 @@ internal fun BrowserScreen(
                     // Only the address bar reserves page space. Filter glass floats over the page;
                     // opening/closing it must not resize the WebView and move the selected advert.
                     if (state.fullScreenView == null) {
-                        Box(Modifier.onSizeChanged { bottomBarHeight = it.height }) {
-                            val page = state.webView
-                            if (state.finding && page != null) {
+                        val page = state.webView
+                        val locating = state.finding && page != null
+                        val target = if (locating) 1f else 0f
+                        val findMotion by animateFloatAsState(target, ToolBoxMotion.effects(), label = "browser find")
+                        // Retire the old controls immediately so a hidden field never owns the IME.
+                        // Animate the new toolbar on its own layer without resizing the page.
+                        Box(
+                            Modifier.onSizeChanged { bottomBarHeight = it.height }.graphicsLayer {
+                                val offset = target - findMotion
+                                translationY = offset * 8.dp.toPx()
+                                alpha = 1f - kotlin.math.abs(offset) * 0.45f
+                            },
+                        ) {
+                            if (locating && page != null) {
                                 BrowserFindBar(state, page) { state.finding = false }
                             } else {
                                 BrowserBottomBar(state, filters, actions)
@@ -142,31 +156,41 @@ internal fun BrowserScreen(
     }
     if (state.clearConfirmation) BrowserClearDataDialog(state, actions)
     // Avoid stacked dialogs and background-window prompts; a recovery callback removes this immediately.
-    if (state.interaction.showRecoveryPrompt && state.resumed && !hasBrowserPrompt() && !state.finding && !state.menu && !state.mediaDiagnosticsSheet && !state.userAgentSheet &&
-        !state.fullAddress && !state.clearConfirmation && !filters.sheet && !filters.picker.active) {
+    if (state.interaction.showRecoveryPrompt && state.resumed && !hasBrowserPrompt() && !state.hasOpenPanel &&
+        !filters.sheet && !filters.picker.active) {
         BrowserRecoveryDialog(state, actions)
     }
 }
 
 @Composable
 private fun BrowserLoadProgress(state: BrowserUiState) {
-    val colors = ToolBoxThemeTokens.colors
-    Box(Modifier.fillMaxWidth().height(2.dp)) {
-        val showProgress = state.interaction.loading && state.loadProgress in 0..99
-        // Progress glides between WebView updates instead of jumping in steps.
-        val progress = androidx.compose.animation.core.animateFloatAsState(
-            targetValue = if (showProgress) (state.loadProgress / 100f).coerceAtLeast(0.02f) else 0f,
-            animationSpec = io.toolbox.core.ui.component.ToolBoxMotion.effects(),
-            label = "browser load progress",
-        )
-        if (showProgress) {
-            Box(Modifier.fillMaxSize().drawBehind {
-                val filled = size.width * progress.value.coerceIn(0f, 1f)
-                val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - filled else 0f
-                drawRect(colors.primary, topLeft = androidx.compose.ui.geometry.Offset(start, 0f), size = size.copy(width = filled))
-            })
+    val tint = ToolBoxThemeTokens.colors.primary
+    val progress = remember { Animatable(0f) }
+    val opacity = remember { Animatable(0f) }
+    val percent = state.loadProgress
+    val loading = state.interaction.loading
+    val interrupted = state.interaction.stoppedByUser || state.error != null
+    LaunchedEffect(loading, percent, interrupted) {
+        if (loading) {
+            val fraction = (percent / 100f).coerceIn(0.02f, 1f)
+            if (percent == 0 || progress.targetValue == 1f) progress.snapTo(0f)
+            opacity.snapTo(1f)
+            progress.animateTo(fraction, ToolBoxMotion.effects())
+        } else if (opacity.value > 0f) {
+            // A completed load travels to the edge before fading. A stop simply fades in place.
+            if (!interrupted && percent == 100) {
+                progress.animateTo(1f, tween(110, easing = ToolBoxMotion.StandardEasing))
+            }
+            opacity.animateTo(0f, tween(150, easing = ToolBoxMotion.StandardEasing))
+            progress.snapTo(0f)
         }
     }
+    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
+        if (opacity.value <= 0f) return@drawBehind
+        val filled = size.width * progress.value.coerceIn(0f, 1f)
+        val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - filled else 0f
+        drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(start, 0f), size = size.copy(width = filled), alpha = opacity.value)
+    })
 }
 
 @Composable

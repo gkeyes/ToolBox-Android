@@ -1,6 +1,7 @@
 package io.toolbox.host.browser
 
 import android.net.Uri
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.toolbox.core.ui.component.ToolBoxIcon
 import io.toolbox.core.ui.component.ToolBoxIconKey
+import io.toolbox.core.ui.component.ToolBoxMotion
 import io.toolbox.core.ui.component.ToolBoxText
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import io.toolbox.core.ui.component.toolBoxClearGlass
@@ -75,12 +77,14 @@ private fun BrowserRefreshButton(
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        ToolBoxIcon(
-            if (loading) ToolBoxIconKey.Stop else ToolBoxIconKey.Refresh,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = tint,
-        )
+        Crossfade(loading, animationSpec = ToolBoxMotion.effects(), label = "browser load action") { stopping ->
+            ToolBoxIcon(
+                if (stopping) ToolBoxIconKey.Stop else ToolBoxIconKey.Refresh,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = tint,
+            )
+        }
     }
 }
 
@@ -91,7 +95,7 @@ private fun BrowserRefreshButton(
 @Composable
 internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterController, actions: BrowserScreenActions) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
-    val canInteract = !state.clearing && !state.interaction.unresponsive && !state.interaction.restarting
+    val canInteract = state.canInteract
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp).height(52.dp)
             .testTag("browser_toolbar"),
@@ -112,7 +116,7 @@ internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterContr
         }
         BrowserAddressCapsule(state, filters, actions, canInteract, Modifier.weight(1f))
         if (wide) {
-            BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = canInteract && !filters.picker.active && state.webView != null && state.error == null) {
+            BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = state.canFind && !filters.picker.active) {
                 state.finding = true
             }
             BrowserGlassCircle(ToolBoxIconKey.Share, "分享", enabled = canInteract, onClick = actions::share)
@@ -194,9 +198,14 @@ private fun BrowserAddressCapsule(
                 }
             }
         }
+        val addressTouch = remember { MutableInteractionSource() }
         Row(
             Modifier.weight(1f).fillMaxHeight()
-                .clickable(role = Role.Button, onClickLabel = "查看完整地址", onClick = { state.fullAddress = true })
+                .toolBoxGlassPress(addressTouch, shape = RoundedCornerShape(18.dp))
+                .clickable(
+                    interactionSource = addressTouch, indication = null, role = Role.Button,
+                    onClickLabel = "查看完整地址", onClick = { state.fullAddress = true },
+                )
                 .padding(horizontal = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
@@ -257,7 +266,7 @@ private fun BrowserAddressCapsule(
                 else -> "重新加载"
             },
             enabled = action != BrowserLoadAction.Disabled,
-            loading = state.interaction.loading,
+            loading = action == BrowserLoadAction.Stop,
             onClick = actions::performLoadAction,
         )
     }

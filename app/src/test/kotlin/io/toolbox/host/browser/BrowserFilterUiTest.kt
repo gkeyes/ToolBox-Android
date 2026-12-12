@@ -59,6 +59,8 @@ class BrowserFilterUiTest {
         compose.onNodeWithContentDescription("收起操作条").assertDoesNotExist()
         compose.onNodeWithText("保存").assertIsDisplayed().assertIsNotEnabled()
         compose.onNodeWithText("预览").performScrollTo().performClick()
+        compose.onNodeWithText("缩小").assertIsNotEnabled()
+        compose.onNodeWithText("扩大").assertIsNotEnabled()
         compose.onNodeWithText("保存").assertIsDisplayed().assertIsEnabled().performClick()
         compose.runOnIdle { assertEquals(1, saveCount) }
 

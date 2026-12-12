@@ -8,14 +8,23 @@ import io.toolbox.host.HostImportConfirmationKind
 import io.toolbox.host.HostImportResult
 import io.toolbox.host.HostPackageOperations
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import java.io.File
 
 internal enum class ToolRowState { UPDATE, CURRENT, NOT_INSTALLED }
@@ -93,7 +102,21 @@ internal class UpdateViewModel(
     private val mutableState = MutableStateFlow(UpdateUiState(installed = repository.installedBuild))
     val state: StateFlow<UpdateUiState> = mutableState.asStateFlow()
     private var installedTools: List<InstalledTool> = emptyList()
+    // Hold a permit through staging and cleanup so a slow installer never leaves a queue of files.
+    private val toolSlots = Semaphore(2)
     private val toolMutations = Mutex()
+    private val feedReads = mutableMapOf<UpdateChannel, Deferred<ChannelFeed>>()
+
+    // All callers run on Main. A manual refresh and stale assets from the same release
+    // may need the same feed. Only share overlapping requests, never cache a failed read.
+    private suspend fun readFeed(channel: UpdateChannel): ChannelFeed {
+        val read = feedReads.getOrPut(channel) { viewModelScope.async { repository.fetch(channel) } }
+        return try {
+            read.await()
+        } finally {
+            if (feedReads[channel] === read) feedReads.remove(channel)
+        }
+    }
 
     init {
         viewModelScope.launch {
@@ -118,7 +141,7 @@ internal class UpdateViewModel(
         mutableState.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
             val result = try {
-                Result.success(repository.fetch(channel))
+                Result.success(readFeed(channel))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -162,17 +185,19 @@ internal class UpdateViewModel(
     fun downloadApp() {
         val feed = mutableState.value.feed ?: return
         val app = feed.app ?: return
-        if (AppProgressKey in mutableState.value.progress) return
+        if (AppProgressKey in mutableState.value.progress || mutableState.value.pendingApk != null) return
+        if (mutableState.value.appState == AppUpdateState.DOWNGRADE) return
         setProgress(AppProgressKey, 0f)
         viewModelScope.launch {
             try {
                 // During CI's swap the test feed falls back to the stable APK, and an older overlapping
                 // run can publish last; take neither as the replacement.
-                val file = downloadCurrent(feed.channel, app.asset, AppProgressKey) { fresh ->
+                var minimum = app
+                val file = downloadCurrent(feed.channel, app.asset, { setProgress(AppProgressKey, it) }) { fresh ->
                     fresh.app?.takeIf { replacement ->
                         (fresh.channel != UpdateChannel.TEST || replacement.asset.name.endsWith("-dev.apk")) &&
-                            UpdateFeedParser.isNotOlder(replacement, app)
-                    }?.asset
+                            UpdateFeedParser.isNotOlder(replacement, minimum)
+                    }?.also { minimum = it }?.asset
                 }
                 mutableState.update { it.copy(pendingApk = file) }
             } catch (cancelled: CancellationException) {
@@ -195,7 +220,7 @@ internal class UpdateViewModel(
     fun installTool(slug: String) {
         val row = mutableState.value.tools.firstOrNull { it.available.slug == slug } ?: return
         val channel = mutableState.value.feed?.channel ?: return
-        if (slug in mutableState.value.progress) return
+        if (row.state == ToolRowState.CURRENT || slug in mutableState.value.progress) return
         setProgress(slug, null)
         viewModelScope.launch {
             val message = installOne(channel, row)
@@ -209,9 +234,12 @@ internal class UpdateViewModel(
         val rows = mutableState.value.updatableTools.filter { it.available.slug !in mutableState.value.progress }
         val channel = mutableState.value.feed?.channel ?: return
         if (rows.isEmpty()) return
-        rows.forEach { setProgress(it.available.slug, null) }
+        val queued = rows.associate { it.available.slug to null }
+        mutableState.update { it.copy(progress = it.progress + queued) }
         viewModelScope.launch {
-            val failures = rows.mapNotNull { row -> installOne(channel, row)?.let { "${row.name}：$it" } }
+            val failures = rows.map { row ->
+                async { installOne(channel, row)?.let { "${row.name}：$it" } }
+            }.awaitAll().filterNotNull()
             mutableState.update {
                 val result = if (failures.isEmpty()) {
                     UpdateMessage("已更新 ${rows.size} 个小工具", success = true)
@@ -225,33 +253,24 @@ internal class UpdateViewModel(
 
     /** Returns an error message, or null on success. */
     private suspend fun installOne(channel: UpdateChannel, row: ToolUpdateRow): String? = try {
-        toolMutations.withLock {
+        toolSlots.withPermit {
             val slug = row.available.slug
-            val file = downloadCurrent(channel, row.available.asset, slug) { feed ->
-                feed.tools.firstOrNull { it.slug == slug && compareVersions(it.version, row.available.version) >= 0 }?.asset
+            var minimum = row.available.version
+            // Tool rows show a busy indicator only. Avoid publishing percentage changes
+            // for each in-flight package to the whole update screen.
+            val file = downloadCurrent(channel, row.available.asset) { feed ->
+                feed.tools.firstOrNull { it.slug == slug && compareVersions(it.version, minimum) >= 0 }
+                    ?.also { minimum = it.version }?.asset
             }
-            setProgress(slug, null)
             try {
-                when (val result = packages.importPackage(FilePackageInput(file))) {
-                    is HostImportResult.Installed -> null
-                    HostImportResult.Cancelled -> "已取消"
-                    is HostImportResult.Failed -> result.message
-                    is HostImportResult.ConfirmationRequired -> {
-                        val confirmation = result.confirmation
-                        if (confirmation.kind == HostImportConfirmationKind.UPDATE) {
-                            when (val confirmed = packages.confirmImport(confirmation.id)) {
-                                is HostImportResult.Installed -> null
-                                is HostImportResult.Failed -> confirmed.message
-                                else -> "更新未完成"
-                            }
-                        } else {
-                            packages.cancelImport(confirmation.id)
-                            "已安装版本不低于 ${confirmation.incomingVersionName}"
-                        }
-                    }
+                // A second import invalidates the first pending confirmation. Keep the
+                // entire import + decision inside the lock, but no network I/O or backoff.
+                toolMutations.withLock {
+                    currentCoroutineContext().ensureActive()
+                    importTool(file, row.available.toolId)
                 }
             } finally {
-                file.delete()
+                file.discardUpdateDownload()
             }
         }
     } catch (cancelled: CancellationException) {
@@ -262,6 +281,31 @@ internal class UpdateViewModel(
         clearProgress(row.available.slug)
     }
 
+    private suspend fun importTool(file: File, expectedId: String): String? =
+        when (val result = packages.importPackage(FilePackageInput(file))) {
+            is HostImportResult.Installed -> null
+            HostImportResult.Cancelled -> "已取消"
+            is HostImportResult.Failed -> result.message
+            is HostImportResult.ConfirmationRequired -> {
+                val confirmation = result.confirmation
+                try {
+                    when {
+                        confirmation.toolId != expectedId -> "工具包与所选工具不符"
+                        confirmation.kind != HostImportConfirmationKind.UPDATE ->
+                            "已安装版本不低于 ${confirmation.incomingVersionName}"
+                        else -> when (val confirmed = packages.confirmImport(confirmation.id)) {
+                            is HostImportResult.Installed -> null
+                            is HostImportResult.Failed -> confirmed.message
+                            else -> "更新未完成"
+                        }
+                    }
+                } finally {
+                    // Like installBundledExamples, discard any unconsumed staging area.
+                    withContext(NonCancellable) { packages.cancelImport(confirmation.id) }
+                }
+            }
+        }
+
     /**
      * The test channel is republished on every merge to main, so an asset can be replaced while it
      * downloads. Then read [channel]'s feed again and download what it offers now, up to
@@ -270,28 +314,28 @@ internal class UpdateViewModel(
     private suspend fun downloadCurrent(
         channel: UpdateChannel,
         asset: ReleaseAsset,
-        key: String,
+        onProgress: (Float?) -> Unit = {},
         pick: (ChannelFeed) -> ReleaseAsset?,
     ): File {
         var current = asset
         var reads = 0
         while (true) {
             try {
-                return repository.download(current) { setProgress(key, it) }
+                return repository.download(current, onProgress)
             } catch (stale: StaleAssetException) {
                 var fresh: ReleaseAsset? = null
                 while (fresh == null && reads < StaleRetryAttempts) {
                     if (reads > 0) delay(StaleRetryDelayMs)
                     reads++
-                    val feed = repository.fetch(channel)
-                    mutableState.update {
+                    val feed = readFeed(channel)
+                    // Do not publish a transient fallback while a newer asset is being replaced.
+                    fresh = pick(feed)
+                    if (fresh != null) mutableState.update {
                         if (it.channel == channel) it.copy(feed = feed, tools = toolRows(feed, installedTools)) else it
                     }
-                    // The same asset may be back after the swap (a rerun publishes identical bytes), so retry it too.
-                    fresh = pick(feed)
                 }
                 current = fresh ?: throw stale
-                setProgress(key, 0f)
+                onProgress(0f)
             }
         }
     }

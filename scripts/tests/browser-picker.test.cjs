@@ -127,3 +127,58 @@ test('a changed match count or a cancelled preview cannot be committed', () => {
   f.tap(f.text); f.api.preview(); f.api.stop();
   assert.equal(f.api.confirmPreview('#story').valid, false);
 });
+
+test('preview locks the target until the user explicitly returns', () => {
+  const f = fixture(); f.api.start(); f.tap(f.link); f.api.preview();
+  assert.equal(f.tap(f.text).selector, '#adlink');
+  assert.equal(f.api.adjust(1).selector, '#adlink');
+  assert.equal(f.api.confirmPreview('#adlink').valid, true);
+  assert.equal(f.api.preview().preview, false);
+  assert.equal(f.tap(f.text).selector, '#story');
+  assert.equal(f.tap(f.body).selector, '');
+});
+test('scrolling back to the starting point, pinching and secondary clicks do not select', () => {
+  const f = fixture(); f.api.start();
+  const events = f.root.children.find(el => el['aria-label']).listeners;
+  const tap = { clientX: 0, clientY: 0, pointerId: 1, stopImmediatePropagation() {} };
+  events.pointerdown(tap); events.pointermove({ ...tap, clientY: 50 }); events.pointerup(tap);
+  assert.equal(f.api.state().count, 0);
+  events.pointerdown(tap); events.pointerdown({ ...tap, isPrimary: false, pointerId: 2 }); events.pointerup(tap);
+  assert.equal(f.api.state().count, 0);
+  events.pointerdown({ ...tap, button: 2 }); events.pointerup(tap);
+  assert.equal(f.api.state().count, 0);
+});
+test('reuse checks the actual document and styles, including after a page rewrites them', () => {
+  const f = fixture();
+  const doc = f.context.document;
+  const originalQuery = doc.querySelectorAll;
+  let scans = 0;
+  doc.querySelectorAll = selector => { scans++; return originalQuery(selector); };
+  f.api.apply(['#advert']);
+  assert.equal(scans, 1);
+  assert.equal(f.api.current('news.example'), true);
+  assert.equal(f.api.current('other.example'), false);
+  assert.equal(scans, 1);
+  const style = f.root.children.find(item => item.localName === 'style');
+  style.textContent = '';
+  assert.equal(f.api.current('news.example'), false);
+  f.install('picker', ['#advert'], 'news.example');
+  assert.match(style.textContent, /#advert/);
+  style.remove();
+  assert.equal(f.api.current('news.example'), false);
+  f.install('picker', ['#advert'], 'news.example');
+  assert.equal(f.window.picker.current('news.example'), true);
+  assert.equal(f.root.children.filter(item => item.localName === 'style').length, 2);
+  doc.readyState = 'complete';
+  assert.equal(f.window.picker.current('news.example'), false);
+});
+test('one unique tap scans once, preview and commit still revalidate separately', () => {
+  const f = fixture();
+  const doc = f.context.document;
+  const originalQuery = doc.querySelectorAll;
+  let scans = 0;
+  doc.querySelectorAll = selector => { scans++; return originalQuery(selector); };
+  f.api.start(); f.tap(f.link); assert.equal(scans, 1);
+  f.api.preview(); assert.equal(scans, 2);
+  f.api.confirmPreview('#adlink'); assert.equal(scans, 3);
+});

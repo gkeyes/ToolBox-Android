@@ -43,6 +43,9 @@ internal class BrowserUiState {
         pageMessage = message
         errorIsNotice = true
     }
+    val canInteract: Boolean get() = !clearing && !interaction.unresponsive && !interaction.restarting
+    val canFind: Boolean get() = webView != null && canInteract && fullScreenView == null && error == null
+    val hasOpenPanel: Boolean get() = finding || menu || mediaDiagnosticsSheet || userAgentSheet || fullAddress || clearConfirmation
     var finding by mutableStateOf(false)
     var menu by mutableStateOf(false)
     var mediaDiagnosticsSheet by mutableStateOf(false)

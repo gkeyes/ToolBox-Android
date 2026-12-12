@@ -84,6 +84,7 @@ class BrowserActivity : ComponentActivity() {
         override fun reload() = this@BrowserActivity.reload()
         override fun performLoadAction() = this@BrowserActivity.performLoadAction()
         override fun traverseHistory(forward: Boolean) = this@BrowserActivity.traverseHistory(forward)
+        override fun jumpToHistory(entry: BrowserHistoryEntry) = this@BrowserActivity.jumpToHistory(entry)
         override fun share() = this@BrowserActivity.share()
         override fun openSystemBrowser() = this@BrowserActivity.openSystemBrowser()
         override fun copyAddress() = this@BrowserActivity.copyAddress()
@@ -174,8 +175,8 @@ class BrowserActivity : ComponentActivity() {
     private fun browserChromeLocked(): Boolean {
         val imeVisible = ViewCompat.getRootWindowInsets(window.decorView)
             ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-        return hasBrowserPrompt || imeVisible || state.fullScreenView != null || state.finding || state.menu || state.mediaDiagnosticsSheet || state.userAgentSheet ||
-            state.fullAddress || state.clearConfirmation || filters.sheet || filters.picker.active ||
+        return hasBrowserPrompt || imeVisible || state.fullScreenView != null || state.hasOpenPanel ||
+            filters.sheet || filters.picker.active ||
             state.interaction.showRecoveryPrompt || state.error != null
     }
 
@@ -342,6 +343,19 @@ class BrowserActivity : ComponentActivity() {
         }
     }
 
+    private fun jumpToHistory(entry: BrowserHistoryEntry) {
+        val page = state.webView ?: return
+        if (!state.canInteract || state.fullScreenView != null || filters.picker.active) return
+        val stack = page.copyBackForwardList()
+        val target = if (entry.index in 0 until stack.size) stack.getItemAtIndex(entry.index)?.url else null
+        if (!entry.matches(stack.currentIndex, stack.currentItem?.url, target) || !page.canGoBackOrForward(entry.steps)) {
+            updateNavigation(page)
+            return unsupported("浏览记录已变化，请重新选择。")
+        }
+        prepareNavigation(page)
+        page.goBackOrForward(entry.steps)
+    }
+
     private fun cancelPageRequests(page: WebView) {
         capabilities.cancelPage(page)
         navigation.cancelPage(page)
@@ -438,7 +452,11 @@ class BrowserActivity : ComponentActivity() {
     private fun destroyPage(page: WebView) {
         cancelPageRequests(page)
         filters.detach(page)
-        if (page === state.webView) state.webView = null
+        if (page === state.webView) {
+            state.finding = false
+            state.menu = false
+            state.webView = null
+        }
         page.setWebViewRenderProcessClient(null as WebViewRenderProcessClient?)
         (page.parent as? ViewGroup)?.removeView(page)
         page.destroy()

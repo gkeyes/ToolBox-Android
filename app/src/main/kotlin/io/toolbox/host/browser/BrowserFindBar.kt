@@ -13,6 +13,9 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -26,6 +29,7 @@ import io.toolbox.core.ui.component.ToolBoxText
 import io.toolbox.core.ui.component.toolBoxClearGlass
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** One WebView, one search. Neither the query nor the results survive navigation. */
 @Composable
@@ -35,8 +39,18 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
     var query by remember(page) { mutableStateOf("") }
     var index by remember(page, query) { mutableIntStateOf(0) }
     var count by remember(page, query) { mutableIntStateOf(-1) }
-    LaunchedEffect(page) { focus.requestFocus() }
-    DisposableEffect(page, query) {
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val window = LocalWindowInfo.current
+    LaunchedEffect(page) {
+        // The More dialog can still own the input connection when this field first appears.
+        snapshotFlow { window.isWindowFocused }.first { it }
+        if (state.webView === page && state.finding) {
+            focus.requestFocus()
+            keyboard?.show()
+        }
+    }
+    DisposableEffect(page) {
         onDispose {
             if (state.webView === page) {
                 page.setFindListener(null)
@@ -45,16 +59,23 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
         }
     }
     LaunchedEffect(page, query) {
-        if (query.isBlank()) return@LaunchedEffect
-        delay(180)
         if (state.webView !== page || !state.finding) return@LaunchedEffect
+        val expected = query
+        page.setFindListener(null)
+        page.clearMatches()
+        if (expected.isBlank()) return@LaunchedEffect
+        delay(180)
+        if (state.webView !== page || !state.finding || query != expected) return@LaunchedEffect
         page.setFindListener { ordinal, total, done ->
-            if (done) {
+            if (done && state.webView === page && state.finding && query == expected) {
                 index = if (total > 0) ordinal + 1 else 0
                 count = total
             }
         }
-        page.findAllAsync(query)
+        page.findAllAsync(expected)
+    }
+    fun move(forward: Boolean) {
+        if (state.webView === page && state.finding && count > 0) page.findNext(forward)
     }
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp)
@@ -74,12 +95,15 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
             BasicTextField(
                 value = query,
                 onValueChange = { query = it },
-                modifier = Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = "在页面中查找" },
+                modifier = Modifier.weight(1f).heightIn(min = 44.dp).focusRequester(focus).semantics { contentDescription = "在页面中查找" },
                 textStyle = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary),
                 cursorBrush = SolidColor(colors.primary),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { if (count > 0) page.findNext(true) }),
+                keyboardActions = KeyboardActions(onSearch = {
+                    keyboard?.hide()
+                    move(true)
+                }),
                 decorationBox = { field ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) ToolBoxText("查找文字", maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -94,8 +118,12 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
                 maxLines = 1, overflow = TextOverflow.Ellipsis, style = ToolBoxThemeTokens.textStyles.metadata,
             )
         }
-        BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "上一个匹配", Modifier.rotate(180f), size = 44.dp, enabled = count > 0) { page.findNext(false) }
-        BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "下一个匹配", size = 44.dp, enabled = count > 0) { page.findNext(true) }
-        BrowserGlassCircle(ToolBoxIconKey.Close, "退出查找", size = 44.dp, onClick = close)
+        BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "上一个匹配", Modifier.rotate(180f), size = 44.dp, enabled = count > 0) { move(false) }
+        BrowserGlassCircle(ToolBoxIconKey.ChevronDown, "下一个匹配", size = 44.dp, enabled = count > 0) { move(true) }
+        BrowserGlassCircle(ToolBoxIconKey.Close, "退出查找", size = 44.dp) {
+            focusManager.clearFocus(force = true)
+            keyboard?.hide()
+            close()
+        }
     }
 }

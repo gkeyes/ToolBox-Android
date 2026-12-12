@@ -1,5 +1,7 @@
 package io.toolbox.host.update
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
@@ -33,6 +35,42 @@ class UpdateDownloadTest {
         assertEquals("apk", first.readText())
         assertEquals("apk", second.readText())
         assertTrue(second.name.endsWith(".apk"))
+    }
+
+    @Test fun progressIsPublishedAtMostOncePerVisiblePercent() = runBlocking {
+        val bytes = ByteArray(10 * 1024 * 1024)
+        val client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
+                .code(200).message("OK").body(bytes.toResponseBody()).build()
+        }.build()
+        val updates = mutableListOf<Int>()
+        val downloaded = UpdateRepository(RuntimeEnvironment.getApplication(), client)
+            .download(asset.copy(size = bytes.size.toLong())) { updates += (it!! * 100).toInt() }
+        try {
+            assertEquals(updates.distinct().sorted(), updates)
+            assertEquals(100, updates.last())
+            assertTrue(updates.size <= 101)
+        } finally {
+            downloaded.delete()
+        }
+    }
+
+    @Test fun cancellationDuringDownloadDeletesTheUnclaimedFile() = runBlocking {
+        val verified = repository.download(asset)
+        val previous = verified.parentFile!!.list()!!.toSet()
+        val writing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val worker = launch {
+            repository.download(asset) {
+                writing.complete(Unit)
+                runBlocking { release.await() }
+            }
+        }
+        writing.await()
+        worker.cancel()
+        release.complete(Unit)
+        worker.join()
+        assertEquals(previous, verified.parentFile!!.list()!!.toSet())
     }
 
     @Test fun interruptedOrTruncatedDownloadLeavesOnlyTheVerifiedFile() {

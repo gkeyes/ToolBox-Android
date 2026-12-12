@@ -94,6 +94,39 @@ class BrowserFilterPersistenceTest {
     }
 
     @Test
+    fun cachedRulesRepairLostStylesAndUndoNeverOverwritesAnotherWindow() {
+        val rule = BrowserFilterRule(site = FixtureHost, value = "#advert")
+        val secondWindow = BrowserFilterStore(context)
+        secondWindow.write(BrowserFilterSnapshot(rules = listOf(rule)))
+        val current = openPage()
+        current.assertHidden("advert")
+        // A page may remove the injected style while leaving its JS context alive.
+        assertEquals("true", current.evaluate("""
+            (() => {
+              const style = [...document.querySelectorAll('style')].find(el => el.textContent.includes(':is(#advert)'));
+              if (!style) return false;
+              style.remove();
+              return true;
+            })()
+        """.trimIndent()))
+        current.assertVisible("advert")
+        current.onMain { applyToPage() }
+        current.assertHidden("advert")
+        current.onMain { delete(rule) }
+        current.assertVisible("advert")
+        current.onMain { undoLast() }
+        current.assertHidden("advert")
+        current.onMain { delete(rule) }
+        val otherRule = BrowserFilterRule(site = FixtureHost, value = "#other")
+        val changed = BrowserFilterSnapshot(builtIn = false, rules = listOf(otherRule))
+        secondWindow.write(changed)
+        current.onMain { undoLast() }
+        assertEquals(changed, current.onMain { snapshot })
+        assertEquals(changed, BrowserFilterStore(context).read())
+        current.assertVisible("advert")
+    }
+
+    @Test
     fun pickerSelectionPreviewAndSavePersistTheActualChosenRegion() {
         var current = openPage()
         current.onMain {

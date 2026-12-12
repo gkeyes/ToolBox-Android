@@ -1,12 +1,17 @@
 package io.toolbox.host.browser
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -17,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -59,7 +66,7 @@ fun BrowserFilterControls(filters: BrowserFilterController, resumed: Boolean) {
         // Touch release requests an immediate read. Only keep a slow fallback for DOM changes.
         if (state.active && resumed) while (true) { filters.poll(); delay(1800) }
     }
-    androidx.compose.animation.AnimatedVisibility(
+    AnimatedVisibility(
         visible = state.active,
         enter = fadeIn(ToolBoxMotion.effects()) + slideInVertically(initialOffsetY = { it / 5 }),
         exit = fadeOut(ToolBoxMotion.effects()),
@@ -74,7 +81,7 @@ fun BrowserFilterControls(filters: BrowserFilterController, resumed: Boolean) {
             onClose = filters::stopPicker,
         )
     }
-    filters.notice?.let { notice ->
+    if (!filters.sheet) filters.notice?.let { notice ->
         BrowserFilterNoticeBar(notice.message, filters.canUndo, filters::undoLast, filters::dismissNotice)
     }
 }
@@ -116,8 +123,8 @@ internal fun BrowserFilterPickerBar(
                     liveRegion = LiveRegionMode.Polite
                 },
             )
-            BrowserFilterAction("缩小", onShrink, enabled = state.canShrink && !saving)
-            BrowserFilterAction("扩大", onExpand, enabled = state.canExpand && !saving)
+            BrowserFilterAction("缩小", onShrink, enabled = state.canShrink && !state.preview && !saving)
+            BrowserFilterAction("扩大", onExpand, enabled = state.canExpand && !state.preview && !saving)
             BrowserFilterAction(if (state.preview) "返回" else "预览", onPreview, enabled = state.count > 0 && !saving, primary = !state.preview)
         }
         BrowserFilterAction("保存", onSave, enabled = state.preview && state.count > 0 && !saving, primary = state.preview)
@@ -152,7 +159,8 @@ private fun BrowserFilterAction(
     val height = maxOf(44.dp, with(LocalDensity.current) { labelStyle.lineHeight.toDp() } + 12.dp)
     ToolBoxGlassCapsule(
         onClick = onClick,
-        modifier = modifier.widthIn(min = 44.dp).background(tint, RoundedCornerShape(50)),
+        modifier = modifier.widthIn(min = 44.dp),
+        surface = tint.compositeOver(toolBoxClearGlassFill()),
         enabled = enabled,
         height = height,
         contentPadding = PaddingValues(horizontal = 8.dp),
@@ -191,6 +199,7 @@ private fun filterGlassModifier(): Modifier = Modifier
         // The panel floats over arbitrary web content; use the shared legible panel tint,
         // while its buttons keep their lighter glass wash.
         tint = ToolBoxThemeTokens.materials.overlayFill,
+        shadowEnabled = false,
         solidEdge = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
     )
     .padding(6.dp)
@@ -216,6 +225,10 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
             it.site.contains(needle, ignoreCase = true) || it.value.contains(needle, ignoreCase = true)
         }
     }
+    val ruleScroll = key(screen, site) { rememberLazyListState() }
+    LaunchedEffect(search) {
+        if (search.isNotBlank()) ruleScroll.scrollToItem(0)
+    }
     val closeOrBack = {
         when {
             editing != null -> editing = null
@@ -238,7 +251,90 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                     ToolBoxGlassIconButton(ToolBoxIconKey.Close, "关闭广告过滤", { filters.sheet = false })
                 }
             }
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Keep undo in reach even when a rule is deleted far down a long list.
+            if (editing == null && !resetConfirm) filters.notice?.let { message ->
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 6.dp).heightIn(min = 44.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolBoxText(message.message, Modifier.weight(1f), style = ToolBoxThemeTokens.textStyles.metadata,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (filters.canUndo) ToolBoxTextButton("撤销上次操作", filters::undoLast, outlined = false)
+                }
+            }
+            if (editing == null && !resetConfirm && screen != "home") {
+                val allSites = screen == "all"
+                val groups = remember(matchingRules, site, allSites) {
+                    if (!allSites) listOf(site to matchingRules)
+                    else matchingRules.groupBy { it.site }.toList().sortedWith(
+                        compareByDescending<Pair<String, List<BrowserFilterRule>>> { it.first == site }
+                            .thenBy { it.first }
+                    )
+                }
+                val searching = search.isNotBlank()
+                if (search.isNotEmpty() || (if (allSites) state.rules else siteRules).isNotEmpty()) {
+                    ToolBoxSearchField(
+                        search, { search = it.take(1024) }, "搜索域名或规则",
+                        Modifier.padding(vertical = 6.dp).testTag("browser_filter_search"),
+                        containerColor = ToolBoxThemeTokens.colors.surfaceMuted,
+                    )
+                }
+                LazyColumn(
+                    Modifier.weight(1f, fill = false).testTag("browser_filter_rules"),
+                    state = ruleScroll, verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    item("add") {
+                        ToolBoxTextButton("添加规则", { editing = BrowserFilterRule(site = site, value = "") },
+                            Modifier.fillMaxWidth(), outlined = false)
+                    }
+                    if (matchingRules.isEmpty()) item("empty") {
+                        if (searching) {
+                            ToolBoxTextButton("没有匹配，清除搜索", { search = "" }, Modifier.fillMaxWidth(), outlined = false)
+                        } else {
+                            ToolBoxText("还没有自定义规则。可以返回网页点选广告位，也可以手动添加规则。")
+                        }
+                    }
+                    groups.forEach { (host, rules) ->
+                        val expanded = !allSites || searching || host in expandedHosts
+                        if (rules.isNotEmpty()) item("host:$host", contentType = "host") {
+                            if (allSites && !searching) {
+                                FilterHostAccordionHeader(
+                                    host, rules, expanded, current = host == site,
+                                    onClick = {
+                                        expandedHosts = if (expanded) expandedHosts - host else expandedHosts + host
+                                    },
+                                )
+                            } else {
+                                ToolBoxText(
+                                    "$host · ${rules.size} 条",
+                                    Modifier.padding(horizontal = 6.dp),
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = ToolBoxThemeTokens.textStyles.title,
+                                )
+                            }
+                        }
+                        if (expanded) items(rules, key = { "rule:${it.id}" }, contentType = { "rule" }) { rule ->
+                            Column(Modifier.animateItem(fadeInSpec = ToolBoxMotion.effects(),
+                                placementSpec = ToolBoxMotion.ItemPlacement, fadeOutSpec = ToolBoxMotion.effects())) {
+                                FilterCompactRule(
+                                    rule = rule,
+                                    filters = filters,
+                                    expanded = rule.id in expandedRules,
+                                    onToggleExpanded = {
+                                        expandedRules = if (rule.id in expandedRules) expandedRules - rule.id else expandedRules + rule.id
+                                    },
+                                    onEdit = { editing = rule },
+                                )
+                            }
+                        }
+                    }
+                    if (!allSites && !searching && siteRules.any { it.source == BrowserFilterSource.Picker }) item("reset") {
+                        ToolBoxDestructiveButton("清除此网站的点选规则", { resetConfirm = true }, Modifier.fillMaxWidth())
+                    }
+                }
+            } else Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 when {
                     editing != null -> key(editing!!.id) { FilterEditor(editing!!, filters) { editing = null } }
                     resetConfirm -> {
@@ -314,78 +410,6 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
                             )
                         }
                     }
-                    else -> {
-                        ToolBoxTextButton("添加规则", { editing = BrowserFilterRule(site = site, value = "") }, Modifier.fillMaxWidth(), outlined = false)
-                        val rows = matchingRules
-                        if (search.isNotEmpty() || (if (screen == "site") siteRules else state.rules).isNotEmpty()) {
-                            FilterField("搜索域名或规则", search) { search = it }
-                        }
-                        if (rows.isEmpty() && search.isNotBlank()) {
-                            ToolBoxTextButton("没有匹配，清除搜索", { search = "" }, Modifier.fillMaxWidth(), outlined = false)
-                        } else if (rows.isEmpty()) {
-                            ToolBoxText("还没有自定义规则。可以返回网页点选广告位，也可以手动添加；基础广告拦截使用独立的内置规则。")
-                        } else if (screen == "site") {
-                            ToolBoxText(
-                                site,
-                                Modifier.padding(horizontal = 6.dp),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                style = ToolBoxThemeTokens.textStyles.title,
-                            )
-                            rows.forEach { rule -> key(rule.id) {
-                                FilterCompactRule(
-                                    rule = rule,
-                                    filters = filters,
-                                    expanded = rule.id in expandedRules,
-                                    onToggleExpanded = {
-                                        expandedRules = if (rule.id in expandedRules) expandedRules - rule.id else expandedRules + rule.id
-                                    },
-                                    onEdit = { editing = rule },
-                                )
-                            } }
-                        } else {
-                            val groups = remember(rows, site) {
-                                rows.groupBy { it.site }.entries.sortedWith(
-                                    compareByDescending<Map.Entry<String, List<BrowserFilterRule>>> { it.key == site }
-                                        .thenBy { it.key }
-                                )
-                            }
-                            groups.forEach { (host, rules) ->
-                                val expanded = host in expandedHosts
-                                FilterHostAccordionHeader(
-                                    host = host,
-                                    rules = rules,
-                                    expanded = expanded,
-                                    current = host == site,
-                                    onClick = {
-                                        expandedHosts = if (expanded) expandedHosts - host else expandedHosts + host
-                                    },
-                                )
-                                if (expanded) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        rules.forEach { rule -> key(rule.id) {
-                                            FilterCompactRule(
-                                                rule = rule,
-                                                filters = filters,
-                                                expanded = rule.id in expandedRules,
-                                                onToggleExpanded = {
-                                                    expandedRules = if (rule.id in expandedRules) expandedRules - rule.id else expandedRules + rule.id
-                                                },
-                                                onEdit = { editing = rule },
-                                            )
-                                        } }
-                                    }
-                                }
-                            }
-                        }
-                        if (screen == "site" && search.isBlank() && rows.any { it.source == BrowserFilterSource.Picker }) {
-                            ToolBoxDestructiveButton("清除此网站的点选规则", { resetConfirm = true }, Modifier.fillMaxWidth())
-                        }
-                    }
-                }
-                filters.notice?.let { message ->
-                    ToolBoxText(message.message, style = ToolBoxThemeTokens.textStyles.metadata)
-                    if (filters.canUndo) ToolBoxTextButton("撤销上次操作", filters::undoLast, outlined = false)
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -406,8 +430,6 @@ fun BrowserFilterSheet(filters: BrowserFilterController, canPick: Boolean) {
     }
 }
 
-
-
 @Composable
 private fun FilterHostAccordionHeader(
     host: String,
@@ -416,7 +438,10 @@ private fun FilterHostAccordionHeader(
     current: Boolean,
     onClick: () -> Unit,
 ) {
-    val enabledCount = rules.count { it.enabled }
+    val enabledCount = remember(rules) { rules.count { it.enabled } }
+    val chevron = animateFloatAsState(
+        if (expanded) 90f else 0f, animationSpec = ToolBoxMotion.spatial(), label = "filter group",
+    )
     Row(
         Modifier.fillMaxWidth().clip(io.toolbox.core.ui.component.toolBoxShape(ToolBoxThemeTokens.radii.button))
             .background(ToolBoxThemeTokens.colors.surfaceMuted)
@@ -438,9 +463,9 @@ private fun FilterHostAccordionHeader(
             )
         }
         ToolBoxIcon(
-            if (expanded) ToolBoxIconKey.ChevronDown else ToolBoxIconKey.ChevronRight,
+            ToolBoxIconKey.ChevronRight,
             if (expanded) "收起 $host" else "展开 $host",
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = chevron.value },
         )
     }
 }
@@ -467,21 +492,23 @@ private fun FilterCompactRule(
             summary = "$status · $source · $compactValue",
             onClick = onToggleExpanded,
         )
-        if (expanded) {
-            ToolBoxGroupDivider(startPadding = 14.dp, endPadding = 14.dp)
-            ToolBoxSwitchSettingRow(
-                "启用此规则",
-                rule.enabled,
-                { enabled ->
-                    filters.change { state ->
-                        state.copy(rules = state.rules.map { if (it.id == rule.id) it.copy(enabled = enabled) else it })
-                    }
-                },
-                summary = rule.value,
-            )
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-                ToolBoxTextButton("编辑", onEdit, Modifier.weight(1f), outlined = false)
-                ToolBoxTextButton("删除", { filters.delete(rule) }, Modifier.weight(1f), outlined = false)
+        AnimatedVisibility(expanded, enter = ToolBoxMotion.ExpandIn, exit = ToolBoxMotion.CollapseOut) {
+            Column {
+                ToolBoxGroupDivider(startPadding = 14.dp, endPadding = 14.dp)
+                ToolBoxSwitchSettingRow(
+                    "启用此规则",
+                    rule.enabled,
+                    { enabled ->
+                        filters.change { state ->
+                            state.copy(rules = state.rules.map { if (it.id == rule.id) it.copy(enabled = enabled) else it })
+                        }
+                    },
+                    summary = rule.value,
+                )
+                Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+                    ToolBoxTextButton("编辑", onEdit, Modifier.weight(1f), outlined = false)
+                    ToolBoxTextButton("删除", { filters.delete(rule) }, Modifier.weight(1f), outlined = false)
+                }
             }
         }
     }

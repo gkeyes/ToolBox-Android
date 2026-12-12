@@ -13,6 +13,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -25,7 +26,7 @@ import org.json.JSONObject
  * [scope] runs on the main thread; stored rules and the picker script are read on Dispatchers.IO. */
 class BrowserFilterController(context: Context, private val scope: CoroutineScope) {
     private val store = BrowserFilterStore(context)
-    private val script = scope.async(Dispatchers.IO) {
+    private val script = scope.async(Dispatchers.IO, start = CoroutineStart.LAZY) {
         context.applicationContext.assets.open("browser/element-picker.js").bufferedReader().use { it.readText() }
     }
     var snapshot by mutableStateOf(BrowserFilterSnapshot())
@@ -38,7 +39,8 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     private var pickerEpoch = 0
     private var pickerRequested = false
     private var pollPending = false
-    private var filterEngineInstalled = false
+    // Null means no engine. An empty list can still be a running inspector.
+    private var installedSelectors: List<String>? = null
     var saving by mutableStateOf(false)
         private set
     private var key = newKey()
@@ -52,7 +54,8 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
 
     var notice by mutableStateOf<Notice?>(null)
         private set
-    private var undo: (() -> Unit)? = null
+    private data class RuleEdit(val before: List<BrowserFilterRule>, val after: List<BrowserFilterRule>)
+    private var undo: RuleEdit? = null
     val canUndo get() = undo != null
     /** Requests blocked on the current page, mirrored from the network-thread counter at most every [CountPublishMs]. */
     var blockedCount by mutableIntStateOf(0)
@@ -71,13 +74,13 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun navigated(url: String) {
-        page?.evaluateJavascript("window[${JSONObject.quote(key)}]?.stop()", null)
+        if (pickerRequested) page?.evaluateJavascript("window[${JSONObject.quote(key)}]?.stop()", null)
         generation++
         pickerEpoch++
         pickerRequested = false
         pollPending = false
         key = newKey()
-        filterEngineInstalled = false
+        installedSelectors = null
         site = BrowserFilterValidation.urlHost(url).orEmpty()
         requestPage = RequestPage(site)
         blockedCount = 0
@@ -99,7 +102,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         pickerRequested = false
         pollPending = false
         picker = PickerState()
-        filterEngineInstalled = false
+        installedSelectors = null
         page = null
         generation++
         requestPage = RequestPage("")
@@ -128,9 +131,20 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun change(transform: (BrowserFilterSnapshot) -> BrowserFilterSnapshot) {
-        snapshot = transform(store.read())
-        engine.replace(snapshot)
-        store.write(snapshot)
+        val previous = store.read()
+        val updated = transform(previous)
+        if (updated != previous) dismissNotice()
+        if (updated.rules != previous.rules) {
+            undo = RuleEdit(previous.rules, updated.rules)
+            notice = Notice("规则已更新")
+        }
+        if (updated != previous) store.write(updated)
+        publish(updated)
+    }
+
+    private fun publish(updated: BrowserFilterSnapshot) {
+        snapshot = updated
+        engine.replace(updated)
         stopPicker()
         applyToPage()
     }
@@ -166,13 +180,13 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         val selectors = state.selectors(host)
         // A late page-finished/refresh callback must not destroy the inspector while a first
         // rule is being picked or saved, including the interval before start() replies.
-        if (!forceInstall && !pickerRequested && !saving && selectors.isEmpty()) {
-            if (!filterEngineInstalled) {
+        if (!forceInstall && !pickerRequested && selectors.isEmpty()) {
+            if (saving || installedSelectors == null) {
                 after?.invoke(true)
                 return
             }
             // evaluateJavascript runs in order, so the flag tracks the last queued install/destroy, not callbacks.
-            filterEngineInstalled = false
+            installedSelectors = null
             view.evaluateJavascript(
                 "(() => { const engine = window[${JSONObject.quote(key)}]; if (engine?.destroy) engine.destroy(); return true; })()",
             ) {
@@ -181,20 +195,34 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             return
         }
 
-        val values = JSONArray(selectors).toString()
-        // Runs synchronously once the script has loaded; only the first use can wait for the asset read.
-        scope.launch(Dispatchers.Main.immediate) {
-            val source = script.await()
-            if (page !== view || generation != expected) { after?.invoke(false); return@launch }
-            // Every change/refresh replaces [snapshot]; a superseded install re-reads the current state now that
-            // the script is loaded, so a disable, exception or rule edit made meanwhile cannot be overwritten.
-            if (snapshot !== state) { applyToPage(forceInstall, after); return@launch }
-            // Mark before evaluating: a disable issued before the callback must still queue destroy() behind it.
-            filterEngineInstalled = true
-            view.evaluateJavascript("($source)(${JSONObject.quote(key)},$values,${JSONObject.quote(host)})") { value ->
-                after?.invoke(page === view && generation == expected && value == "true")
+        val quotedKey = JSONObject.quote(key)
+        val quotedHost = JSONObject.quote(host)
+        fun stillCurrent(): Boolean {
+            if (page !== view || generation != expected) { after?.invoke(false); return false }
+            if (snapshot !== state) { applyToPage(forceInstall, after); return false }
+            return true
+        }
+        fun install() {
+            scope.launch(Dispatchers.Main.immediate) {
+                val source = script.await()
+                if (!stillCurrent()) return@launch
+                // Queue destroy() behind a pending install even if the callback has not returned.
+                installedSelectors = selectors
+                val values = JSONArray(selectors).toString()
+                view.evaluateJavascript("($source)($quotedKey,$values,$quotedHost)") { value ->
+                    after?.invoke(page === view && generation == expected && value == "true")
+                }
             }
         }
+        // Commit, finish, resume and picker validation may all target the same document.
+        // Probe the actual stylesheet before reusing it. A replaced document or style
+        // goes through a fresh installation even when the URL is unchanged.
+        if (installedSelectors == selectors) {
+            view.evaluateJavascript("window[$quotedKey]?.current?.($quotedHost)") { value ->
+                if (!stillCurrent()) return@evaluateJavascript
+                if (value == "true") after?.invoke(true) else install()
+            }
+        } else install()
     }
     fun startPicker() {
         if (!snapshot.active(site)) return
@@ -216,11 +244,14 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun stopPicker() {
+        val requested = pickerRequested
         pickerEpoch++
         pickerRequested = false
         pollPending = false
-        page?.evaluateJavascript("window[${JSONObject.quote(key)}]?.stop()", null)
+        if (requested && notice?.autoDismiss == false) dismissNotice()
+        if (requested) page?.evaluateJavascript("window[${JSONObject.quote(key)}]?.stop()", null)
         picker = PickerState()
+        if (requested && !saving && installedSelectors?.isEmpty() == true) applyToPage()
     }
 
     fun poll() { if (picker.active && !pollPending) { pollPending = true; command("state") } }
@@ -268,15 +299,16 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
         val expectedGeneration = generation
         val previewEpoch = if (input.source == BrowserFilterSource.Picker && picker.active) pickerEpoch else null
         var finished = false
+        var timeout: Runnable? = null
         fun result(message: String?) {
             if (finished) return
             finished = true
+            timeout?.let { savePage?.removeCallbacks(it) }
             saving = false
+            if (generation == expectedGeneration && !pickerRequested && installedSelectors != null &&
+                snapshot.selectors(site).isEmpty()) applyToPage()
             completion(message)
         }
-        // A stalled renderer must not leave the editor permanently disabled or
-        // allow a late callback to write a rule after the timeout.
-        savePage?.postDelayed({ result("页面未响应，请稍后重试。") }, 5000)
         val rule = BrowserFilterValidation.normalize(input)
         if (rule == null) { result("网站域名或规则格式不正确。"); return }
         val latest = store.read()
@@ -295,12 +327,12 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             }
             val current = store.read()
             if (current != latest) { result("规则已变更，请重新确认。"); return }
-            val previous = current.rules.firstOrNull { it.id == rule.id }
+            dismissNotice()
             change { state ->
-                state.copy(rules = state.rules.filterNot { it.id == rule.id } + rule)
-            }
-            undo = {
-                change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id } + listOfNotNull(previous)) }
+                val rules = if (state.rules.any { it.id == rule.id }) {
+                    state.rules.map { if (it.id == rule.id) rule else it }
+                } else state.rules + rule
+                state.copy(rules = rules)
             }
             notice = Notice(when {
                 !snapshot.active(rule.site) || !rule.enabled -> "规则已保存，启用后生效"
@@ -311,6 +343,7 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
             result(null)
         }
         if (rule.kind == BrowserFilterKind.Cosmetic && rule.site == site) {
+            timeout = Runnable { result("页面未响应，请稍后重试。") }.also { savePage?.postDelayed(it, 5000) }
             // Validation needs inspect() even before this site has a saved selector. The ordinary
             // page-apply path skips an empty engine, or destroys the picker's engine before saving.
             applyToPage(forceInstall = true) { applied ->
@@ -327,20 +360,34 @@ class BrowserFilterController(context: Context, private val scope: CoroutineScop
     }
 
     fun delete(rule: BrowserFilterRule) {
+        dismissNotice()
         change { state -> state.copy(rules = state.rules.filterNot { it.id == rule.id }) }
-        undo = { change { state -> if (state.rules.any { it.id == rule.id }) state else state.copy(rules = state.rules + rule) } }
         notice = Notice("规则已删除")
     }
 
     fun resetPicked() {
+        dismissNotice()
         val host = site
-        val removed = snapshot.rules.filter { it.site == host && it.source == BrowserFilterSource.Picker }
         change { state -> state.copy(rules = state.rules.filterNot { it.site == host && it.source == BrowserFilterSource.Picker }) }
-        undo = { change { state -> state.copy(rules = (state.rules + removed).distinctBy { it.id }) } }
         notice = Notice("此网站的点选规则已清除")
     }
 
-    fun undoLast() { val action = undo; undo = null; notice = null; action?.invoke() }
+    fun undoLast() {
+        val edit = undo ?: return
+        dismissNotice()
+        val current = store.read()
+        // Another window may have edited the same rule or filled the rule limit.
+        // Do not replace its work. Keep the latest switches and site exceptions.
+        if (current.rules != edit.after) {
+            publish(current)
+            notice = Notice("规则已在其他窗口变更，无法撤销")
+            return
+        }
+        val restored = current.copy(rules = edit.before)
+        store.write(restored)
+        publish(restored)
+        notice = Notice("已撤销")
+    }
     fun dismissNotice() { notice = null; undo = null }
     private fun newKey() = "__toolbox_filter_" + UUID.randomUUID().toString().replace("-", "")
 

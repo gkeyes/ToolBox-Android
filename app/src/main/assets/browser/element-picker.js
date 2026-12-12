@@ -2,7 +2,8 @@
 (function installToolBoxFilter(key, selectors, expectedHost) {
     'use strict';
     if (window.top !== window || !/^https?:$/.test(location.protocol) || location.hostname.toLowerCase().replace(/\.$/, '') !== expectedHost) return false;
-    if (window[key]) { window[key].apply(selectors); return true; }
+    if (window[key]?.attached?.(expectedHost)) { window[key].apply(selectors); return true; }
+    window[key]?.destroy?.();
     const root = document.documentElement;
     if (!root) return false;
     const permanent = document.createElement('style');
@@ -13,20 +14,37 @@
     const own = node => node === permanent || node === temporary || node === shield || node === outline;
     const allowed = selector => typeof selector === 'string' && selector.length > 0 && selector.length <= 1024 && !/[{};@\x00\r\n]/.test(selector) && !selector.includes('/*') && !selector.includes('*/');
     let previewNodes = [];
+    let appliedBody = null, appliedState = '', appliedCSS = '';
+    function attached(host) {
+        return host === expectedHost && window.top === window && root === document.documentElement &&
+            /^https?:$/.test(location.protocol) && location.hostname.toLowerCase().replace(/\.$/, '') === expectedHost &&
+            permanent.isConnected && temporary.isConnected;
+    }
+    function current(host) {
+        return attached(host) && document.body === appliedBody && document.readyState === appliedState &&
+            permanent.textContent === appliedCSS;
+    }
     function inspect(selector, capture) {
         if (!allowed(selector)) return { valid: false, count: 0, message: '请输入有效的 CSS 选择器，不支持样式或脚本。' };
         try {
-            const nodes = [...document.querySelectorAll(selector)].filter(node => !own(node));
-            if (nodes.some(node => node === root || node === document.body)) return { valid: false, count: nodes.length, message: '不能隐藏整个页面，请缩小范围。' };
-            if (nodes.length > 200) return { valid: false, count: nodes.length, message: '匹配超过 200 处，请缩小范围。' };
-            if (capture) capture(nodes);
-            return { valid: true, count: nodes.length, message: nodes.length ? '' : '当前页面没有匹配，保存后将在匹配的页面生效。' };
+            let count = 0;
+            const selected = capture ? [] : null;
+            for (const node of document.querySelectorAll(selector)) {
+                if (own(node)) continue;
+                count++;
+                if (node === root || node === document.body) return { valid: false, count, message: '不能隐藏整个页面，请缩小范围。' };
+                if (count > 200) return { valid: false, count, message: '匹配超过 200 处，请缩小范围。' };
+                selected?.push(node);
+            }
+            if (capture) capture(selected);
+            return { valid: true, count, message: count ? '' : '当前页面没有匹配，保存后将在匹配的页面生效。' };
         } catch (_) { return { valid: false, count: 0, message: '选择器语法无效。' }; }
     }
     function apply(list) {
         const css = list.filter(selector => inspect(selector).valid).map(selector => `:is(${selector}):not(html):not(body){display:none!important;}`).join('\n');
         if (permanent.textContent !== css) permanent.textContent = css;
         if (!permanent.isConnected) root.append(permanent);
+        appliedBody = document.body; appliedState = document.readyState; appliedCSS = css;
     }
     const stable = token => token.length < 70 && !/\d{4,}|[a-f\d]{10,}|^(css|jsx|sc)-/i.test(token);
     function fragment(node) {
@@ -39,7 +57,7 @@
         let cursor = node, positional = false;
         for (let level = 0; level < 5; level++) {
             const result = inspect(parts.join(' > '));
-            if (result.valid && result.count === 1) return { selector: parts.join(' > '), positional };
+            if (result.valid && result.count === 1) return { selector: parts.join(' > '), positional, check: result };
             const parent = cursor.parentElement;
             if (!parent) break;
             const siblings = [...parent.children].filter(el => el.localName === cursor.localName);
@@ -47,13 +65,14 @@
                 parts[0] = fragment(cursor) + ':nth-of-type(' + (siblings.indexOf(cursor) + 1) + ')';
                 positional = true;
                 const narrowed = inspect(parts.join(' > '));
-                if (narrowed.valid && narrowed.count === 1) break;
+                if (narrowed.valid && narrowed.count === 1) return { selector: parts.join(' > '), positional, check: narrowed };
             }
             if (parent === document.body || parent === root) break;
             cursor = parent;
             parts.unshift(fragment(parent));
         }
-        return { selector: parts.join(' > '), positional };
+        const selector = parts.join(' > ');
+        return { selector, positional, check: inspect(selector) };
     }
 
     function paint() {
@@ -70,8 +89,8 @@
         target = node;
         const result = candidate(node);
         draft = result.selector;
-        const check = inspect(draft);
-        matches = check.count;
+        const check = result.check;
+        matches = check.valid ? check.count : 0;
         warning = !check.valid ? check.message : result.positional ? '此规则依赖页面位置，网站改版后可能需要重选。' : '';
         temporary.textContent = '';
         preview = false;
@@ -84,6 +103,9 @@
         chain = [];
         for (let cursor = node; cursor && cursor !== root && cursor !== document.body && !own(cursor); cursor = cursor.parentElement) chain.push(cursor);
         depth = 0;
+        if (!chain.length) {
+            target = null; matches = 0; draft = ''; warning = ''; paint(); return;
+        }
         pick(chain[0]);
     }
     function cancelClick(event) { event.preventDefault(); event.stopImmediatePropagation(); }
@@ -93,10 +115,20 @@
         shield.setAttribute('aria-label', '选择要屏蔽的网页区域');
         shield.style.cssText = 'position:fixed!important;inset:0!important;z-index:2147483647!important;background:transparent!important;touch-action:pan-y pinch-zoom!important;';
         outline.style.cssText = 'display:none;position:fixed!important;pointer-events:none!important;z-index:2147483646!important;box-sizing:border-box!important;border:2px solid #1677ff!important;background:rgba(22,119,255,.16)!important;border-radius:4px!important;';
-        shield.addEventListener('pointerdown', event => { down = { x: event.clientX, y: event.clientY }; event.stopImmediatePropagation(); });
+        // Keep the preview fixed while inspecting or scrolling the remaining content.
+        // Pinches, scrolls that end near their starting point and secondary taps never retarget it.
+        const moved = event => Math.hypot(event.clientX - down.x, event.clientY - down.y) >= 12;
+        shield.addEventListener('pointerdown', event => {
+            event.stopImmediatePropagation();
+            down = !preview && event.isPrimary !== false && !(event.button > 0)
+                ? { id: event.pointerId, x: event.clientX, y: event.clientY } : null;
+        });
+        shield.addEventListener('pointermove', event => {
+            if (down && (down.id !== event.pointerId || moved(event))) down = null;
+        });
         shield.addEventListener('pointerup', event => {
             event.stopImmediatePropagation();
-            if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < 12) hit(event.clientX, event.clientY);
+            if (!preview && down && down.id === event.pointerId && !moved(event)) hit(event.clientX, event.clientY);
             down = null;
         });
         shield.addEventListener('pointercancel', () => { down = null; });
@@ -111,7 +143,7 @@
     }
     function stop() {
         previewNodes = [];
-        active = false; preview = false; target = null; draft = ''; matches = 0; warning = ''; chain = []; depth = 0;
+        down = null; active = false; preview = false; target = null; draft = ''; matches = 0; warning = ''; chain = []; depth = 0;
         temporary.textContent = ''; shield?.remove(); outline?.remove(); shield = outline = null;
         window.removeEventListener('scroll', schedulePaint, true); window.removeEventListener('resize', schedulePaint);
         window.visualViewport?.removeEventListener('resize', schedulePaint); window.visualViewport?.removeEventListener('scroll', schedulePaint);
@@ -128,11 +160,11 @@
         return { active, selector: draft, count: matches, warning, preview, canShrink: depth > 0, canExpand: depth + 1 < chain.length };
     }
     function adjust(delta) {
-        if (!active || !chain.length) return state();
+        if (!active || preview || !chain.length) return state();
         depth = Math.max(0, Math.min(chain.length - 1, depth + delta)); pick(chain[depth]); return state();
     }
     function edit(selector) {
-        temporary.textContent = ''; preview = false;
+        temporary.textContent = ''; preview = false; previewNodes = []; target = null; chain = []; depth = 0;
         draft = selector; const check = inspect(selector); matches = check.count; warning = check.message; paint(); return state();
     }
     function confirmPreview(selector) {
@@ -157,7 +189,7 @@
         matches = check.count;
         preview = true; temporary.textContent = `:is(${draft}):not(html):not(body){display:none!important;}`; paint(); return state();
     }
-    window[key] = { apply, start, stop, destroy, state, adjust, edit, inspect, confirmPreview, preview: showPreview };
+    window[key] = { attached, current, apply, start, stop, destroy, state, adjust, edit, inspect, confirmPreview, preview: showPreview };
     apply(selectors);
     return true;
 })

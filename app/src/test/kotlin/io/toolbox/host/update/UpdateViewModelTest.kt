@@ -3,9 +3,17 @@ package io.toolbox.host.update
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.viewModelScope
+import io.toolbox.core.data.BundleLocator
 import io.toolbox.core.data.CatalogEntry
 import io.toolbox.core.data.CatalogRepository
 import io.toolbox.core.data.InstalledTool
+import io.toolbox.core.data.SecurityProfile
+import io.toolbox.core.data.ToolMetadata
+import io.toolbox.core.data.ToolVersion
+import io.toolbox.host.HostImportCancellationResult
+import io.toolbox.host.HostImportConfirmation
+import io.toolbox.host.HostImportConfirmationKind
+import io.toolbox.host.HostImportResult
 import io.toolbox.host.HostPackageOperations
 import io.toolbox.tool.packagekit.PackageInput
 import io.toolbox.tool.packagekit.lifecycle.PackageImportControl
@@ -41,6 +49,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -196,19 +205,98 @@ class UpdateViewModelTest {
         assertEquals("99.0.1", due.await()?.app?.versionName)
     }
 
+    @Test fun batchOverlapsTwoDownloadsButSerializesImportAndConfirmation() = runTest(dispatcher) {
+        val packages = ControlledImports()
+        val slugs = listOf("alpha", "beta", "gamma")
+        val model = model(slugs, packages)
+        releases.attempts.receive().offerTools(slugs)
+        model.state.first { it.updatableTools.size == 3 }
+        model.updateAllTools()
+        model.updateAllTools()
+        model.installTool("alpha")
+        assertEquals(slugs.toSet(), model.state.value.progress.keys)
+        assertFalse(model.state.value.canSwitchChannel)
+
+        val first = releases.attempts.receive()
+        val second = releases.attempts.receive()
+        assertEquals(setOf("/alpha", "/beta"), setOf(first.path, second.path))
+        assertEquals(3, releases.requestCount) // feed plus two downloads
+        first.sendFile()
+        second.sendFile()
+        packages.confirming.receive()
+        packages.proceed.send(Unit)
+        val third = releases.attempts.receive()
+        assertEquals("/gamma", third.path)
+        third.sendFile()
+        repeat(2) {
+            packages.confirming.receive()
+            packages.proceed.send(Unit)
+        }
+        val complete = model.state.first { it.message != null }
+        assertEquals(UpdateMessage("已更新 3 个小工具", success = true), complete.message)
+        assertTrue(complete.canSwitchChannel)
+        assertEquals(1, packages.maximumConcurrent)
+        assertEquals(4, releases.requestCount)
+        assertEquals(3, packages.files.size)
+        assertTrue(packages.files.none { it.exists() })
+    }
+
+    @Test fun cancelledConfirmationClearsStagingAndProgress() = runTest(dispatcher) {
+        val packages = ControlledImports()
+        val model = model(listOf("alpha"), packages)
+        releases.attempts.receive().offerTools(listOf("alpha"))
+        model.state.first { it.updatableTools.isNotEmpty() }
+        model.installTool("alpha")
+        releases.attempts.receive().sendFile()
+        packages.confirming.receive()
+        model.viewModelScope.cancel()
+        model.state.first { it.progress.isEmpty() }
+        assertEquals(0, packages.concurrent)
+        assertFalse(packages.files.single().exists())
+        assertNull(model.state.value.message)
+    }
+
+    @Test fun retryNeverFallsBackBehindTheMostRecentAcceptedVersion() = runTest(dispatcher) {
+        val tools = listOf("alpha")
+        val model = model(tools)
+        releases.attempts.receive().offerTools(tools, "2.0.0")
+        model.state.first { it.updatableTools.isNotEmpty() }
+        model.installTool("alpha")
+        releases.attempts.receive().fail(404)
+        releases.attempts.receive().offerTools(tools, "3.0.0")
+        releases.attempts.receive().fail(404)
+        repeat(2) {
+            val feed = releases.attempts.receive()
+            assertTrue(feed.path.endsWith("/releases/latest"))
+            feed.offerTools(tools, "2.0.0")
+        }
+        val done = model.state.first { it.message != null }
+        assertEquals("3.0.0", done.tools.single().available.version)
+        assertFalse(done.message!!.success)
+        assertTrue(done.progress.isEmpty())
+    }
+
     private fun repository() = UpdateRepository(
         RuntimeEnvironment.getApplication(),
         OkHttpClient.Builder().addInterceptor(releases).build(),
     )
 
-    private fun model(): UpdateViewModel {
+    private fun model(slugs: List<String> = emptyList(), packages: HostPackageOperations = unusedPackages): UpdateViewModel {
         val repository = repository()
+        val installed = slugs.map { slug ->
+            val id = "io.toolbox.$slug"
+            InstalledTool(
+                ToolMetadata(id, slug, SecurityProfile.STRICT, 1L),
+                ToolVersion(id, 1, "1.0.0", BundleLocator(slug), 1L, "hash", 1L),
+                null,
+            )
+        }
         val catalog = object : CatalogRepository {
             override fun observeCatalogProjection(): Flow<List<CatalogEntry>> = flowOf(emptyList())
-            override fun observeTools(): Flow<List<InstalledTool>> = flowOf(emptyList())
+            override fun observeTools(): Flow<List<InstalledTool>> = flowOf(installed)
             override fun observeTool(toolId: String): Flow<InstalledTool?> = flowOf(null)
         }
-        return UpdateViewModel(repository, catalog, unusedPackages).also(models::add)
+        return UpdateViewModel(repository, catalog, packages).also(models::add)
     }
 }
 
@@ -229,6 +317,15 @@ private class ControlledReleases : Interceptor {
                 ]}
             """.trimIndent())
         }
+
+        fun offerTools(slugs: List<String>, version: String = "2.0.0") {
+            val assets = slugs.joinToString(",") { slug ->
+                """{"name":"$slug-v$version.tbx","size":${slug.length},"browser_download_url":"https://example.test/$slug"}"""
+            }
+            reply.complete(200 to """{"tag_name":"v1","assets":[$assets]}""")
+        }
+
+        fun sendFile() { reply.complete(200 to path.removePrefix("/")) }
 
         fun fail(code: Int) { reply.complete(code to "{}") }
     }
@@ -252,4 +349,33 @@ private val unusedPackages = object : HostPackageOperations {
     override suspend fun installedManifest(toolId: String): Nothing = error("unused")
     override suspend fun deleteTool(toolId: String): Nothing = error("unused")
     override suspend fun installBundledExamples(): Nothing = error("unused")
+}
+
+private class ControlledImports : HostPackageOperations by unusedPackages {
+    val confirming = Channel<String>(Channel.UNLIMITED)
+    val proceed = Channel<Unit>(Channel.UNLIMITED)
+    val files = mutableListOf<File>()
+    var concurrent = 0
+    var maximumConcurrent = 0
+
+    override suspend fun importPackage(input: PackageInput, control: PackageImportControl): HostImportResult {
+        concurrent++
+        maximumConcurrent = maxOf(maximumConcurrent, concurrent)
+        files += File(RuntimeEnvironment.getApplication().cacheDir, "updates/${input.displayName}")
+        val slug = input.openStream().bufferedReader().use { it.readText() }
+        return HostImportResult.ConfirmationRequired(
+            HostImportConfirmation(slug, "io.toolbox.$slug", slug, "1.0.0", 1, "2.0.0", 2, HostImportConfirmationKind.UPDATE),
+        )
+    }
+
+    override suspend fun confirmImport(confirmationId: String, control: PackageImportControl): HostImportResult {
+        confirming.send(confirmationId)
+        proceed.receive()
+        return HostImportResult.Installed("io.toolbox.$confirmationId", confirmationId)
+    }
+
+    override suspend fun cancelImport(confirmationId: String): HostImportCancellationResult {
+        concurrent--
+        return HostImportCancellationResult.Cancelled
+    }
 }

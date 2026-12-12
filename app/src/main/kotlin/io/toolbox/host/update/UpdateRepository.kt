@@ -3,13 +3,17 @@ package io.toolbox.host.update
 import android.content.Context
 import io.toolbox.host.BuildConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -90,46 +94,56 @@ internal class UpdateRepository(
     }
 
     /** Downloads [asset] into the private update cache and verifies its published SHA-256 when one is known. */
-    suspend fun download(asset: ReleaseAsset, onProgress: (Float?) -> Unit = {}): File = withContext(Dispatchers.IO) {
-        val directory = File(context.cacheDir, UpdateCacheDirectory).apply { mkdirs() }
-        // The installer may still be reading an earlier download of the same asset.
-        val target = File.createTempFile("download-", "-${asset.name}", directory)
-        var verified = false
+    suspend fun download(asset: ReleaseAsset, onProgress: (Float?) -> Unit = {}): File {
+        // Own the file until withContext has delivered it to the caller. Cancellation
+        // during the return dispatch can otherwise discard an already verified file.
+        var pending: File? = null
         try {
-            val digest = MessageDigest.getInstance("SHA-256")
-            client.newCall(Request.Builder().url(asset.url).build()).execute().use { response ->
-                if (response.code == 404) throw StaleAssetException("文件已被新构建替换，请重新检查更新。")
-                if (!response.isSuccessful) throw UpdateCheckException("下载失败（HTTP ${response.code}）。")
-                val body = response.body
-                val total = body.contentLength().takeIf { it > 0 } ?: asset.size.takeIf { it > 0 }
-                body.byteStream().use { input ->
-                    target.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        var received = 0L
-                        while (true) {
-                            ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            digest.update(buffer, 0, read)
-                            received += read
-                            onProgress(total?.let { (received.toFloat() / it).coerceIn(0f, 1f) })
+            return withContext(Dispatchers.IO) {
+                val directory = File(context.cacheDir, UpdateCacheDirectory).apply { mkdirs() }
+                val target = File.createTempFile("download-", "-${asset.name}", directory)
+                pending = target
+                val digest = MessageDigest.getInstance("SHA-256")
+                client.newCall(Request.Builder().url(asset.url).build()).downloadCancellable { response ->
+                    if (response.code == 404) throw StaleAssetException("文件已被新构建替换，请重新检查更新。")
+                    if (!response.isSuccessful) throw UpdateCheckException("下载失败（HTTP ${response.code}）。")
+                    val body = response.body
+                    val total = body.contentLength().takeIf { it > 0 } ?: asset.size.takeIf { it > 0 }
+                    body.byteStream().use { input ->
+                        target.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var received = 0L
+                            var lastPercent: Int? = null
+                            while (true) {
+                                ensureActive()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                digest.update(buffer, 0, read)
+                                received += read
+                                val fraction = total?.let { (received.toFloat() / it).coerceIn(0f, 1f) }
+                                val percent = fraction?.let { (it * 100).toInt() } ?: -1
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    onProgress(fraction)
+                                }
+                            }
                         }
                     }
                 }
+                if (asset.size > 0 && target.length() != asset.size) {
+                    throw StaleAssetException("文件大小与发布记录不符，请重新检查更新。")
+                }
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (asset.sha256 != null && asset.sha256 != actual) {
+                    throw StaleAssetException("文件校验失败，请重新检查更新后再试。")
+                }
+                ensureActive()
+                target
             }
-            if (asset.size > 0 && target.length() != asset.size) {
-                throw StaleAssetException("文件大小与发布记录不符，请重新检查更新。")
-            }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (asset.sha256 != null && asset.sha256 != actual) {
-                throw StaleAssetException("文件校验失败，请重新检查更新后再试。")
-            }
-            ensureActive()
-            verified = true
-            target
-        } finally {
-            if (!verified) target.delete()
+        } catch (failure: Throwable) {
+            pending?.discardUpdateDownload()
+            throw failure
         }
     }
 
@@ -199,3 +213,14 @@ internal suspend fun UpdateRepository.launchUpdateHint(catalog: io.toolbox.core.
 }
 
 private const val HandedOffApkGraceMillis = 60 * 60 * 1000L
+
+/** Runs on IO. Cancelling a blocked socket read must also free the download permit. */
+private suspend fun Call.downloadCancellable(consume: (Response) -> Unit) =
+    suspendCancellableCoroutine<Unit> { continuation ->
+        continuation.invokeOnCancellation { cancel() }
+        continuation.resumeWith(runCatching { execute().use(consume) })
+    }
+
+internal suspend fun File.discardUpdateDownload() {
+    withContext(NonCancellable) { withContext(Dispatchers.IO) { delete() } }
+}

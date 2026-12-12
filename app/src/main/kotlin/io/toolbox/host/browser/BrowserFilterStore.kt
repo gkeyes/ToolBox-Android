@@ -12,8 +12,8 @@ class BrowserFilterStore(context: Context) {
     // that exact value, so other browser windows and clearing data invalidate the cache.
     private var lastEncoded: String? = null
     private var lastRules: List<BrowserFilterRule> = emptyList()
+    private var indexed: BrowserFilterSnapshot? = null
 
-    @Synchronized
     private fun decode(encoded: String): List<BrowserFilterRule> {
         if (encoded == lastEncoded) return lastRules
         val rules = runCatching {
@@ -27,22 +27,28 @@ class BrowserFilterStore(context: Context) {
                         source = BrowserFilterSource.valueOf(row.getString("source")), enabled = row.optBoolean("enabled", true),
                     ))
                 }.getOrNull()
-            }
+            }.distinctBy { it.id }
         }.getOrDefault(emptyList())
         lastEncoded = encoded
         lastRules = rules
         return rules
     }
 
+    @Synchronized
     fun read(): BrowserFilterSnapshot {
         val rules = decode(prefs.getString("rules", "[]") ?: "[]")
-        return BrowserFilterSnapshot(
-            enabled = prefs.getBoolean("enabled", true), builtIn = prefs.getBoolean("builtIn", true),
-            exceptions = prefs.getStringSet("exceptions", emptySet()).orEmpty().toSet(), rules = rules,
-        )
+        val enabled = prefs.getBoolean("enabled", true)
+        val builtIn = prefs.getBoolean("builtIn", true)
+        val exceptions = prefs.getStringSet("exceptions", emptySet()).orEmpty()
+        // Rule indexes are immutable. A save checks the current state several times,
+        // so avoid rebuilding the site maps on every check.
+        indexed?.let { cached ->
+            if (cached.rules === rules && cached.enabled == enabled &&
+                cached.builtIn == builtIn && cached.exceptions == exceptions) return cached
+        }
+        return BrowserFilterSnapshot(enabled, builtIn, exceptions.toSet(), rules).also { indexed = it }
     }
 
-    @Synchronized
     private fun encode(rules: List<BrowserFilterRule>): String {
         lastEncoded?.let { if (rules == lastRules) return it }
         val rows = JSONArray()
@@ -56,6 +62,7 @@ class BrowserFilterStore(context: Context) {
         return encoded
     }
 
+    @Synchronized
     fun write(snapshot: BrowserFilterSnapshot) {
         prefs.edit().putBoolean("enabled", snapshot.enabled).putBoolean("builtIn", snapshot.builtIn)
             .putStringSet("exceptions", snapshot.exceptions).putString("rules", encode(snapshot.rules)).apply()
