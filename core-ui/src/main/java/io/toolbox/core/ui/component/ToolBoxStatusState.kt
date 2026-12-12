@@ -1,10 +1,5 @@
 package io.toolbox.core.ui.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.progressSemantics
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.AlignmentLine
@@ -147,11 +142,11 @@ fun ToolBoxBanner(
                 contentAlignment = Alignment.Center,
             ) {
                 if (refreshing) {
-                    val rotation = rememberInfiniteTransition(label = "banner refresh").animateFloat(
-                        initialValue = 0f,
-                        targetValue = 360f,
-                        animationSpec = infiniteRepeatable(tween(960, easing = LinearEasing)),
-                        label = "refresh angle",
+                    val rotation = rememberToolBoxLoop(
+                        label = "banner refresh",
+                        durationMillis = 960,
+                        stillValue = 0f,
+                        to = 360f,
                     )
                     ToolBoxIcon(ToolBoxIconKey.Refresh, null, Modifier.graphicsLayer { rotationZ = rotation.value }, tint = fg.value)
                 } else if (icon != null) {

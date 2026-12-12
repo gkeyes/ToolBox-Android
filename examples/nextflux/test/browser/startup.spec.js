@@ -1433,3 +1433,63 @@ test("RSS Scout handoff rejects invalid input and lets manual edits supersede a 
   expect(await page.evaluate(() => window.handoff.reads)).toBe(3);
   expect(await page.evaluate(() => window.handoff.calls)).toEqual([]);
 });
+
+test("virtual rows keep their day headers without rescanning every article on read changes", async ({ page }) => {
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, showFavicon: false, markAsReadOnScroll: false },
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
+  await page.evaluate(async () => {
+    const { filteredArticles, hasMore } = await import("/src/stores/articlesStore.js");
+    hasMore.set(false);
+    filteredArticles.set(Array.from({ length: 4000 }, (_, index) => ({
+      id: index + 1, feedId: 1, title: "文章 " + index, status: "unread", starred: 0,
+      published_at: new Date(2020, 4, 30 - index, 12).toISOString(), reading_time: 2,
+    })));
+  });
+  const row = page.locator('.article-card[data-article-id="2"]');
+  await expect(row).toBeVisible();
+  const first = page.locator(".article-list-item").first();
+  const second = page.locator(".article-list-item").nth(1);
+  await expect(second.locator(".article-day")).toBeVisible();
+  await expect(first).toHaveClass(/day-end/);
+  const work = await page.evaluate(async () => {
+    const { filteredArticles } = await import("/src/stores/articlesStore.js");
+    const settle = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    await settle();
+    const original = Date.prototype.toLocaleDateString;
+    let dates = 0, visits = 0;
+    // Count only the two mounted headings. Virtuoso may extend its overscan
+    // independently as it receives row sizes.
+    const headings = new Set(filteredArticles.get().slice(0, 2).map(row => Date.parse(row.published_at)));
+    Date.prototype.toLocaleDateString = function (...args) {
+      if (headings.has(this.getTime())) dates++;
+      return original.apply(this, args);
+    };
+    try {
+      for (const status of ["read", "unread", "read"]) {
+        const rows = filteredArticles.get().slice();
+        rows[1] = { ...rows[1], status };
+        rows.findIndex = predicate => Array.prototype.findIndex.call(rows, value => { visits++; return predicate(value); });
+        filteredArticles.set(rows);
+        await settle();
+      }
+      return { dates, visits };
+    } finally { Date.prototype.toLocaleDateString = original; }
+  });
+  expect(work).toEqual({ dates: 0, visits: 0 });
+  await expect(row).toHaveAttribute("data-read", "true");
+  // A changed neighbour must still invalidate both sides of a day break.
+  await page.evaluate(async () => {
+    const { filteredArticles } = await import("/src/stores/articlesStore.js");
+    const rows = filteredArticles.get().slice();
+    rows[1] = { ...rows[1], published_at: rows[0].published_at };
+    filteredArticles.set(rows);
+  });
+  await expect(second.locator(".article-day")).toHaveCount(0);
+  await expect(first).not.toHaveClass(/day-end/);
+  await expect(second).toHaveClass(/day-end/);
+});

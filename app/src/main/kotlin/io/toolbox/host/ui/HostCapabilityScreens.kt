@@ -4,13 +4,7 @@ import android.os.SystemClock
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -61,7 +55,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +84,8 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
+import io.toolbox.core.ui.component.rememberToolBoxLoop
+import io.toolbox.core.ui.component.toolBoxMotionEnabled
 import io.toolbox.core.ui.component.ToolBoxBusyIndicator
 import io.toolbox.core.ui.component.ToolBoxIcon
 import io.toolbox.core.ui.component.ToolBoxIconKey
@@ -347,17 +344,20 @@ private fun RuntimeSaveFailedBadge() {
  * startup reports a measurable percentage, so the bar never pretends to.
  */
 @Composable
-private fun RuntimeIndeterminateBar(modifier: Modifier = Modifier) {
+internal fun RuntimeIndeterminateBar(
+    modifier: Modifier = Modifier,
+    motionEnabled: Boolean = toolBoxMotionEnabled(),
+) {
     val colors = ToolBoxThemeTokens.colors
     val dark = colors.surface.luminance() < 0.5f
     val track = Color(0xFF767680).copy(alpha = if (dark) 0.24f else 0.12f)
     val accent = colors.primary
-    val transition = rememberInfiniteTransition(label = "runtime-indeterminate")
-    val sweep by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing)),
-        label = "runtime-indeterminate-sweep",
+    val sweep = rememberToolBoxLoop(
+        label = "runtime-indeterminate",
+        durationMillis = 1300,
+        stillValue = 0.5f,
+        easing = ToolBoxMotion.StandardEasing,
+        enabled = motionEnabled,
     )
     Box(
         modifier
@@ -365,19 +365,17 @@ private fun RuntimeIndeterminateBar(modifier: Modifier = Modifier) {
             .progressSemantics()
             .clip(CircleShape)
             .background(track)
-            .drawBehind {
+            .drawWithCache {
                 val segment = (size.width * 0.34f).coerceAtLeast(46.dp.toPx())
-                val start = -segment + (size.width + segment) * sweep
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(accent.copy(alpha = 0f), accent, accent.copy(alpha = 0f)),
-                        startX = start,
-                        endX = start + segment,
-                    ),
-                    topLeft = Offset(start, 0f),
-                    size = Size(segment, size.height),
-                    cornerRadius = CornerRadius(size.height / 2f),
-                )
+                val clear = accent.copy(alpha = 0f)
+                val brush = Brush.horizontalGradient(listOf(clear, accent, clear), endX = segment)
+                val segmentSize = Size(segment, size.height)
+                val radius = CornerRadius(size.height / 2f)
+                onDrawBehind {
+                    translate(left = -segment + (size.width + segment) * sweep.value) {
+                        drawRoundRect(brush, size = segmentSize, cornerRadius = radius)
+                    }
+                }
             },
     )
 }
@@ -769,18 +767,15 @@ private fun ToolBoxStartupMark(error: Boolean, tileSize: Dp = 104.dp) {
     val materials = ToolBoxThemeTokens.materials
     val discSize = tileSize * (168f / 104f)
     val glowSize = tileSize * (260f / 104f)
-    val glowAlpha = if (error) {
-        1f
-    } else {
-        val pulse = rememberInfiniteTransition(label = "startup-glow")
-        val value by pulse.animateFloat(
-            initialValue = 0.7f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1300, easing = LinearEasing), RepeatMode.Reverse),
-            label = "startup-glow-alpha",
-        )
-        value
-    }
+    val glowAlpha = rememberToolBoxLoop(
+        label = "startup-glow",
+        durationMillis = 1300,
+        stillValue = if (error) 1f else 0.85f,
+        from = 0.7f,
+        easing = ToolBoxMotion.StandardEasing,
+        repeatMode = RepeatMode.Reverse,
+        enabled = !error && toolBoxMotionEnabled(),
+    )
     val glow = if (error) Color(0xFFFF6961) else Color(0xFF4A9BFF)
     // The disc is glass over the glow: the glow is recorded as its backdrop.
     val glassLive = materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
@@ -791,15 +786,14 @@ private fun ToolBoxStartupMark(error: Boolean, tileSize: Dp = 104.dp) {
             Modifier
                 .requiredSize(glowSize)
                 .then(if (glassLive) Modifier.layerBackdrop(glowBackdrop) else Modifier)
-                .graphicsLayer { alpha = glowAlpha }
-                .drawBehind {
-                    drawCircle(
-                        Brush.radialGradient(
-                            0f to glow.copy(alpha = if (error) 0.30f else 0.50f),
-                            0.6f to glow.copy(alpha = if (error) 0.10f else 0.18f),
-                            1f to glow.copy(alpha = 0f),
-                        ),
+                .graphicsLayer { alpha = glowAlpha.value }
+                .drawWithCache {
+                    val brush = Brush.radialGradient(
+                        0f to glow.copy(alpha = if (error) 0.30f else 0.50f),
+                        0.6f to glow.copy(alpha = if (error) 0.10f else 0.18f),
+                        1f to glow.copy(alpha = 0f),
                     )
+                    onDrawBehind { drawCircle(brush) }
                 },
         )
         Box(

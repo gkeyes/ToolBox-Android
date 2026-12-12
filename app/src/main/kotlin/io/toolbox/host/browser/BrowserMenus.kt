@@ -192,7 +192,7 @@ internal fun BrowserMediaDiagnosticsSheet(state: BrowserUiState, actions: Browse
     ToolBoxActionSheet(
         frostedBackdrop = false,
         title = "媒体诊断",
-        onDismissRequest = { state.mediaDiagnosticsSheet = false },
+        onDismissRequest = state.diagnostics::dismiss,
     ) {
         // Read inside the panel: it provides the legible glass text colours (onGlass) to its content.
         val colors = ToolBoxThemeTokens.colors
@@ -200,7 +200,7 @@ internal fun BrowserMediaDiagnosticsSheet(state: BrowserUiState, actions: Browse
             ToolBoxActionSheetHeader {
                 Column(Modifier.fillMaxWidth()) {
                     ToolBoxText(
-                        if (state.mediaDiagnosticsRunning) "正在诊断…" else "诊断结果",
+                        if (state.diagnostics.running) "正在诊断…" else "诊断结果",
                         style = ToolBoxThemeTokens.textStyles.title.copy(
                             color = colors.textPrimary,
                             fontSize = 18.sp,
@@ -227,7 +227,7 @@ internal fun BrowserMediaDiagnosticsSheet(state: BrowserUiState, actions: Browse
             ) {
                 androidx.compose.foundation.text.selection.SelectionContainer {
                     ToolBoxText(
-                        state.mediaDiagnosticsReport,
+                        state.diagnostics.report,
                         modifier = Modifier.fillMaxWidth()
                             .heightIn(min = 140.dp, max = 360.dp)
                             .verticalScroll(rememberScrollState()),
@@ -245,15 +245,17 @@ internal fun BrowserMediaDiagnosticsSheet(state: BrowserUiState, actions: Browse
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 BrowserAddressSheetAction(
-                    label = if (state.mediaDiagnosticsRunning) "诊断中…" else "重新诊断",
+                    label = if (state.diagnostics.running) "诊断中…" else "重新诊断",
+                    enabled = !state.diagnostics.running && state.canInteract,
                     icon = ToolBoxIconKey.Refresh,
                     highlighted = true,
                     modifier = Modifier.weight(1f),
                 ) {
-                    if (!state.mediaDiagnosticsRunning) actions.startMediaDiagnostics()
+                    if (!state.diagnostics.running) actions.startMediaDiagnostics()
                 }
                 BrowserAddressSheetAction(
                     label = "复制报告",
+                    enabled = !state.diagnostics.running && state.diagnostics.report.isNotEmpty(),
                     icon = ToolBoxIconKey.Clipboard,
                     modifier = Modifier.weight(1f),
                 ) {
@@ -512,13 +514,15 @@ private fun BrowserAddressSheetAction(
     icon: ToolBoxIconKey,
     modifier: Modifier = Modifier,
     highlighted: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     val colors = ToolBoxThemeTokens.colors
     val dark = colors.surface.luminance() < 0.5f
-    val tint = if (highlighted) colors.primary else colors.textPrimary
+    val tint = if (!enabled) ToolBoxThemeTokens.disabledContent else if (highlighted) colors.primary else colors.textPrimary
     io.toolbox.core.ui.component.ToolBoxGlassCapsule(
         onClick = onClick,
+        enabled = enabled,
         modifier = modifier,
         surface = if (highlighted) {
             colors.primary.copy(alpha = if (dark) 0.18f else 0.10f).compositeOver(ToolBoxThemeTokens.materials.glassTint)

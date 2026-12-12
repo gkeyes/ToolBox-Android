@@ -1496,3 +1496,32 @@ test("the overlay janitor never touches an open sheet", async ({ page }) => {
   await expectUncovered(page);
 });
 
+
+test.describe("desktop reader", () => {
+  test.use({ hasTouch: false });
+
+  test("reader navigation retains neighbours across toolbar changes and follows article switches", async ({ page }) => {
+    await open(page, 1024);
+    await page.evaluate(async () => {
+      const { filteredArticles } = await import("/controls-state.js");
+      window.visits = 0;
+      const rows = Array.from({ length: 4000 }, (_, index) => ({ get id() { window.visits++; return index + 100; }, status: "read" }));
+      rows.push({ id: 42, status: "read" }, { id: 43, status: "read" });
+      filteredArticles.set(rows);
+    });
+    const next = page.getByRole("button", { name: "Next", exact: true });
+    await expect(next).toBeEnabled();
+    await page.evaluate(() => { window.visits = 0; window.controlsFixture.setBusy(true); });
+    await expect(page.getByRole("button", { name: "Stop waiting for full text", exact: true })).toBeEnabled();
+    expect(await page.evaluate(() => window.visits)).toBe(0);
+    await page.evaluate(() => { window.controlsFixture.setArticle(43); });
+    await expect(next).toBeDisabled();
+    await page.evaluate(async () => {
+      const { filteredArticles } = await import("/controls-state.js");
+      filteredArticles.set([...filteredArticles.get(), { id: 44, status: "read"}]);
+    });
+    await expect(next).toBeEnabled();
+    await next.click();
+    await expect(page.getByTestId("route")).toHaveText("/feed/1/article/44");
+  });
+});

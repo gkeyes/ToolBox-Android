@@ -24,6 +24,10 @@ import android.webkit.WebViewClient
 import android.webkit.WebViewRenderProcess
 import android.webkit.WebViewRenderProcessClient
 import androidx.activity.ComponentActivity
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.webkit.UserAgentMetadata
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
@@ -38,9 +42,8 @@ internal interface BrowserPageHost {
     fun applyMediaLayoutCompatibility(page: WebView)
     fun flushCookies()
     fun collectMediaDiagnostics(page: WebView, epoch: Int)
-    fun recordMediaDiagnosticEvent(event: String)
     fun hideFullScreen()
-    fun destroyPage(page: WebView)
+    fun destroyFailedPage(page: WebView)
     fun createPage()
     /** Runs [action] after the current frame, on the Activity window's decor view. */
     fun postToWindow(action: () -> Unit)
@@ -63,6 +66,14 @@ internal class BrowserWebViewFactory(
 ) {
     /** Bumped on every page start, so a mixed-content report from the previous document is dropped. */
     @Volatile private var documentGeneration = 0
+    private var layoutRetry: Job? = null
+
+    /** A navigation often reuses the WebView. View identity alone cannot reject its old callbacks. */
+    fun invalidateDocument() {
+        documentGeneration++
+        layoutRetry?.cancel()
+        layoutRetry = null
+    }
 
     /** May throw [android.util.AndroidRuntimeException] when System WebView is missing or disabled. */
     fun create(): WebView = WebView(activity)
@@ -94,12 +105,10 @@ internal class BrowserWebViewFactory(
      * text may not suit the dark pre-paint base, until the new document has drawn.
      */
     private fun restorePageBase(view: WebView) {
-        if (view === state.webView && mainFrameFailed) return
+        if (view !== state.webView || mainFrameFailed || host.closing) return
         view.setBackgroundColor(android.graphics.Color.WHITE)
-        if (view === state.webView) {
-            prePaintBase = false
-            state.error = null
-        }
+        prePaintBase = false
+        state.error = null
     }
 
     /** Night mode changed without recreating the page: a pre-paint base follows the new window colour. */
@@ -143,15 +152,20 @@ internal class BrowserWebViewFactory(
             }
 
             override fun onPageCommitVisible(view: WebView, url: String) {
+                if (view !== state.webView || host.closing) return
                 // The commit can draw before render-blocking CSS arrives, so white returns only once a
                 // frame with the page's own content has been drawn.
                 if (WebViewFeature.isFeatureSupported(WebViewFeature.VISUAL_STATE_CALLBACK)) {
-                    androidx.webkit.WebViewCompat.postVisualStateCallback(view, 0L) { restorePageBase(view) }
+                    val generation = documentGeneration
+                    androidx.webkit.WebViewCompat.postVisualStateCallback(view, generation.toLong()) {
+                        if (generation == documentGeneration) restorePageBase(view)
+                    }
                 }
                 if (view === state.webView) filters.applyToPage()
             }
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                if (view !== state.webView || host.closing) return true
                 val handled = navigation.handle(view, request)
                 val destination = request.url.toString()
                 val current = view.url.orEmpty()
@@ -168,7 +182,10 @@ internal class BrowserWebViewFactory(
             ) = navigation.safeBrowsing(view, request, callback)
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
-                if (view !== state.webView) return
+                if (view !== state.webView || host.closing) return
+                invalidateDocument()
+                state.diagnostics.documentStarted()
+                if (state.fullScreenView != null) host.hideFullScreen()
                 mainFrameFailed = false
                 if (ssl.onNavigationStarted(view, url)) {
                     capabilities.cancelPage(view)
@@ -178,37 +195,35 @@ internal class BrowserWebViewFactory(
                 state.finding = false
                 filters.navigated(url)
                 state.title = ""
-                documentGeneration++
                 state.mixedContent = false
                 // The error overlay is not cleared here: it stays until the new document draws (restorePageBase).
                 state.loadProgress = 0
                 state.interaction = state.interaction.pageStarted()
-                if (state.mediaDiagnosticsCapture) {
-                    state.mediaDiagnosticsReport = "正在重新加载网页并捕获媒体错误…"
-                }
                 state.chrome.show()
                 host.updateNavigation(view)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                if (view !== state.webView || host.closing) return
                 restorePageBase(view)
-                if (view !== state.webView) return
                 state.interaction = state.interaction.pageFinished()
                 state.loadProgress = 100
                 host.updateNavigation(view)
                 filters.applyToPage()
                 host.applyMediaLayoutCompatibility(view)
-                view.postDelayed(
-                    { if (view === state.webView) host.applyMediaLayoutCompatibility(view) },
-                    MEDIA_LAYOUT_COMPAT_RETRY_MS,
-                )
+                val generation = documentGeneration
+                layoutRetry?.cancel()
+                layoutRetry = activity.lifecycleScope.launch {
+                    delay(MEDIA_LAYOUT_COMPAT_RETRY_MS)
+                    if (!host.closing && view === state.webView && generation == documentGeneration) {
+                        host.applyMediaLayoutCompatibility(view)
+                    }
+                }
                 host.flushCookies()
-                if (state.mediaDiagnosticsCapture) {
-                    val epoch = state.mediaDiagnosticsEpoch
-                    view.postDelayed(
-                        { host.collectMediaDiagnostics(view, epoch) },
-                        MEDIA_DIAGNOSTIC_SETTLE_MS,
-                    )
+                state.diagnostics.pageFinished(activity.lifecycleScope) { epoch ->
+                    if (!host.closing && view === state.webView && generation == documentGeneration) {
+                        host.collectMediaDiagnostics(view, epoch)
+                    }
                 }
             }
 
@@ -224,12 +239,12 @@ internal class BrowserWebViewFactory(
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, failure: WebResourceError) {
                 if (view !== state.webView) return
-                if (state.mediaDiagnosticsCapture && !request.isForMainFrame) {
+                if (state.diagnostics.capturing && !request.isForMainFrame) {
                     BrowserMediaDiagnostics.networkEvent(
                         label = "加载失败",
                         url = request.url.toString(),
                         detail = "code=${failure.errorCode} ${failure.description}",
-                    )?.let(host::recordMediaDiagnosticEvent)
+                    )?.let(state.diagnostics::record)
                 }
                 if (request.isForMainFrame && !state.interaction.stoppedByUser) {
                     // The error overlay fades out over the page on retry: keep the pre-paint colour under it,
@@ -247,23 +262,23 @@ internal class BrowserWebViewFactory(
                 request: WebResourceRequest,
                 errorResponse: WebResourceResponse,
             ) {
-                if (view !== state.webView || !state.mediaDiagnosticsCapture || request.isForMainFrame) return
+                if (view !== state.webView || !state.diagnostics.capturing || request.isForMainFrame) return
                 BrowserMediaDiagnostics.networkEvent(
                     label = "HTTP ${errorResponse.statusCode}",
                     url = request.url.toString(),
                     detail = errorResponse.reasonPhrase.orEmpty(),
                     mimeType = errorResponse.mimeType,
-                )?.let(host::recordMediaDiagnosticEvent)
+                )?.let(state.diagnostics::record)
             }
 
             override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, failure: SslError) {
                 ssl.handle(view, handler, failure)
-                if (view === state.webView && state.mediaDiagnosticsCapture) {
+                if (view === state.webView && state.diagnostics.capturing) {
                     BrowserMediaDiagnostics.networkEvent(
                         label = "TLS 等待用户选择",
                         url = failure.url.orEmpty(),
                         detail = "primaryError=${failure.primaryError}",
-                    )?.let(host::recordMediaDiagnosticEvent)
+                    )?.let(state.diagnostics::record)
                 }
             }
 
@@ -271,7 +286,7 @@ internal class BrowserWebViewFactory(
                 if (view !== state.webView) return true
                 val restartRequested = state.interaction.restarting
                 host.hideFullScreen()
-                host.destroyPage(view)
+                host.destroyFailedPage(view)
                 state.unresponsiveRenderer = null
                 state.interaction = BrowserInteractionState()
                 state.loadProgress = 100
@@ -292,13 +307,13 @@ internal class BrowserWebViewFactory(
         page.webChromeClient = object : WebChromeClient() {
             // Websites may log form values or response bodies; never forward these to Logcat.
             override fun onConsoleMessage(message: ConsoleMessage): Boolean {
-                if (page === state.webView && state.mediaDiagnosticsCapture) {
+                if (page === state.webView && state.diagnostics.capturing) {
                     BrowserMediaDiagnostics.consoleEvent(
                         level = message.messageLevel().name,
                         message = message.message(),
                         source = message.sourceId(),
                         line = message.lineNumber(),
-                    )?.let(host::recordMediaDiagnosticEvent)
+                    )?.let(state.diagnostics::record)
                 }
                 return true
             }
@@ -323,12 +338,13 @@ internal class BrowserWebViewFactory(
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean =
                 capabilities.showFileChooser(view, callback, params)
             override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                if (page !== state.webView || state.fullScreenView != null) {
+                if (host.closing || state.clearing || page !== state.webView || !page.isAttachedToWindow || state.fullScreenView != null) {
                     callback.onCustomViewHidden()
                     return
                 }
                 state.finding = false
                 state.menu = false
+                state.diagnostics.dismiss()
                 state.fullScreenCallback = callback
                 state.fullScreenView = view
                 host.setFullscreenSystemBars(hidden = true)
@@ -411,7 +427,6 @@ internal class BrowserWebViewFactory(
     }
 
     private companion object {
-        const val MEDIA_DIAGNOSTIC_SETTLE_MS = 2500L
         const val MEDIA_LAYOUT_COMPAT_RETRY_MS = 1500L
     }
 }

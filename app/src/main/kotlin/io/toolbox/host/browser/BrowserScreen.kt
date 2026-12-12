@@ -143,14 +143,18 @@ internal fun BrowserScreen(
                 }
             }
         }
-        state.fullScreenView?.let { view -> AndroidView(factory = { view }, modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) }
+        state.fullScreenView?.let { view ->
+            key(view) {
+                AndroidView(factory = { view }, modifier = Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black))
+            }
+        }
     }
     BrowserFilterSheet(
         filters,
         canPick = state.webView != null && state.error == null && !state.interaction.loading && !state.interaction.unresponsive && !state.clearing,
     )
     if (state.menu) BrowserMenuSheet(state, actions)
-    if (state.mediaDiagnosticsSheet) BrowserMediaDiagnosticsSheet(state, actions)
+    if (state.diagnostics.visible) BrowserMediaDiagnosticsSheet(state, actions)
     if (state.userAgentSheet) BrowserUserAgentSheet(state, actions)
     if (state.fullAddress) BrowserAddressSheet(state, actions)
     if (state.resumed) {

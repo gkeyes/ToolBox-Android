@@ -1,10 +1,6 @@
 package io.toolbox.core.ui.component
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -20,6 +16,17 @@ import kotlin.math.sin
 private const val BusySpokes = 8
 private const val BusyCycleMillis = 800
 
+// Quantize before the animation publishes its state. Identical frames inside each
+// 100 ms step no longer invalidate the Canvas on every display refresh.
+internal val BusyStepEasing = Easing { fraction ->
+    (fraction * BusySpokes).toInt().toFloat() / BusySpokes
+}
+
+private val spokeDirections = Array(BusySpokes) { index ->
+    val angle = Math.toRadians(index * 360.0 / BusySpokes - 90.0)
+    Offset(cos(angle).toFloat(), sin(angle).toFloat())
+}
+
 /**
  * iOS activity indicator: eight rounded spokes whose opacity steps around the circle.
  * The owning control announces its state; the visual spinner is not another focus target.
@@ -27,12 +34,12 @@ private const val BusyCycleMillis = 800
 @Composable
 fun ToolBoxBusyIndicator(modifier: Modifier = Modifier) {
     val color = ToolBoxThemeTokens.colors.textSecondary
-    val transition = rememberInfiniteTransition(label = "busy indicator")
-    val step = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = BusySpokes.toFloat(),
-        animationSpec = infiniteRepeatable(tween(BusyCycleMillis, easing = LinearEasing)),
-        label = "busy spoke",
+    val step = rememberToolBoxLoop(
+        label = "busy indicator",
+        durationMillis = BusyCycleMillis,
+        stillValue = 0f,
+        to = BusySpokes.toFloat(),
+        easing = BusyStepEasing,
     )
     Canvas(modifier.clearAndSetSemantics { }.size(24.dp)) {
         val head = step.value.toInt() % BusySpokes
@@ -44,13 +51,11 @@ fun ToolBoxBusyIndicator(modifier: Modifier = Modifier) {
             // The newest spoke is fully opaque; older ones fade towards the tail.
             val age = (head - index + BusySpokes) % BusySpokes
             val alpha = 1f - age * (0.78f / (BusySpokes - 1))
-            val angle = Math.toRadians(index * 360.0 / BusySpokes - 90.0)
-            val dx = cos(angle).toFloat()
-            val dy = sin(angle).toFloat()
+            val direction = spokeDirections[index]
             drawLine(
                 color = color.copy(alpha = color.alpha * alpha),
-                start = Offset(center.x + dx * inner, center.y + dy * inner),
-                end = Offset(center.x + dx * outer, center.y + dy * outer),
+                start = center + direction * inner,
+                end = center + direction * outer,
                 strokeWidth = stroke,
                 cap = StrokeCap.Round,
             )

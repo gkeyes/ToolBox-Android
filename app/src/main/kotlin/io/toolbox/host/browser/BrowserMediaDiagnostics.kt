@@ -58,12 +58,13 @@ internal object BrowserMediaDiagnostics {
         line: Int,
     ): String? {
         val normalizedLevel = level.uppercase(Locale.ROOT)
-        val rawMessage = message.trim()
-        if (rawMessage.isEmpty()) return null
-        val relevant = normalizedLevel == "ERROR" ||
-            mediaKeywords.any { rawMessage.lowercase(Locale.ROOT).contains(it) }
-        if (!relevant) return null
-        val sanitized = urlPattern.replace(rawMessage.take(420)) { sanitizeUrl(it.value) }
+        val excerpt = message.trim().take(420)
+        if (excerpt.isEmpty()) return null
+        if (normalizedLevel != "ERROR") {
+            val lower = excerpt.lowercase(Locale.ROOT)
+            if (mediaKeywords.none { lower.contains(it) }) return null
+        }
+        val sanitized = urlPattern.replace(excerpt) { sanitizeUrl(it.value) }
         val location = source?.takeIf { it.isNotBlank() }?.let {
             " · ${sanitizeUrl(it)}:${line.coerceAtLeast(0)}"
         }.orEmpty()

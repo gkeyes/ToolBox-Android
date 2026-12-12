@@ -55,6 +55,17 @@ class ToolBoxTransitionMathTest {
     }
 
     @Test
+    fun busyIndicatorPublishesOnlyEightDistinctPosesPerCycle() {
+        for (hz in listOf(60, 90, 120, 144)) {
+            val frames = (0 until hz).map { it * 1000f / hz }.takeWhile { it < 800f }
+            val poses = frames.map { BusyStepEasing.transform(it / 800f) }
+            assertEquals((0..7).map { it / 8f }, poses.distinct())
+            assertEquals(7, poses.zipWithNext().count { (a, b) -> a != b })
+        }
+        assertEquals(1f, BusyStepEasing.transform(1f), 0f)
+    }
+
+    @Test
     fun staggerSpringStartsAtZeroAndSettles() {
         assertEquals(0f, ToolBoxMotion.springProgress(0f, ToolBoxMotion.SpatialDamping, ToolBoxMotion.SpatialStiffness), 0f)
         val settled = ToolBoxMotion.springProgress(ToolBoxMotion.EntranceDurationMillis.toFloat(), ToolBoxMotion.SpatialDamping, ToolBoxMotion.SpatialStiffness)

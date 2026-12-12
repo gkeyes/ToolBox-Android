@@ -87,6 +87,7 @@ import io.toolbox.host.ui.CatalogGroupFolderOverlay
 import io.toolbox.host.ui.CatalogRunningToolsContent
 import io.toolbox.host.ui.MainDestination
 import io.toolbox.host.ui.PrimaryScreen
+import io.toolbox.host.ui.RuntimeIndeterminateBar
 import io.toolbox.host.ui.RuntimeShellPreviewContent
 import io.toolbox.host.ui.ToolManagerContent
 import io.toolbox.host.update.AppPackage
@@ -564,6 +565,26 @@ class LayoutScreenshotTest(private val fontScale: Float) {
             ),
             onBack = {}, onSetEnabled = { _, _ -> }, onOpenSystemSettings = {}, exactAlarmsAllowed = false,
         )
+    }
+
+    @Test fun reducedMotionKeepsIndeterminateProgressVisible() {
+        render("runtime_still") {
+            RuntimeIndeterminateBar(Modifier.fillMaxWidth().testTag("still_bar"), motionEnabled = false)
+        }
+        val node = compose.onNodeWithTag("still_bar").fetchSemanticsNode()
+        assertEquals(ProgressBarRangeInfo.Indeterminate, node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo))
+        val bounds = node.boundsInRoot
+        val file = File(outputDir, "runtime_still_font${fontScale}.png")
+        val image = checkNotNull(android.graphics.BitmapFactory.decodeFile(file.path))
+        try {
+            val y = bounds.center.y.toInt()
+            val track = image.getPixel((bounds.left + bounds.width * 0.15f).toInt(), y)
+            val center = image.getPixel(bounds.center.x.toInt(), y)
+            assertTrue("Still frame lost the accent segment", center != track)
+            assertEquals(track, image.getPixel((bounds.left + bounds.width * 0.85f).toInt(), y))
+        } finally {
+            image.recycle()
+        }
     }
 
     @Test fun runtimePage() = render("runtime") { RuntimeShellPreviewContent("健康记录与用药提醒") }

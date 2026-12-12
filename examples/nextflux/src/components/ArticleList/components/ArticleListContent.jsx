@@ -46,21 +46,28 @@ const dayKey = (value) => {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "" : `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
 };
-function dayLabel(value, t, language) {
+function dayLabel(value, t, language, todayStart) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  const today = new Date();
-  const start = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const diff = Math.round((start(today) - start(date)) / 86400000);
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const diff = Math.round((todayStart - start) / 86400000);
   if (diff === 0) return t("settings.appearance.today");
   if (diff === 1) return t("settings.appearance.yesterday");
   return date.toLocaleDateString(language || undefined, {
     month: "long", day: "numeric", weekday: "short",
-    ...(date.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+    ...(date.getFullYear() !== new Date(todayStart).getFullYear() ? { year: "numeric" } : {}),
   });
 }
 
-const ArticleItem = memo(({ article, index, staggerUntil, active, onOpen, day, dayEnd, feedTitle, observeRead }) => {
+// Virtuoso calls itemContent for every mounted row when data changes. Do
+// calendar work inside the memoized row; neighbours matter only by date.
+const ArticleItem = memo(({ article, index, staggerUntil, active, onOpen, feedTitle, observeRead,
+  previousDate, date, nextDate, last, todayStart, t, language }) => {
+  const key = dayKey(date);
+  const startsDay = index === 0 || dayKey(previousDate) !== key;
+  const dayEnd = last || dayKey(nextDate) !== key;
+  const day = useMemo(() => startsDay ? dayLabel(date, t, language, todayStart) : "",
+    [startsDay, date, t, language, todayStart]);
   const [stagger] = useState(() => index < STAGGER_LIMIT && performance.now() < staggerUntil);
   return (
     <div
@@ -161,9 +168,11 @@ export default function ArticleListContent({
   const $filter = useStore(filter);
   const $isSyncing = useStore(isSyncing);
   const isSinglePane = useIsSinglePane();
-  const index = articles.findIndex(
-    (article) => article.id === parseInt(articleId),
-  );
+  // Only the split pane scrolls its list to follow the reader.
+  const index = useMemo(() => {
+    if (isSinglePane || resuming || Number.isNaN(activeId)) return -1;
+    return articles.findIndex(article => article.id === activeId);
+  }, [articles, activeId, isSinglePane, resuming]);
   const $loading = useStore(loading);
   const $loadingMore = useStore(loadingMore);
   const { reduceMotion, sortField } = useStore(settingsState);
@@ -255,16 +264,13 @@ export default function ArticleListContent({
   }, [$loading, reportCollapsed]);
 
   useEffect(() => {
-    if (isSinglePane || resuming) {
-      return;
-    }
     if (index >= 0) {
       virtuosoRef.current?.scrollIntoView({
         index: index,
         behavior: reduceMotion ? "auto" : "smooth",
       });
     }
-  }, [isSinglePane, resuming, index, reduceMotion, virtuosoRef]);
+  }, [index, reduceMotion, virtuosoRef]);
 
   useEffect(() => {
     const requests = pageRequests.current;
@@ -333,10 +339,13 @@ export default function ArticleListContent({
                 key={article.id}
                 article={article}
                 index={index}
-                day={index === 0 || dayKey(articles[index - 1]?.[dateField]) !== dayKey(article[dateField])
-                  ? dayLabel(article[dateField], t, i18n.language)
-                  : ""}
-                dayEnd={index === articles.length - 1 || dayKey(articles[index + 1]?.[dateField]) !== dayKey(article[dateField])}
+                previousDate={articles[index - 1]?.[dateField]}
+                date={article[dateField]}
+                nextDate={articles[index + 1]?.[dateField]}
+                last={index === articles.length - 1}
+                todayStart={new Date().setHours(0, 0, 0, 0)}
+                t={t}
+                language={i18n.language}
                 feedTitle={feedTitles.get(article.feedId)}
                 observeRead={observeRead}
                 staggerUntil={staggerUntil.current}

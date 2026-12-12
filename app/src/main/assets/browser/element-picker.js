@@ -12,6 +12,7 @@
     let shield = null, outline = null, target = null, chain = [], depth = 0;
     let draft = '', matches = 0, warning = '', preview = false, active = false, frame = 0, down = null;
     const own = node => node === permanent || node === temporary || node === shield || node === outline;
+    const MAX_MATCHES = 200;
     const allowed = selector => typeof selector === 'string' && selector.length > 0 && selector.length <= 1024 && !/[{};@\x00\r\n]/.test(selector) && !selector.includes('/*') && !selector.includes('*/');
     let previewNodes = [];
     let appliedBody = null, appliedState = '', appliedCSS = '';
@@ -33,15 +34,48 @@
                 if (own(node)) continue;
                 count++;
                 if (node === root || node === document.body) return { valid: false, count, message: '不能隐藏整个页面，请缩小范围。' };
-                if (count > 200) return { valid: false, count, message: '匹配超过 200 处，请缩小范围。' };
+                if (count > MAX_MATCHES) return { valid: false, count, message: '匹配超过 200 处，请缩小范围。' };
                 selected?.push(node);
             }
             if (capture) capture(selected);
             return { valid: true, count, message: count ? '' : '当前页面没有匹配，保存后将在匹配的页面生效。' };
         } catch (_) { return { valid: false, count: 0, message: '选择器语法无效。' }; }
     }
+    // Only for large batches. In standards-mode HTML a class count is an upper
+    // bound for tag.class matches. Ambiguous cases still use the CSS engine.
+    function verifiedClasses(list) {
+        const threshold = 256;
+        if (list.length < threshold || document.compatMode !== 'CSS1Compat' || document.contentType !== 'text/html') return null;
+        const simple = new Map(), counts = new Map();
+        for (const selector of list) {
+            if (!allowed(selector)) continue;
+            const match = /^(?:[a-z][a-z0-9-]*)?\.([a-zA-Z_][\w-]*)$/.exec(selector);
+            if (!match) continue;
+            simple.set(selector, match[1]);
+            counts.set(match[1], 0);
+        }
+        if (simple.size < threshold) return null;
+        const body = document.body;
+        for (const node of document.querySelectorAll('[class], set, animate')) {
+            if (own(node)) continue;
+            // SVG animations can change CSS matches without changing classList.
+            if (node.localName === 'set' || node.localName === 'animate') return null;
+            const classes = node.classList;
+            // A form control named 'classList' can shadow the DOM property.
+            if (!(classes instanceof DOMTokenList)) return null;
+            for (let i = 0, n = classes.length; i < n; i++) {
+                const name = classes[i], count = counts.get(name);
+                if (count === undefined || count > MAX_MATCHES) continue;
+                counts.set(name, node === root || node === body ? MAX_MATCHES + 1 : count + 1);
+            }
+        }
+        for (const [selector, name] of simple) if (counts.get(name) > MAX_MATCHES) simple.delete(selector);
+        return simple;
+    }
     function apply(list) {
-        const css = list.filter(selector => inspect(selector).valid).map(selector => `:is(${selector}):not(html):not(body){display:none!important;}`).join('\n');
+        const verified = verifiedClasses(list);
+        const css = list.filter(selector => verified?.has(selector) || inspect(selector).valid)
+            .map(selector => `:is(${selector}):not(html):not(body){display:none!important;}`).join('\n');
         if (permanent.textContent !== css) permanent.textContent = css;
         if (!permanent.isConnected) root.append(permanent);
         appliedBody = document.body; appliedState = document.readyState; appliedCSS = css;

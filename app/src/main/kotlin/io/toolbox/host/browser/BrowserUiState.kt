@@ -45,15 +45,10 @@ internal class BrowserUiState {
     }
     val canInteract: Boolean get() = !clearing && !interaction.unresponsive && !interaction.restarting
     val canFind: Boolean get() = webView != null && canInteract && fullScreenView == null && error == null
-    val hasOpenPanel: Boolean get() = finding || menu || mediaDiagnosticsSheet || userAgentSheet || fullAddress || clearConfirmation
+    val hasOpenPanel: Boolean get() = finding || menu || diagnostics.visible || userAgentSheet || fullAddress || clearConfirmation
     var finding by mutableStateOf(false)
     var menu by mutableStateOf(false)
-    var mediaDiagnosticsSheet by mutableStateOf(false)
-    var mediaDiagnosticsRunning by mutableStateOf(false)
-    var mediaDiagnosticsReport by mutableStateOf("尚未运行媒体诊断。")
-    var mediaDiagnosticsCapture = false
-    var mediaDiagnosticsEpoch = 0
-    val mediaDiagnosticEvents = ArrayDeque<String>()
+    val diagnostics = BrowserMediaSession()
     var userAgentSheet by mutableStateOf(false)
     var userAgentMode by mutableStateOf(BrowserUserAgentMode.ChromeMobile)
     var clearConfirmation by mutableStateOf(false)

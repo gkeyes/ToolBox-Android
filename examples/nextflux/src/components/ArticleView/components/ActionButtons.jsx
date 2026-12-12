@@ -94,8 +94,9 @@ function ActionButtons() {
     }, 260);
   };
 
-  // 获取当前文章在列表中的索引
-  const currentIndex = $articles.findIndex((a) => a.id === $activeArticle?.id);
+  // Loading, tooltip and summary updates do not change the article order.
+  const currentIndex = useMemo(() => $articles.findIndex(article => article.id === articleId),
+    [$articles, articleId]);
 
   const previous = $articles[currentIndex - 1];
   const next = $articles[currentIndex + 1];

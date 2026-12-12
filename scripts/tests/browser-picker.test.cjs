@@ -27,6 +27,7 @@ function fixture() {
     if (attr && node.getAttribute(attr[1]) !== attr[2]) return false;
     if (attr) token = token.slice(0, -attr[0].length);
     if (token === '*') return true;
+    if (token === '[class]') return node.classList.length > 0;
     if (token.startsWith('#')) return node.id === token.slice(1);
     const [tag, ...classes] = token.split('.');
     return (!tag || node.localName === tag) && classes.every(cls => node.classList.includes(cls));
@@ -41,8 +42,8 @@ function fixture() {
   let hit = link;
   const listeners = new Set();
   const window = { addEventListener: (name, fn) => listeners.add(fn), removeEventListener: (name, fn) => listeners.delete(fn) }; window.top = window;
-  const document = { documentElement: root, body, createElement: tag => new Element(tag), querySelectorAll: query, elementFromPoint: () => hit };
-  const context = vm.createContext({ window, document, location: { protocol: 'https:', hostname: 'news.example' }, CSS: { escape: value => value }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
+  const document = { documentElement: root, body, compatMode: 'CSS1Compat', contentType: 'text/html', createElement: tag => new Element(tag), querySelectorAll: query, elementFromPoint: () => hit };
+  const context = vm.createContext({ window, document, DOMTokenList: Array, location: { protocol: 'https:', hostname: 'news.example' }, CSS: { escape: value => value }, requestAnimationFrame: () => 1, cancelAnimationFrame() {} });
   const install = vm.runInContext(source, context);
   const loaded = install('picker', [], 'news.example');
   function tap(node) {
@@ -226,4 +227,54 @@ test('one unique tap scans once, preview and commit still revalidate separately'
   f.api.start(); f.tap(f.link); assert.equal(scans, 1);
   f.api.preview(); assert.equal(scans, 2);
   f.api.confirmPreview('#adlink'); assert.equal(scans, 3);
+});
+test('large class lists use a single fresh scan, keeping future matches and the original rule order', () => {
+  const f = fixture(), calls = [];
+  f.context.document.querySelectorAll = selector => { calls.push(selector); return f.query(selector); };
+  const rules = Array.from({ length: 500 }, (_, i) => (i % 2 ? 'div' : '') + '.ad' + i);
+  f.ad.classList = ['banner', 'ad1', 'ad2'];
+  f.api.apply(rules);
+  assert.deepEqual(calls, ['[class], set, animate']);
+  const sheet = f.root.children.find(node => node.localName === 'style');
+  assert.deepEqual(sheet.textContent.split('\n').map(line => line.match(/^:is\(([^)]+)\)/)[1]), rules);
+  calls.length = 0;
+  const mixed = [...rules.slice(4), '#advert', 'div.banner.ad1', '[', '.ad{color:red}'];
+  f.api.apply(mixed);
+  assert.deepEqual(calls, ['[class], set, animate', '#advert', 'div.banner.ad1', '[']);
+  assert.match(sheet.textContent, /#advert/);
+  assert.doesNotMatch(sheet.textContent, /:is\(div\.ad1\)|color:red|:is\(\[\)/);
+});
+test('batch checks respect root protection, 200 matches, narrower tags and DOM changes', () => {
+  const f = fixture(), sheet = f.root.children.find(node => node.localName === 'style');
+  const rules = [...Array.from({ length: 300 }, (_, i) => '.ad' + i), '.page', '.shell', 'div.shell', '.dense', 'p.dense'];
+  f.root.classList = ['page']; f.body.classList = ['shell'];
+  f.article.append(...Array.from({ length: 200 }, () => new f.Element('div', '', ['dense'])));
+  f.api.apply(rules);
+  assert.doesNotMatch(sheet.textContent, /:is\(\.(page|shell)\)/);
+  assert.match(sheet.textContent, /:is\(div\.shell\)/);
+  assert.match(sheet.textContent, /:is\(\.dense\)/);
+  f.article.append(new f.Element('p', '', ['dense']));
+  f.api.apply(rules);
+  assert.doesNotMatch(sheet.textContent, /:is\(\.dense\)/);
+  assert.match(sheet.textContent, /:is\(p\.dense\)/);
+});
+test('quirks mode, XML, animated SVG classes and shadowed class lists use ordinary selector checks', () => {
+  const f = fixture(), doc = f.context.document, calls = [];
+  doc.querySelectorAll = selector => { calls.push(selector); return f.query(selector); };
+  const rules = Array.from({ length: 300 }, (_, i) => '.ad' + i);
+  doc.compatMode = 'BackCompat'; f.api.apply(rules);
+  assert.deepEqual(calls, rules);
+  calls.length = 0;
+  doc.compatMode = 'CSS1Compat'; doc.contentType = 'application/xhtml+xml'; f.api.apply(rules);
+  assert.deepEqual(calls, rules);
+  calls.length = 0;
+  doc.contentType = 'text/html';
+  const animation = new f.Element('set');
+  animation.setAttribute('attributeName', 'class'); f.article.append(animation);
+  f.api.apply(rules);
+  assert.deepEqual(calls, ['[class], set, animate', ...rules]);
+  calls.length = 0;
+  animation.remove(); f.ad.classList = { length: 1, includes: name => name === 'ad2' };
+  f.api.apply(rules);
+  assert.deepEqual(calls, ['[class], set, animate', ...rules]);
 });

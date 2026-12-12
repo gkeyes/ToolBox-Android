@@ -69,9 +69,8 @@ class BrowserActivity : ComponentActivity() {
         override fun applyMediaLayoutCompatibility(page: WebView) = this@BrowserActivity.applyMediaLayoutCompatibility(page)
         override fun flushCookies() = this@BrowserActivity.flushCookies()
         override fun collectMediaDiagnostics(page: WebView, epoch: Int) = this@BrowserActivity.collectMediaDiagnostics(page, epoch)
-        override fun recordMediaDiagnosticEvent(event: String) = this@BrowserActivity.recordMediaDiagnosticEvent(event)
         override fun hideFullScreen() = this@BrowserActivity.hideFullScreen()
-        override fun destroyPage(page: WebView) = this@BrowserActivity.destroyPage(page)
+        override fun destroyFailedPage(page: WebView) = this@BrowserActivity.destroyPage(page, rendererGone = true)
         override fun createPage() = this@BrowserActivity.createPage()
         override fun postToWindow(action: () -> Unit) { window.decorView.post(action) }
         override fun setFullscreenSystemBars(hidden: Boolean) = this@BrowserActivity.setFullscreenSystemBars(hidden)
@@ -166,7 +165,7 @@ class BrowserActivity : ComponentActivity() {
                 page.post { if (page === state.webView) filters.applyToPage() }
             }
         } catch (_: android.util.AndroidRuntimeException) {
-            state.webView?.let(::destroyPage)
+            state.webView?.let { destroyPage(it) }
             state.interaction = BrowserInteractionState()
             state.error = "Android System WebView 不可用，请启用或更新系统 WebView 后重试。"
         }
@@ -260,56 +259,43 @@ class BrowserActivity : ComponentActivity() {
         createPage()
     }
 
-    private fun recordMediaDiagnosticEvent(event: String) {
-        while (state.mediaDiagnosticEvents.size >= MAX_MEDIA_DIAGNOSTIC_EVENTS) {
-            state.mediaDiagnosticEvents.removeFirst()
-        }
-        state.mediaDiagnosticEvents.addLast(event)
-    }
-
     private fun startMediaDiagnostics() {
-        if (state.clearing || state.interaction.restarting || state.interaction.unresponsive) return
-        state.mediaDiagnosticsSheet = true
-        state.mediaDiagnosticsRunning = true
-        state.mediaDiagnosticsCapture = true
-        state.mediaDiagnosticsEpoch++
-        state.mediaDiagnosticEvents.clear()
-        state.mediaDiagnosticsReport = "正在重新加载网页并捕获媒体错误…"
+        val page = state.webView ?: return
+        if (!state.canInteract || state.diagnostics.running) return
+        state.diagnostics.start(lifecycleScope)
         filters.stopPicker()
         state.loadProgress = 0
         state.interaction = state.interaction.pageStarted()
-        val page = state.webView
-        if (page == null) createPage() else {
-            prepareNavigation(page, page.url)
-            page.reload()
-        }
+        prepareNavigation(page, page.url)
+        page.reload()
     }
 
     private fun collectMediaDiagnostics(page: WebView, epoch: Int) {
-        if (!state.mediaDiagnosticsCapture || epoch != state.mediaDiagnosticsEpoch || page !== state.webView) return
-        state.mediaDiagnosticsCapture = false
+        if (page !== state.webView || !state.diagnostics.isCurrent(epoch)) return
         val expression = "($mediaDiagnosticsScript)()"
         page.evaluateJavascript(expression) { raw ->
-            if (epoch != state.mediaDiagnosticsEpoch || page !== state.webView) return@evaluateJavascript
-            val encoded = raw?.trim()?.removeSurrounding("\"").orEmpty()
-            val domReport = runCatching {
-                String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
-            }.getOrElse { "DOM 诊断脚本没有返回有效结果：${it.javaClass.simpleName}" }
-            val provider = WebView.getCurrentWebViewPackage()
-            state.mediaDiagnosticsReport = BrowserMediaDiagnostics.buildReport(
-                domReport = domReport,
-                events = state.mediaDiagnosticEvents.toList(),
-                webViewProvider = listOfNotNull(provider?.packageName, provider?.versionName).joinToString(" "),
-                userAgentMode = state.userAgentMode.shortLabel,
-                mixedContentMode = page.settings.mixedContentMode,
-            )
-            state.mediaDiagnosticsRunning = false
+            if (page !== state.webView) return@evaluateJavascript
+            state.diagnostics.publish(epoch) { events ->
+                val encoded = raw?.trim()?.removeSurrounding("\"").orEmpty()
+                val domReport = runCatching {
+                    String(Base64.decode(encoded, Base64.DEFAULT), Charsets.UTF_8)
+                }.getOrElse { "DOM 诊断脚本没有返回有效结果：${it.javaClass.simpleName}" }
+                val provider = WebView.getCurrentWebViewPackage()
+                BrowserMediaDiagnostics.buildReport(
+                    domReport = domReport,
+                    events = events,
+                    webViewProvider = listOfNotNull(provider?.packageName, provider?.versionName).joinToString(" "),
+                    userAgentMode = state.userAgentMode.shortLabel,
+                    mixedContentMode = page.settings.mixedContentMode,
+                )
+            }
         }
     }
 
     private fun copyMediaDiagnostics() {
+        if (!state.diagnostics.visible || state.diagnostics.running || state.diagnostics.report.isEmpty()) return
         getSystemService(ClipboardManager::class.java)
-            .setPrimaryClip(ClipData.newPlainText("ToolBox 媒体诊断", state.mediaDiagnosticsReport))
+            .setPrimaryClip(ClipData.newPlainText("ToolBox 媒体诊断", state.diagnostics.report))
         if (android.os.Build.VERSION.SDK_INT < 33) {
             ToolBoxToasts.show(this, "诊断报告已复制")
         }
@@ -427,15 +413,17 @@ class BrowserActivity : ComponentActivity() {
     }
 
     private fun hideFullScreen() {
-        val hadFullScreen = state.fullScreenView != null
-        (state.fullScreenView?.parent as? ViewGroup)?.removeView(state.fullScreenView)
-        state.fullScreenView = null
-        state.fullScreenCallback?.onCustomViewHidden()
+        val view = state.fullScreenView ?: return
+        val callback = state.fullScreenCallback
+        // Detaching the view or notifying Chromium can synchronously trigger onHideCustomView.
         state.fullScreenCallback = null
-        if (hadFullScreen && !isFinishing && !isDestroyed) {
+        state.fullScreenView = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        if (!isFinishing && !isDestroyed) {
             setFullscreenSystemBars(hidden = false)
             applyHyperOsGestureNavigationImmersion()
         }
+        callback?.onCustomViewHidden()
     }
 
     private fun setFullscreenSystemBars(hidden: Boolean) {
@@ -451,15 +439,26 @@ class BrowserActivity : ComponentActivity() {
         if (hasFocus && state.fullScreenView != null) setFullscreenSystemBars(hidden = true)
     }
 
-    private fun destroyPage(page: WebView) {
+    private fun destroyPage(page: WebView, rendererGone: Boolean = false) {
+        if (page !== state.webView) return
+        webViewFactory.invalidateDocument()
+        state.diagnostics.dismiss()
+        state.finding = false
+        state.menu = false
+        state.unresponsiveRenderer = null
+        hideFullScreen()
         cancelPageRequests(page)
         filters.detach(page)
-        if (page === state.webView) {
-            state.finding = false
-            state.menu = false
-            state.webView = null
+        state.webView = null
+        // The renderer-gone path may only detach and destroy the invalid WebView.
+        if (!rendererGone) {
+            page.setWebViewRenderProcessClient(null as WebViewRenderProcessClient?)
+            page.setFindListener(null)
+            page.setOnTouchListener(null)
+            page.setOnScrollChangeListener(null)
+            page.setDownloadListener(null)
+            page.webChromeClient = null
         }
-        page.setWebViewRenderProcessClient(null as WebViewRenderProcessClient?)
         (page.parent as? ViewGroup)?.removeView(page)
         page.destroy()
     }
@@ -572,17 +571,13 @@ class BrowserActivity : ComponentActivity() {
 
     override fun onDestroy() {
         state.resumed = false
-        state.mediaDiagnosticsCapture = false
-        hideFullScreen()
-        state.unresponsiveRenderer = null
-        state.webView?.let(::destroyPage)
+        state.webView?.let { destroyPage(it) }
         super.onDestroy()
     }
 
     private companion object {
         const val BROWSER_PREFERENCES = "browser_settings"
         const val USER_AGENT_MODE_KEY = "user_agent_mode"
-        const val MAX_MEDIA_DIAGNOSTIC_EVENTS = 30
         val cookieWrites = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 }
