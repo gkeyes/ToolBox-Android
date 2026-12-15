@@ -52,15 +52,15 @@ export default function ResumeReading() {
       if (request === action.current && isCurrentPosition(entry.saved)) toast.error(t("articleList.resumeMissing"));
     }
   };
-  return <div className="mx-3 my-2 flex items-center rounded-2xl bg-surface data-[reading=true]:opacity-60" data-reading={Boolean(articleId)}>
-    <button type="button" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left" onClick={resume} disabled={Boolean(articleId)}>
+  return <div className="mx-3 my-2 flex items-center rounded-2xl bg-surface">
+    <button type="button" className="flex min-h-14 min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left disabled:opacity-60" onClick={resume} disabled={Boolean(articleId)}>
       <BookOpen className="size-5 shrink-0 text-accent" aria-hidden="true" />
       <span className="min-w-0">
         <span className="block ds-caption text-accent">{t("articleList.resume")}</span>
         <span className="block truncate ds-subhead font-medium">{entry.title}</span>
       </span>
     </button>
-    <button type="button" aria-label={t("articleList.dismissResume")} className="grid size-11 shrink-0 place-items-center text-muted" onClick={dismiss} disabled={Boolean(articleId)}>
+    <button type="button" aria-label={t("articleList.dismissResume")} className="grid size-11 shrink-0 place-items-center text-muted" onClick={dismiss}>
       <X className="size-4" aria-hidden="true" />
     </button>
   </div>;

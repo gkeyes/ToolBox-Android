@@ -1223,6 +1223,45 @@ test("resume cached reading only on request after reopening, including an empty 
   await expect(resume).toHaveCount(0);
 });
 
+test("resume card can be dismissed while the resumed article remains open in split view", async ({ page }) => {
+  const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
+  await page.setViewportSize({ width: 767, height: 900 });
+  await installNativeBoundary(page, {
+    auth, settings: { ...STORED_SETTINGS, syncInterval: "0", rememberReading: true, reduceMotion: true }, persistStorage: true,
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async (server) => {
+    const db = await import("/src/db/storage.js");
+    const at = "2026-10-01T00:00:00Z";
+    const token = await db.prepareArticleSync({ syncedAt: at });
+    await db.stageArticleSync(token, [{ id: 83, feedId: 1, title: "上次阅读的文章", status: "read", starred: 0,
+      published_at: at, changed_at: at, url: "https://example.test/83", content: "<p>继续阅读正文</p>" }]);
+    await db.commitArticleSync(token, { feeds: [{ id: 1, title: "测试订阅", categoryId: 5 }], categories: [{ id: 5, title: "分类" }] });
+    await window.ToolBox.storage.set("nextflux.reading-position.v1", { account: JSON.stringify([server, "7"]), id: 83, top: 30, range: 120 });
+  }, auth.serverUrl);
+  await page.reload();
+  const resume = page.getByRole("button", { name: /继续阅读.*上次阅读的文章/ });
+  const dismiss = page.getByRole("button", { name: "清除阅读位置" });
+  const body = page.locator('.nextflux-continuous-current-surface [data-font-article-id="83"]');
+  await expect(resume).toBeVisible();
+  await expect(dismiss).toBeEnabled();
+  await resume.click();
+  await expect(body).toHaveAttribute("data-reading-complete", "true");
+  await expect(resume).toBeDisabled();
+  await expect(dismiss).toBeEnabled();
+  await dismiss.click();
+  await expect(resume).toHaveCount(0);
+  await expect(dismiss).toHaveCount(0);
+  await expect(body).toBeVisible();
+  await expect(page).toHaveURL(/article\/83/);
+  await page.locator(".nextflux-article-page .nextflux-close-button").click();
+  await expect(body).toHaveCount(0);
+  await expect(resume).toHaveCount(0);
+  expect(await page.evaluate(async () => (await import("/src/stores/readingPosition.js")).loadReadingPosition())).toBeNull();
+  expect(await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().rememberReading)).toBe(true);
+});
+
 test("resume suppresses another account and rechecks a removed article before navigating", async ({ page }) => {
   const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
   await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0" }, persistStorage: true });

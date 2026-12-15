@@ -5,7 +5,7 @@ import { PRODUCTION_URL, STORED_SETTINGS, installNativeBoundary } from "./fixtur
 // Only the native network boundary is synthetic; no AI/provider request leaves
 // this test. A single long-context request nominates the last article. If the
 // provider rejects its size, smaller batches merge their local references.
-async function prepareBoard(page, { count = 181, holdRead = false, failRead = false, persistStorage = false, rejectAbove = null, contextWindow = "1000000", aiModel = STORED_SETTINGS.aiModel } = {}) {
+async function prepareBoard(page, { count = 181, holdRead = false, failRead = false, persistStorage = false, rejectAbove = null, contextWindow = "1000000", aiModel = STORED_SETTINGS.aiModel, topicSourceCount = 1 } = {}) {
   await installNativeBoundary(page, {
     persistStorage,
     auth: {
@@ -22,7 +22,7 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
   await page.goto(PRODUCTION_URL);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
-  await page.evaluate(async ({ count, holdRead, failRead, rejectAbove }) => {
+  await page.evaluate(async ({ count, holdRead, failRead, rejectAbove, topicSourceCount }) => {
     const db = await import("/src/db/storage.js");
     const now = new Date().toISOString();
     await db.addFeeds([{ id: 1, title: "测试订阅", categoryId: 1, hide_globally: false }]);
@@ -60,7 +60,7 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
         ? `## 全日重点\n这是最后一篇文章的内容。[${count}] 无效来源不应成为链接。[1][99999]`
         : JSON.stringify({ topics: [{
           title: "全日重点", gist: "今天值得关注的事情", summary: "主题来自本次输入的最后一篇文章。",
-          articles: [references.at(-1)],
+          articles: references.slice(-topicSourceCount),
         }] });
       state.streams.set(streamId, `data: ${JSON.stringify({ choices: [{ delta: { content: reply }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
       return { status: 200, streamId };
@@ -72,9 +72,9 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
     };
     network.cancelStream = async (streamId) => { state.streams.delete(streamId); };
     location.hash = "#/board";
-  }, { count, holdRead, failRead, rejectAbove });
+  }, { count, holdRead, failRead, rejectAbove, topicSourceCount });
   await expect(page.locator(".nf-board-summary")).toContainText(`今日 ${count} 篇未读已全部参与分析`);
-  await expect(page.locator(".nf-board-summary")).toContainText("收录 1 篇文章");
+  await expect(page.locator(".nf-board-summary")).toContainText(`收录 ${topicSourceCount} 篇文章`);
 }
 
 test("GPT-6.2 auto context and all AI entry points omit unsupported sampling fields", async ({ page }) => {
@@ -219,6 +219,102 @@ test("a provider context rejection splits only pending input and still maps the 
   await page.getByRole("button", { name: "看板文章一键已读", exact: true }).click();
   await expect(page.locator(".nf-board-read-result")).toContainText("已将 1 篇");
   expect(await page.evaluate(() => window.__boardTest.reads.map((read) => read.body))).toEqual([{ entry_ids: [1], status: "read" }]);
+});
+
+test("long topic article lists toggle in place and close from their end back to the original control", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await prepareBoard(page, { count: 48, topicSourceCount: 42 });
+  await expect.poll(() => page.evaluate(async () => Number.isFinite((await import("/src/toolbox/board/boardStore.js")).board.get().expiresAt))).toBe(true);
+  const card = page.locator(".nf-board-card").filter({ has: page.getByRole("heading", { name: "全日重点" }) });
+  const links = card.getByRole("link");
+  const more = card.getByRole("button", { name: "还有 40 篇", exact: true });
+  const collapse = card.getByRole("button", { name: "收起", exact: true });
+  await expect(links).toHaveCount(2);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  const contentId = await more.getAttribute("aria-controls");
+  const compact = await card.evaluate(el => el.offsetHeight);
+  const initialLinks = await links.evaluateAll(items => items.map(item => item.getAttribute("href")));
+  await more.click();
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(collapse).toHaveAttribute("aria-controls", contentId);
+  await expect(links).toHaveCount(42);
+  expect(await links.evaluateAll(items => items.slice(0, 2).map(item => item.getAttribute("href")))).toEqual(initialLinks);
+  await collapse.click();
+  await expect(links).toHaveCount(2);
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  expect(await card.evaluate(el => el.offsetHeight)).toBe(compact);
+  await more.click();
+  const end = card.getByRole("button", { name: "收起列表", exact: true });
+  await end.scrollIntoViewIfNeeded();
+  const longScroll = await page.locator(".nf-board-scroll").evaluate(el => el.scrollTop);
+  expect(longScroll).toBeGreaterThan(100);
+  await end.click();
+  await expect(more).toBeFocused();
+  await expect(links).toHaveCount(2);
+  await expect(end).toHaveCount(0);
+  const returned = await more.evaluate(el => {
+    const box = el.getBoundingClientRect();
+    const scroll = el.closest(".nf-board-scroll");
+    const header = el.closest(".nf-board-page").querySelector(".article-list-header-wrap");
+    return { y: scroll.scrollTop, top: box.top, bottom: box.bottom, headerBottom: header.getBoundingClientRect().bottom,
+      viewportBottom: scroll.getBoundingClientRect().bottom };
+  });
+  expect(returned.y).toBeLessThan(longScroll);
+  expect(returned.top).toBeGreaterThanOrEqual(returned.headerBottom - 1);
+  expect(returned.bottom).toBeLessThanOrEqual(returned.viewportBottom + 1);
+  expect(await card.evaluate(el => el.offsetHeight)).toBe(compact);
+
+  // Reopening and changing to a newly generated report must not retain a
+  // prior report's expanded state, or ask AI to generate just for disclosure.
+  await more.click();
+  await expect(links).toHaveCount(42);
+  await page.evaluate(async () => {
+    const { board } = await import("/src/toolbox/board/boardStore.js");
+    board.set({ ...board.get(), reportId: "replacement-board", at: board.get().at + 1 });
+  });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(links).toHaveCount(2);
+  expect(await page.evaluate(() => window.__boardTest.messages.length)).toBe(1);
+});
+
+test("live board batch lists collapse and a new batch starts with the compact preview", async ({ page }) => {
+  await prepareBoard(page, { count: 12 });
+  await expect.poll(() => page.evaluate(async () => Number.isFinite((await import("/src/toolbox/board/boardStore.js")).board.get().expiresAt))).toBe(true);
+  await page.evaluate(async () => {
+    const { board, boardStream } = await import("/src/toolbox/board/boardStore.js");
+    board.set({ ...board.get(), updating: true });
+    boardStream.set({ stage: "articles", batchIndex: 1, batchCount: 2, processed: 0, total: 40,
+      sent: Array.from({ length: 20 }, (_, n) => ({ title: `本批文章 ${n + 1}`, feedTitle: "测试订阅" })),
+      thinking: "", text: "", skipped: 0 });
+  });
+  const sent = page.locator(".nf-board-live-card").first();
+  const rows = sent.locator(".nf-board-live-sent li");
+  const more = sent.getByRole("button", { name: "展开本批 20 篇", exact: true });
+  const collapse = sent.getByRole("button", { name: "收起", exact: true });
+  await expect(rows).toHaveCount(3);
+  await more.click();
+  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(rows).toHaveCount(20);
+  await expect(rows.last()).toContainText("[20]");
+  await page.evaluate(async () => {
+    const { boardStream } = await import("/src/toolbox/board/boardStore.js");
+    boardStream.set({ ...boardStream.get(), thinking: "同一批继续输出" });
+  });
+  await expect(rows).toHaveCount(20);
+  await collapse.click();
+  await expect(rows).toHaveCount(3);
+  await more.click();
+  await page.evaluate(async () => {
+    const { boardStream } = await import("/src/toolbox/board/boardStore.js");
+    boardStream.set({ ...boardStream.get(), batchIndex: 2, processed: 20 });
+  });
+  await expect(more).toHaveAttribute("aria-expanded", "false");
+  await expect(rows).toHaveCount(3);
+  await more.click();
+  await expect(rows).toHaveCount(20);
+  await sent.getByRole("button", { name: "收起列表", exact: true }).click();
+  await expect(more).toBeFocused();
+  await expect(rows).toHaveCount(3);
 });
 
 test("context capacity uses the settings menu, saves its draft, and does not regenerate a finished overview", async ({ page }, testInfo) => {
@@ -404,9 +500,16 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   await dialog.getByRole("button", { name: /当前启用/ }).click();
   await page.getByRole("menuitemradio", { name: new RegExp(STORED_SETTINGS.aiModel) }).click();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel)).toBe(STORED_SETTINGS.aiModel);
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).aiProfilesSaving.get())).toBe(false);
+  await page.evaluate(() => window.__startupNative.flush());
   await page.reload();
+  // The board intentionally restores the latest saved report to History on
+  // startup. The AI configuration test must not depend on catching the
+  // transient Today heading before that asynchronous restore completes.
+  await expect(page).toHaveURL(/#\/board$/);
+  await expect(page.locator(".nf-board-page")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /^(今日看板|历史报告)$/ })).toBeVisible();
   await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: "今日看板" })).toBeVisible();
   dialog = await openAI();
   await dialog.getByRole("button", { name: /当前启用/ }).click();
   await page.getByRole("menuitemradio", { name: /备用模型/ }).click();

@@ -30,6 +30,9 @@
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: calc(var(--list-header-h, 120px) + 4px) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+  /* Returning from a long disclosure must not put its control behind the
+     floating board header. */
+  scroll-padding-block: calc(var(--list-header-h, 120px) + 8px) 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -165,7 +168,22 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.nf-board-chip.is-more { color: var(--ds-text-secondary, var(--muted)); background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 8%, transparent); }
+.nf-board-chip.is-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-block-size: 28px;
+  color: var(--ds-text-secondary, var(--muted));
+  background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 8%, transparent);
+}
+.nf-board-chips > .nf-board-disclosure-extra {
+  flex: 1 1 100%;
+  min-inline-size: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.nf-board-disclosure-extra[hidden] { display: none !important; }
 .nf-board-cite {
   display: inline-block;
   max-inline-size: 10em;

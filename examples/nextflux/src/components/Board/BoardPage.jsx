@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import { useNavigate, useParams } from "react-router";
 import { Button, Label, ListBox, Select, Tabs, cn } from "@heroui/react";
@@ -39,19 +39,54 @@ function speechAvailable() {
   return typeof window !== "undefined" && "speechSynthesis" in window && typeof window.SpeechSynthesisUtterance === "function";
 }
 
+// The original disclosure stays directly after the preview. A long expanded
+// list also offers a close action at its end, which restores focus and scroll
+// to that original control rather than jumping to the next topic.
+function BoardListDisclosure({ moreLabel, remaining, children }) {
+  const [expanded, setExpanded] = useState(false);
+  const contentId = useId();
+  const trigger = useRef(null);
+  const restore = useRef(false);
+  useLayoutEffect(() => {
+    if (expanded || !restore.current) return;
+    restore.current = false;
+    trigger.current?.focus({ preventScroll: true });
+    trigger.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [expanded]);
+  if (remaining <= 0) return null;
+  const chevron = <ChevronDown size={14} className={cn("shrink-0", expanded && "rotate-180")} aria-hidden="true" />;
+  return <>
+    <button ref={trigger} type="button" className="nf-board-chip is-more" aria-expanded={expanded}
+      aria-controls={contentId} onClick={() => setExpanded((open) => !open)}>
+      {expanded ? "收起" : moreLabel}{chevron}
+    </button>
+    <div id={contentId} className="nf-board-disclosure-extra" hidden={!expanded}>
+      {expanded && <>
+        {children()}
+        {remaining > 6 && <button type="button" className="nf-board-chip is-more"
+          aria-expanded="true" aria-controls={contentId}
+          onClick={() => { restore.current = true; setExpanded(false); }}>
+          收起列表{chevron}
+        </button>}
+      </>}
+    </div>
+  </>;
+}
+
 function ArticleChips({ ids, articles, onOpen }) {
-  const [all, setAll] = useState(false);
-  const shown = all ? ids : ids.slice(0, 2);
+  const chips = (numbers) => numbers.map((n) => {
+    const article = articles[n - 1];
+    if (!article) return null;
+    return <a key={n} className="nf-board-chip" href={`#/board/article/${article.id}`} onClick={(event) => onOpen(event, article)}>
+      {article.feedTitle ? `${article.feedTitle} · ` : ""}{article.title || "（无标题）"}
+    </a>;
+  });
   return (
     <div className="nf-board-chips">
-      {shown.map((n) => {
-        const article = articles[n - 1];
-        if (!article) return null;
-        return <a key={n} className="nf-board-chip" href={`#/board/article/${article.id}`} onClick={(event) => onOpen(event, article)}>
-          {article.feedTitle ? `${article.feedTitle} · ` : ""}{article.title || "（无标题）"}
-        </a>;
-      })}
-      {!all && ids.length > 2 && <button type="button" className="nf-board-chip is-more" onClick={() => setAll(true)}>还有 {ids.length - 2} 篇</button>}
+      {chips(ids.slice(0, 2))}
+      <BoardListDisclosure moreLabel={`还有 ${ids.length - 2} 篇`} remaining={ids.length - 2}>
+        {() => chips(ids.slice(2))}
+      </BoardListDisclosure>
     </div>
   );
 }
@@ -67,7 +102,7 @@ function Topics({ state, onOpen }) {
         <span className="nf-board-row-count">{topic.articles.length} 篇</span>
       </div>
       {(topic.summary || topic.gist) && <p>{topic.summary || topic.gist}</p>}
-      <ArticleChips ids={topic.articles} articles={state.articles} onOpen={onOpen} />
+      <ArticleChips key={state.reportId || state.at} ids={topic.articles} articles={state.articles} onOpen={onOpen} />
     </section>
   ));
 }
@@ -256,9 +291,10 @@ function LiveText({ text: full, className, tail = false }) {
 // While a board is made: what was sent to the AI, then its thinking and its
 // answer as they stream in.
 function LiveRun({ stream }) {
-  const [all, setAll] = useState(false);
   if (!stream) return <p className="nf-board-status" role="status"><Spinner />正在读取今天的未读文章…</p>;
-  const shown = all ? stream.sent : stream.sent.slice(0, 3);
+  const sentRows = (items, offset = 0) => items.map((article, index) => (
+    <li key={offset + index}><span className="ds-tnum">[{offset + index + 1}]</span>{article.feedTitle ? `${article.feedTitle} · ` : ""}{article.title || "（无标题）"}</li>
+  ));
   const merging = stream.stage === "merge";
   const batch = `第 ${stream.batchIndex || 1} / ${stream.batchCount || 1} 批`;
   const phase = stream.text ? "AI 正在输出" : stream.thinking ? "AI 正在思考" : "等待 AI 回应";
@@ -269,9 +305,12 @@ function LiveRun({ stream }) {
         ? `今日 ${stream.total ?? stream.sent.length} 篇未读已分析，正在合并主题${stream.round > 1 ? `（第 ${stream.round} 轮）` : ""}。`
         : `今日共 ${stream.total ?? stream.sent.length} 篇未读，已分析 ${stream.processed || 0} 篇。`}</p>
       <ol className="nf-board-live-sent">
-        {shown.map((article, index) => <li key={index}><span className="ds-tnum">[{index + 1}]</span>{article.feedTitle ? `${article.feedTitle} · ` : ""}{article.title || "（无标题）"}</li>)}
+        {sentRows(stream.sent.slice(0, 3))}
       </ol>
-      {!all && stream.sent.length > 3 && <button type="button" className="nf-board-chip is-more" onClick={() => setAll(true)}>展开本批 {stream.sent.length} {merging ? "个主题" : "篇"}</button>}
+      <BoardListDisclosure key={`${stream.stage}:${stream.round || 0}:${stream.batchIndex || 1}`}
+        moreLabel={`展开本批 ${stream.sent.length} ${merging ? "个主题" : "篇"}`} remaining={stream.sent.length - 3}>
+        {() => <ol className="nf-board-live-sent" start={4}>{sentRows(stream.sent.slice(3), 3)}</ol>}
+      </BoardListDisclosure>
     </section>
     {stream.first && <section className="nf-board-card nf-board-live-card">
       <div className="nf-board-live-head"><span className="nf-board-live-tag is-receive">第一次</span><h3>回答太长，被截在长度上限，没有一个完整的主题</h3></div>
