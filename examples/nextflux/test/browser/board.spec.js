@@ -237,7 +237,7 @@ test("context capacity uses the settings menu, saves its draft, and does not reg
   await page.getByRole("menuitemradio", { name: "1M", exact: true }).click();
   await expect(context).toContainText("按 1M tokens");
   expect(await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiContextWindow)).toBe("auto");
-  await dialog.getByRole("button", { name: /保存|Save/ }).click();
+  await dialog.getByRole("button", { name: /^(保存|Save)$/ }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).aiContextWindow)).toBe("1000000");
   await context.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("ai-context-settings-phone.png") });
@@ -328,4 +328,71 @@ test("board controls fit a narrow phone with enlarged text and show batch progre
   });
   await expect(page.locator(".nf-board-live-head h3").first()).toHaveText("第 1 / 1 批 · 1 个候选主题");
   await expect(page.locator(".nf-board-live-progress")).toHaveText("今日 400 篇未读已分析，正在合并主题（第 2 轮）。");
+});
+
+test("AI profiles save encrypted parameters, refresh and choose a model, test drafts, switch and restore", async ({ page }) => {
+  await prepareBoard(page, { count: 12, persistStorage: true });
+  await page.evaluate(() => {
+    const state = window.__aiProfileTest = { requests: [], status: 200, streams: new Map() };
+    window.ToolBox.network.openStream = async payload => {
+      const id = `profile-request-${state.requests.length}`;
+      state.requests.push({ url: payload.url, method: payload.method, body: payload.body, key: payload.headers.Authorization });
+      const body = payload.method === "GET" ? JSON.stringify({ data: [{ id: "model-one" }, { id: "model-two" }] })
+        : state.status === 429 ? JSON.stringify({ error: { code: "insufficient_quota", message: "private-provider-key" } })
+        : 'data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n';
+      state.streams.set(id, body);
+      return { status: payload.method === "GET" ? 200 : state.status, streamId: id };
+    };
+    window.ToolBox.network.readStream = async id => ({ done: true, data: new TextEncoder().encode(state.streams.get(id)) });
+    window.ToolBox.network.cancelStream = async id => { state.streams.delete(id); };
+  });
+
+  const openAI = async () => {
+    await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: /AI/ }).first().click();
+    return dialog;
+  };
+  let dialog = await openAI();
+  await dialog.getByRole("button", { name: "新增配置" }).click();
+  await dialog.getByRole("textbox", { name: "配置名称" }).fill("备用模型");
+  await dialog.locator('input[type="password"]').fill("synthetic-new-profile-key");
+  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://backup.example.test/v1");
+  await dialog.getByRole("button", { name: "刷新模型列表" }).click();
+  await expect(dialog).toContainText("已拉取 2 个模型");
+  await dialog.getByRole("button", { name: /选择模型/ }).click();
+  await page.getByRole("menuitemradio", { name: "model-two" }).click();
+  await expect(dialog.getByRole("textbox", { name: "模型", exact: true })).toHaveValue("model-two");
+
+  await page.evaluate(() => { window.__aiProfileTest.status = 429; });
+  await dialog.getByRole("button", { name: "测试连接" }).click();
+  await expect(dialog).toContainText("INSUFFICIENT_QUOTA");
+  await expect(dialog).not.toContainText("private-provider-key");
+  await page.evaluate(() => { window.__aiProfileTest.status = 200; });
+  await dialog.getByRole("button", { name: "测试连接" }).click();
+  await expect(dialog).toContainText("测试成功");
+  const before = await page.evaluate(async () => ({
+    model: (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel,
+    requests: window.__aiProfileTest.requests,
+  }));
+  expect(before.model).toBe(STORED_SETTINGS.aiModel);
+  expect(before.requests[0]).toMatchObject({ url: "https://backup.example.test/v1/models", method: "GET", key: "Bearer synthetic-new-profile-key" });
+  expect(JSON.parse(before.requests[2].body).model).toBe("model-two");
+  await dialog.getByRole("button", { name: /^(保存|Save)$/ }).click();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel)).toBe("model-two");
+  await expect(dialog.getByRole("button", { name: /当前启用/ })).toContainText("备用模型");
+  await dialog.getByRole("button", { name: /当前启用/ }).click();
+  await page.getByRole("menuitemradio", { name: new RegExp(STORED_SETTINGS.aiModel) }).click();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel)).toBe(STORED_SETTINGS.aiModel);
+  await page.reload();
+  await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "今日看板" })).toBeVisible();
+  dialog = await openAI();
+  await dialog.getByRole("button", { name: /当前启用/ }).click();
+  await page.getByRole("menuitemradio", { name: /备用模型/ }).click();
+  await expect(dialog.getByRole("textbox", { name: "模型", exact: true })).toHaveValue("model-two");
+  await expect(dialog.locator('input[type="password"]')).toHaveValue("synthetic-new-profile-key");
+  const persisted = await page.evaluate(() => window.__startupNative.persistedPreferences());
+  expect(JSON.stringify(persisted)).not.toContain("synthetic-new-profile-key");
+  expect(JSON.stringify(persisted)).not.toContain("aiProfileRecord");
 });

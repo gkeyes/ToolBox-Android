@@ -88,6 +88,12 @@ export async function installNativeBoundary(page, {
       ["nextflux.speech-key.v1", speechSecret],
       ["nextflux.auth", auth],
     ]);
+    const secureDurableKey = "nextflux-test-native-secure-storage";
+    if (persistStorage && sessionStorage.getItem(secureDurableKey)) {
+      secure.clear();
+      for (const [key, value] of JSON.parse(sessionStorage.getItem(secureDurableKey))) secure.set(key, value);
+    }
+    const persistSecure = () => { if (persistStorage) sessionStorage.setItem(secureDurableKey, JSON.stringify([...secure])); };
     const reads = [];
     const writes = [];
     const network = [];
@@ -185,10 +191,12 @@ export async function installNativeBoundary(page, {
           async set(key, value) {
             writes.push({ operation: "secure.set", key });
             secure.set(key, value);
+            persistSecure();
           },
           async remove(key) {
             writes.push({ operation: "secure.remove", key });
             secure.delete(key);
+            persistSecure();
           },
         },
       },

@@ -1,7 +1,9 @@
 import { setPersistentEngine } from "@nanostores/persistent";
+import { normalizeAiProfiles, projectAiProfiles } from "./ai-profiles.mjs";
 
 const PREFS_KEY = "nextflux.preferences.v1";
 const AI_KEY = "nextflux.ai-key.v1";
+const AI_PROFILES_KEY = "nextflux.ai-profiles.v1";
 const SPEECH_KEY = "nextflux.speech-key.v1";
 const KEYS = new Set(["settings", "theme", "categoryExpanded", "language"]);
 const values = Object.create(null);
@@ -10,6 +12,7 @@ let initialized;
 let pending = Promise.resolve();
 let lastWrite = pending;
 let savedAiKey = "";
+let savedProfiles = null;
 let savedSpeechKey = "";
 let persistTimer = null;
 let deferring = false;
@@ -30,7 +33,7 @@ function sameSettings(previous, next) {
   const before = { aiContextWindow: "auto", ...JSON.parse(previous) };
   const after = { aiContextWindow: "auto", ...JSON.parse(next) };
   const keys = Object.keys(after);
-  return keys.length === Object.keys(before).length && keys.every((key) => before[key] === after[key]);
+  return keys.length === Object.keys(before).length && keys.every((key) => before[key] === after[key] || (key === "aiProfileRecord" && JSON.stringify(before[key]) === JSON.stringify(after[key])));
 }
 
 function persist() {
@@ -42,11 +45,15 @@ function persist() {
     aiKey = typeof settings.aiApiKey === "string" ? settings.aiApiKey : "";
     speechKey = typeof settings.speechApiKey === "string" ? settings.speechApiKey : "";
     delete settings.aiApiKey;
+    delete settings.aiProfileRecord;
     delete settings.speechApiKey;
     snapshot.settings = JSON.stringify(settings);
   }
   const operation = pending.then(async () => {
-    if (aiKey !== savedAiKey) {
+    if (savedProfiles && savedAiKey) {
+      await storage.secure.remove(AI_KEY);
+      savedAiKey = "";
+    } else if (!savedProfiles && aiKey !== savedAiKey) {
       if (aiKey) await storage.secure.set(AI_KEY, aiKey);
       else await storage.secure.remove(AI_KEY);
       savedAiKey = aiKey;
@@ -102,10 +109,11 @@ setPersistentEngine(engine, { addEventListener() {}, removeEventListener() {} })
 export function initializePreferences(api = globalThis.ToolBox) {
   if (!initialized) initialized = (async () => {
     if (!api?.storage) throw new Error("请在 ToolBox 中打开 NextFlux。");
-    const [stored, secret, speechSecret] = await Promise.all([
+    const [stored, secret, speechSecret, profileSecret] = await Promise.all([
       api.storage.get(PREFS_KEY),
       api.storage.secure.get(AI_KEY),
       api.storage.secure.get(SPEECH_KEY),
+      api.storage.secure.get(AI_PROFILES_KEY),
     ]);
     if (stored && typeof stored === "object" && !Array.isArray(stored)) {
       for (const key of KEYS) {
@@ -122,12 +130,30 @@ export function initializePreferences(api = globalThis.ToolBox) {
     savedAiKey = typeof secret === "string" ? secret : "";
     savedSpeechKey = typeof speechSecret === "string" ? speechSecret : "";
     const settings = JSON.parse(values.settings || "{}");
+    delete settings.aiProfileRecord; // never trust a profile from ordinary storage
     settings.aiApiKey = savedAiKey;
+    if (profileSecret != null) {
+      savedProfiles = normalizeAiProfiles(profileSecret);
+      Object.assign(settings, projectAiProfiles(savedProfiles));
+    }
     settings.speechApiKey = savedSpeechKey;
     values.settings = JSON.stringify(settings);
     storage = api.storage;
   })();
   return initialized;
+}
+
+export async function persistAiProfiles(record) {
+  if (!storage) throw new Error("安全存储尚未就绪。");
+  const normalized = normalizeAiProfiles(record);
+  const operation = pending.then(async () => {
+    await storage.secure.set(AI_PROFILES_KEY, normalized);
+    savedProfiles = normalized;
+  });
+  lastWrite = operation;
+  pending = operation.catch(reportFailure);
+  await operation;
+  return normalized;
 }
 
 export const getPreference = (key) => values[key];

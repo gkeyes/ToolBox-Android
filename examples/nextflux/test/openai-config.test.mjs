@@ -15,7 +15,7 @@ register("data:text/javascript," + encodeURIComponent(`
   }
 `));
 
-const { streamChat } = await import("../src/api/openai.js");
+const { streamChat, testAiConnection } = await import("../src/api/openai.js");
 const { settingsState } = await import("@/stores/settingsStore.js");
 const A = { aiApiKey: "synthetic-key-a", aiBaseUrl: "https://a.example.test/v1", aiModel: "synthetic-large-model" };
 const B = { aiApiKey: "synthetic-key-b", aiBaseUrl: "https://b.example.test/compatible/v1", aiModel: "synthetic-small-model" };
@@ -114,4 +114,31 @@ test("GPT-6.2 uses the captured configuration without the unsupported sampling p
   assert.deepEqual(JSON.parse(f.requests[0].body), { model: "gpt-6.2-sol", messages, stream: true });
   assert.deepEqual(settingsState.get(), B);
   assert.deepEqual(f.cancelled, ["configuration-1"]);
+});
+
+test("settings test sends only a synthetic short message using unsaved configuration", async t => {
+  const f = fixture(t);
+  const result = await testAiConnection(B);
+  assert.ok(result.elapsedMs >= 0);
+  assert.equal(f.requests.length, 1);
+  assert.equal(f.requests[0].url, B.aiBaseUrl + "/chat/completions");
+  assert.equal(f.requests[0].headers.Authorization, "Bearer " + B.aiApiKey);
+  assert.deepEqual(JSON.parse(f.requests[0].body).messages, [{ role: "user", content: "Reply only with OK." }]);
+  assert.deepEqual(settingsState.get(), A);
+  assert.equal(f.cancelled.length, 1);
+});
+
+test("a completed test with reasoning but no answer is not a successful test", async t => {
+  const f = fixture(t);
+  window.ToolBox.network.readStream = async () => ({ done: true, data: new TextEncoder().encode(
+    'data: {"choices":[{"delta":{"reasoning_content":"thinking"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') });
+  await assert.rejects(testAiConnection(B), { code: "EMPTY_RESPONSE" });
+  assert.equal(f.cancelled.length, 1);
+});
+
+test("a settings test times out and cancels a stalled stream", async t => {
+  const f = fixture(t);
+  window.ToolBox.network.readStream = () => new Promise(() => {});
+  await assert.rejects(testAiConnection(B, { timeoutMs: 15 }), { code: "NETWORK_TIMEOUT" });
+  assert.equal(f.cancelled.length, 1);
 });

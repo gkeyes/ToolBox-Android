@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { streamChatCompletion } from "../src/toolbox/ai-network.js";
+import { streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
 
 const encode = (value) => new TextEncoder().encode(value);
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -152,7 +152,7 @@ test("unknown 400, 404 and 429 responses give actionable local guidance without 
         return true;
       });
       assert.equal(f.state.opens.length, 1);
-      if (status === 429) assert.equal(f.state.reads.length, 0);
+      if (status === 429) assert.ok(f.state.reads.length > 0);
     });
   }
 });
@@ -190,12 +190,12 @@ test("known OpenAI and Gemini input-limit messages require a real numeric overfl
 
 test("ordinary HTTP errors and ambiguous context text retain their existing safe category", async (t) => {
   const cases = [
-    { value: { error: { code: "invalid_api_key", message: "private-invalid-key" } }, status: 401, reads: 0 },
-    { value: contextBody, status: 429, reads: 0 },
+    { value: { error: { code: "invalid_api_key", message: "private-invalid-key" } }, status: 401, expected: "INVALID_API_KEY" },
+    { value: contextBody, status: 429 },
     { value: contextBody, status: 503, reads: 0 },
     { value: contextBody, status: 404 },
-    { value: { error: { code: "insufficient_quota", message: "private-quota; maximum context length is 100 tokens. However, you requested 500 tokens." } } },
-    { value: { error: { type: "insufficient_quota", message: "private-quota; maximum context length is 100 tokens. However, you requested 500 tokens." } } },
+    { value: { error: { code: "insufficient_quota", message: "private-quota; maximum context length is 100 tokens. However, you requested 500 tokens." } }, expected: "INSUFFICIENT_QUOTA" },
+    { value: { error: { type: "insufficient_quota", message: "private-quota; maximum context length is 100 tokens. However, you requested 500 tokens." } }, expected: "INSUFFICIENT_QUOTA" },
     { value: { error: { code: "invalid_request_error", message: "Please supply context to the request. private-body" } } },
     { value: { error: { message: "maximum context length is 128000 tokens. However, you requested 3000 tokens." } } },
     { value: { error: { code: 400, message: "input token count (10) exceeds the maximum number of tokens allowed (100)" } } },
@@ -207,7 +207,7 @@ test("ordinary HTTP errors and ambiguous context text retain their existing safe
     await t.test(`non-retryable response ${index + 1}`, async (t) => {
       const f = fixture(t, options);
       await assert.rejects(f.run(), (error) => {
-        assert.equal(error.code, "HTTP_ERROR");
+        assert.equal(error.code, options.expected || "HTTP_ERROR");
         assert.equal(error.status, options.status || 400);
         assertPrivate(error);
         return true;
@@ -302,7 +302,7 @@ test("cancelling while inspecting an error closes its stream and does not wait f
 test("SSE provider errors share the narrow classifier without emitting their content", async (t) => {
   const cases = [
     [contextBody, "CONTEXT_LENGTH_EXCEEDED"],
-    [{ error: { code: "insufficient_quota", message: "private-quota" } }, "INVALID_RESPONSE"],
+    [{ error: { code: "insufficient_quota", message: "private-quota" } }, "INSUFFICIENT_QUOTA"],
     [{ error: { code: "unsupported_parameter", param: "temperature", message: "private-provider-message" } }, "UNSUPPORTED_PARAMETER"],
     [{ error: { code: "unsupported_value", param: "top_p", message: "private-provider-message" } }, "UNSUPPORTED_VALUE"],
     [{ error: { code: "model_not_found", message: "private-model-name" } }, "MODEL_NOT_FOUND"],
@@ -332,5 +332,61 @@ test("successful SSE text and reasoning still decode normally across UTF-8 chunk
   assert.deepEqual(await f.run(), { finishReason: "stop" });
   assert.deepEqual(f.state.content, ["完成分析"]);
   assert.deepEqual(f.state.thinking, ["先核对"]);
+  assert.equal(f.state.cancels.length, 1);
+});
+
+test("provider authentication, permission, rate limit and billing errors show status and safe category", async (t) => {
+  for (const [status, providerCode, expected] of [
+    [401, "invalid_api_key", "INVALID_API_KEY"],
+    [403, "permission_denied", "API_ACCESS_DENIED"],
+    [402, "insufficient_balance", "INSUFFICIENT_QUOTA"],
+    [429, "insufficient_quota", "INSUFFICIENT_QUOTA"],
+    [429, "rate_limit_exceeded", "RATE_LIMITED"],
+  ]) {
+    await t.test(providerCode, async t => {
+      const f = fixture(t, { status, value: { error: { code: providerCode, message: "private-provider-message synthetic-secret-key" } }, chunkSize: 11 });
+      await assert.rejects(f.run(), error => {
+        assert.equal(error.code, expected);
+        assert.equal(error.status, status);
+        assert.match(error.message, new RegExp(`HTTP ${status}.*${expected}`));
+        assertPrivate(error);
+        return true;
+      });
+      assert.equal(f.state.opens.length, 1);
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("GET models uses the draft endpoint/key and deduplicates model IDs without mutating drafts", async t => {
+  const f = fixture(t, { status: 200, chunkSize: 17, value: { data: [
+    { id: "z-model" }, { id: "a-model" }, { id: "a-model" }, { id: "中文模型" }, { id: "" }, { id: 42 }, { id: "bad\nmodel" },
+  ] } });
+  const draft = Object.freeze({ aiBaseUrl: "https://example.test/compat/v1/", aiApiKey: "synthetic-secret-key", aiModel: "original" });
+  assert.deepEqual(await listAiModels(draft), ["a-model", "z-model", "中文模型"].sort((a,b) => a.localeCompare(b)));
+  assert.equal(f.state.opens[0].url, "https://example.test/compat/v1/models");
+  assert.equal(f.state.opens[0].method, "GET");
+  assert.equal(f.state.opens[0].headers.Authorization, "Bearer synthetic-secret-key");
+  assert.equal(f.state.opens[0].body, undefined);
+  assert.deepEqual(f.state.cancels, ["ai-error-test"]);
+  assert.equal(draft.aiModel, "original");
+});
+test("model-list failure uses the same safe diagnostics", async t => {
+  const f = fixture(t, { status: 429, value: { error: { code: "insufficient_quota", message: "private-provider-message synthetic-secret-key" } } });
+  await assert.rejects(listAiModels({ aiBaseUrl: "https://example.test/v1", aiApiKey: "synthetic-secret-key" }), error => {
+    assert.equal(error.code, "INSUFFICIENT_QUOTA");
+    assertPrivate(error);
+    return true;
+  });
+  assert.equal(f.state.cancels.length, 1);
+});
+
+test("HTTP 200 JSON gateway errors still provide a safe diagnostic instead of reporting a broken stream", async t => {
+  const f = fixture(t, { status: 200, bytes: encode(JSON.stringify({ error: { code: "insufficient_quota", message: "private-provider-message" } }, null, 2)), chunkSize: 8 });
+  await assert.rejects(f.run(), error => {
+    assert.equal(error.code, "INSUFFICIENT_QUOTA");
+    assertPrivate(error);
+    return true;
+  });
   assert.equal(f.state.cancels.length, 1);
 });

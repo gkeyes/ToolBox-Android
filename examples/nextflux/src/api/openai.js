@@ -109,3 +109,32 @@ export const streamChat = async (messages, { onChunk, onThink, signal, configura
     body: { model: aiModel, messages, temperature: 0.3 },
   });
 };
+
+// Exercise the actual Chat Completions streaming path, not just an HTTP ping.
+// No article text, stored settings or provider response is written by a test.
+export async function testAiConnection(configuration, { signal, timeoutMs = 45000 } = {}) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  let timedOut = false;
+  const timer = setTimeout(() => { timedOut = true; abort(); }, timeoutMs);
+  signal?.addEventListener("abort", abort, { once: true });
+  if (signal?.aborted) abort();
+  const started = Date.now();
+  let received = false;
+  try {
+    await streamChat([{ role: "user", content: "Reply only with OK." }], {
+      configuration,
+      signal: controller.signal,
+      onChunk: text => { if (text.trim()) received = true; },
+    });
+    if (controller.signal.aborted) throw Object.assign(new Error("AI 测试已停止。"), { code: "CANCELLED" });
+    if (!received) throw Object.assign(new Error("已连接服务，但模型未返回正文。请检查模型与流式接口兼容性。"), { code: "EMPTY_RESPONSE" });
+    return { elapsedMs: Date.now() - started };
+  } catch (error) {
+    if (timedOut) throw Object.assign(new Error("AI 测试响应超时，请检查连接或选择响应更快的模型。"), { code: "NETWORK_TIMEOUT" });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  }
+}

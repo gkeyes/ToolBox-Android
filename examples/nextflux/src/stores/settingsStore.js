@@ -1,7 +1,8 @@
 import { persistentAtom } from "@nanostores/persistent";
-import { deferPreferenceWrites, flushPreferences } from "../toolbox/preferences.js";
+import { deferPreferenceWrites, flushPreferences, persistAiProfiles } from "../toolbox/preferences.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiContextWindow } from "../toolbox/ai-context.mjs";
+import { projectAiProfiles } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
 
 const defaultValue = {
@@ -43,6 +44,7 @@ const defaultValue = {
   showIndicator: true,
   floatingSidebar: false,
   sidebarIconStyle: "a", // classic, a (日出), b (晨报), c (液态玻璃)
+  aiProfileRecord: null,
   aiApiKey: "",
   aiBaseUrl: "https://api.openai.com/v1",
   aiModel: "gpt-4o-mini",
@@ -88,6 +90,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         // avoid a native write just from mounting the new default field.
         if (key === "rememberReading" && value[key] === true) return acc;
         if (key === "aiContextWindow" && value[key] === "auto") return acc;
+        if (key === "aiProfileRecord" && !value[key]) return acc;
         acc[key] = value[key];
       }
       return acc;
@@ -108,6 +111,16 @@ export const updateSettings = (settingsChanges, { immediate = true } = {}) => {
   apply();
   return flushPreferences();
 };
+
+// Only publish the selected model after the encrypted profile write succeeds.
+export async function commitAiProfiles(record) {
+  const saved = await persistAiProfiles(record);
+  settingsState.set({ ...settingsState.get(), ...projectAiProfiles(saved) });
+  // The profile record is authoritative. The ordinary preference projection
+  // and legacy key cleanup may be retried by the existing flush mechanism.
+  await flushPreferences().catch(() => {});
+  return saved;
+}
 
 export const resetSettings = () => {
   // 定义阅读相关的设置项

@@ -1,12 +1,12 @@
 import { isGpt62Model } from "./ai-context.mjs";
 
-export function assertAiUrl(baseUrl) {
+export function assertAiUrl(baseUrl, resource = "chat/completions") {
   let url;
   try { url = new URL(baseUrl); } catch { throw new Error("请输入有效的 AI HTTPS 服务地址。"); }
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new Error("请使用不含账号、查询参数或片段的 HTTPS 服务地址。");
   }
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/chat/completions`;
+  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${resource}`;
   return url.href;
 }
 
@@ -29,15 +29,25 @@ function safeError(code, status, parameter) {
     UNSUPPORTED_PARAMETER: `当前模型不支持 ${param} 参数，请检查 AI 模型配置或更新应用。`,
     UNSUPPORTED_VALUE: `当前模型不接受 ${param} 的参数值，请检查 AI 模型配置或更新应用。`,
     MODEL_NOT_FOUND: "模型不存在或当前 API Key 无权使用，请检查模型名称和账号权限。",
+    INVALID_API_KEY: "API Key 无效或已失效，请检查服务商的密钥。",
+    INSUFFICIENT_QUOTA: "AI 账户额度不足或已达到余额/账单上限，请充值或切换模型配置。",
+    RATE_LIMITED: "AI 服务请求频率达到上限，请稍后重试。",
+    API_ACCESS_DENIED: "服务商拒绝访问，请检查 API Key 的模型权限及账户状态。",
+    SERVICE_UNAVAILABLE: "AI 服务暂不可用，请稍后重试。",
   };
-  const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND"].includes(code);
-  const httpMessage = status === 401 ? "AI API Key 无效，请检查设置。"
+  const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
+    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE"].includes(code);
+  const httpMessage = status === 401 ? "AI API Key 无效或鉴权失败（HTTP 401），请检查设置。"
+    : status === 403 ? "AI 服务拒绝访问（HTTP 403），请检查模型权限及账户状态。"
+    : status === 402 ? "AI 服务要求付款（HTTP 402），请检查余额和账单。"
     : status === 400 || status === 422 ? `AI 服务未接受请求（HTTP ${status}），请检查模型名称、请求参数和接口兼容性。`
     : status === 404 ? "AI 服务地址或模型不可用（HTTP 404），请检查服务地址和模型设置。"
     : status === 429 ? "AI 服务限流或可用额度不足（HTTP 429），请检查额度或稍后重试。"
+    : status >= 500 ? `AI 服务端异常（HTTP ${status}），请稍后重试。`
     : `AI 服务请求失败（HTTP ${status}），请稍后重试。`;
   const error = new Error(status && !classified ? httpMessage :
-    messages[code] || "无法连接 AI 服务，请检查网络和设置后重试。");
+    (messages[code] || "无法连接 AI 服务，请检查网络和设置后重试。") +
+    (classified ? `（${status ? `HTTP ${status} · ` : ""}${code}）` : ""));
   error.code = status && !classified ? "HTTP_ERROR" : (Object.hasOwn(messages, code) ? code : "NETWORK_UNAVAILABLE");
   if (status) error.status = status;
   return error;
@@ -47,6 +57,7 @@ function payload({ baseUrl, apiKey, body }) {
   const url = assertAiUrl(baseUrl);
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("请先填写 AI API Key。");
   const request = { ...body };
+  if (typeof request.model !== "string" || !request.model.trim()) throw new Error("请先填写 AI 模型名称。");
   // GPT-6.2 Chat Completions rejects these options. Keep all AI entry points
   // compatible without changing a caller's frozen input or other models.
   if (isGpt62Model(request.model)) {
@@ -96,9 +107,16 @@ function isContextLimit(value) {
 function providerError(value, status) {
   const error = value?.error;
   if (!error || typeof error !== "object" || Array.isArray(error)) return null;
-  // A 404 cannot be turned into a context retry by an unrelated response body.
-  if (status !== 404 && isContextLimit(value)) return safeError("CONTEXT_LENGTH_EXCEEDED", status);
-  if (error.code === "model_not_found") return safeError("MODEL_NOT_FOUND", status);
+  // Context retries are allowed only for input errors, never auth, quota or server failures.
+  if ((!status || [400, 413, 422].includes(status)) && isContextLimit(value)) return safeError("CONTEXT_LENGTH_EXCEEDED", status);
+  const tags = [error.code, error.type, error.status];
+  const has = (...codes) => tags.some(tag => codes.includes(tag));
+  if (has("invalid_api_key", "invalid_authentication", "authentication_error", "UNAUTHENTICATED")) return safeError("INVALID_API_KEY", status);
+  if (has("insufficient_quota", "billing_hard_limit_reached", "insufficient_balance", "quota_exceeded", "payment_required")) return safeError("INSUFFICIENT_QUOTA", status);
+  if (has("rate_limit_exceeded", "rate_limit_error", "too_many_requests")) return safeError("RATE_LIMITED", status);
+  if (has("permission_denied", "PERMISSION_DENIED", "access_denied")) return safeError("API_ACCESS_DENIED", status);
+  if (has("model_not_found")) return safeError("MODEL_NOT_FOUND", status);
+  if (has("server_error", "service_unavailable", "overloaded_error", "UNAVAILABLE")) return safeError("SERVICE_UNAVAILABLE", status);
   if (SAFE_PARAMETERS.has(error.param)) {
     if (error.code === "unsupported_parameter") return safeError("UNSUPPORTED_PARAMETER", status, error.param);
     if (error.code === "unsupported_value") return safeError("UNSUPPORTED_VALUE", status, error.param);
@@ -110,7 +128,7 @@ const ERROR_BODY_BYTES = 16 * 1024;
 const ERROR_BODY_TIMEOUT = 2000;
 async function httpError(network, streamId, status, signal) {
   const fallback = safeError(null, status);
-  if (![400, 404, 413, 422].includes(status) || !streamId) return fallback;
+  if (![400, 401, 402, 403, 404, 413, 422, 429].includes(status) || !streamId) return fallback;
   let timer;
   let abort;
   let accepting = true;
@@ -210,6 +228,9 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let pending = "";
     let eventLines = [];
+    let sawData = false;
+    let jsonErrorBody = "";
+    let jsonErrorOverflow = false;
 
     let complete = false;
     let finishedChoice = false;
@@ -234,10 +255,16 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
     const processLine = (line) => {
       if (!line) { dispatch(); return; }
       if (line.startsWith("data:")) {
-        const value = line.slice(5).replace(/^ /, "");
-
-
-        eventLines.push(value);
+        sawData = true;
+        jsonErrorBody = "";
+        eventLines.push(line.slice(5).replace(/^ /, ""));
+      } else if (!sawData && !jsonErrorOverflow && (jsonErrorBody || line.trimStart().startsWith("{"))) {
+        // Some compatible gateways return an ordinary JSON error with HTTP 200.
+        // Keep only a small untrusted diagnostic buffer, never display its body.
+        if (jsonErrorBody.length + line.length + 1 > ERROR_BODY_BYTES) {
+          jsonErrorOverflow = true;
+          jsonErrorBody = "";
+        } else jsonErrorBody += line + "\n";
       }
     };
     while (!complete) {
@@ -258,7 +285,14 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
       if (chunk.done) {
         if (!complete && pending) processLine(pending.replace(/\r$/, ""));
         if (!complete) dispatch();
-        if (!complete && !finishedChoice) throw safeError("INCOMPLETE_STREAM");
+        if (!complete && !finishedChoice) {
+          if (!sawData && (jsonErrorBody || jsonErrorOverflow)) {
+            let errorBody;
+            try { errorBody = JSON.parse(jsonErrorBody); } catch { /* malformed response */ }
+            throw providerError(errorBody) || safeError("INVALID_RESPONSE");
+          }
+          throw safeError("INCOMPLETE_STREAM");
+        }
         break;
       }
     }
@@ -267,5 +301,50 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
   } finally {
     signal?.removeEventListener("abort", cancel);
     await cancel();
+  }
+}
+
+// GET /models is optional for compatible gateways. Keep manual model entry
+// available, cap the response, and never store model-list contents or tokens.
+export async function listAiModels(configuration, { signal } = {}) {
+  const url = assertAiUrl(configuration.aiBaseUrl, "models");
+  const apiKey = configuration.aiApiKey?.trim();
+  if (!apiKey) throw new Error("请先填写 AI API Key。");
+  if (signal?.aborted) throw safeError("CANCELLED");
+  const network = bridge();
+  let streamId;
+  try {
+    let response;
+    try {
+      response = await network.openStream({ url, method: "GET", timeoutMillis: 20000,
+        maxResponseBytes: 1024 * 1024, headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } }, { signal });
+    } catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
+    streamId = response.streamId;
+    if (signal?.aborted) throw safeError("CANCELLED");
+    if (response.status < 200 || response.status >= 300) throw await httpError(network, streamId, response.status, signal);
+    const decoder = new TextDecoder("utf-8", { fatal: true });
+    let remaining = 1024 * 1024;
+    let text = "";
+    let done = false;
+    for (let i = 0; i < 4096 && !done && remaining > 0; i++) {
+      let chunk;
+      try { chunk = await waitForRead(network.readStream(streamId, { expectedChunkBytes: Math.min(remaining, 64 * 1024) }), signal); }
+      catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
+      if (signal?.aborted) throw safeError("CANCELLED");
+      const data = chunk.data || new Uint8Array();
+      if (!(data instanceof Uint8Array) || data.byteLength > remaining) throw safeError("INVALID_RESPONSE");
+      remaining -= data.byteLength;
+      done = Boolean(chunk.done);
+      try { text += decoder.decode(data, { stream: !done }); } catch { throw safeError("INVALID_RESPONSE"); }
+    }
+    if (!done) throw safeError("INVALID_RESPONSE");
+    let result;
+    try { result = JSON.parse(text); } catch { throw safeError("INVALID_RESPONSE"); }
+    if (result?.error) throw providerError(result) || safeError("INVALID_RESPONSE");
+    if (!Array.isArray(result?.data)) throw safeError("INVALID_RESPONSE");
+    return [...new Set(result.data.map(item => item?.id)
+      .filter(id => typeof id === "string" && id.trim() && id.length <= 256 && !/[\x00-\x1f\x7f]/.test(id)))].sort((a, b) => a.localeCompare(b));
+  } finally {
+    if (streamId) await network.cancelStream(streamId).catch(() => {});
   }
 }

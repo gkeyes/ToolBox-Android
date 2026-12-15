@@ -405,3 +405,28 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 
 .nf-settings-sheet { max-block-size: min(600px, var(--visual-viewport-height, 100dvh)); }
+
+/* AI profiles share the setting card and semantic tones, with no extra shadow. */
+.nf-ai-action-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: var(--ds-space-sm);
+}
+.nf-ai-result {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--ds-space-xs);
+  padding: var(--ds-space-sm);
+  border-radius: var(--ds-radius-control);
+  background: var(--ds-tone-danger-bg);
+  color: var(--ds-tone-danger-fg);
+  font-size: var(--ds-text-caption);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.nf-ai-result[data-ok="true"] {
+  background: var(--ds-tone-success-bg);
+  color: var(--ds-tone-success-fg);
+}
+.nf-ai-result svg { flex: none; inline-size: 17px; block-size: 17px; margin-block-start: 2px; }
+.nf-ai-caption { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); margin: 0; }
