@@ -378,8 +378,28 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   expect(before.model).toBe(STORED_SETTINGS.aiModel);
   expect(before.requests[0]).toMatchObject({ url: "https://backup.example.test/v1/models", method: "GET", key: "Bearer synthetic-new-profile-key" });
   expect(JSON.parse(before.requests[2].body).model).toBe("model-two");
+  // A delayed secure save still locks a remounted AI page and synchronizes
+  // its clean draft when the newly persisted selection finally becomes active.
+  await page.evaluate(() => {
+    const original = window.ToolBox.storage.secure.set;
+    window.ToolBox.storage.secure.set = async (key, value) => {
+      if (key === "nextflux.ai-profiles.v1") {
+        window.ToolBox.storage.secure.set = original;
+        await new Promise(resolve => { window.__aiProfileTest.releaseProfileSave = resolve; });
+      }
+      return original(key, value);
+    };
+  });
   await dialog.getByRole("button", { name: /^(保存|Save)$/ }).click();
+  await expect.poll(() => page.evaluate(() => typeof window.__aiProfileTest.releaseProfileSave)).toBe("function");
+  await dialog.getByRole("button", { name: "返回", exact: true }).click();
+  await dialog.getByRole("button", { name: "常规", exact: true }).click();
+  await dialog.getByRole("button", { name: "返回", exact: true }).click();
+  await dialog.getByRole("button", { name: "AI", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "新增配置" })).toBeDisabled();
+  await page.evaluate(() => window.__aiProfileTest.releaseProfileSave());
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel)).toBe("model-two");
+  await expect(dialog.getByRole("textbox", { name: "模型", exact: true })).toHaveValue("model-two");
   await expect(dialog.getByRole("button", { name: /当前启用/ })).toContainText("备用模型");
   await dialog.getByRole("button", { name: /当前启用/ }).click();
   await page.getByRole("menuitemradio", { name: new RegExp(STORED_SETTINGS.aiModel) }).click();

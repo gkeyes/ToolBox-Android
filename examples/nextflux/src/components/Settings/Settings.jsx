@@ -138,7 +138,7 @@ function MenuList({ onSelect, onCollapsedChange }) {
 }
 
 // 内容区域：每个分页独立挂载（key），滚动位置与标题收合状态都从顶部开始
-function ContentArea({ activeTab, showTitle = false, onCollapsedChange }) {
+function ContentArea({ activeTab, showTitle = false, onCollapsedChange, visible }) {
   const { t } = useTranslation();
   const { scrollerRef, titleRef, collapsed } = useCollapsingTitle(onCollapsedChange);
   const [stagger] = useState(() => claimStagger(`settings:${activeTab}`));
@@ -161,7 +161,7 @@ function ContentArea({ activeTab, showTitle = false, onCollapsedChange }) {
             {title}
           </div>
           <div className={cn("nf-set-stack", stagger && "ds-stagger")}>
-            <Page />
+            <Page visible={visible} />
           </div>
         </div>
       </div>
@@ -245,6 +245,7 @@ export default function SettingsModal() {
       </div>
       <div key="content" className={compact ? "t-page" : "nf-set-pane"} data-page-id="content" inert={compact && currentPage !== "content" || undefined}>
         {(!compact || shownTab) && <ContentArea key={shown} activeTab={shown} showTitle={!compact && !sheet}
+          visible={isOpen && (!compact || currentPage === "content")}
           onCollapsedChange={(value) => setCollapsed((current) => ({ ...current, content: value }))} />}
       </div>
     </div>

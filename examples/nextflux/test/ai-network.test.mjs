@@ -390,3 +390,22 @@ test("HTTP 200 JSON gateway errors still provide a safe diagnostic instead of re
   });
   assert.equal(f.state.cancels.length, 1);
 });
+
+test("OpenCode Go typed gateway errors identify the access requirement without exposing provider text", async t => {
+  for (const [status, value, expected] of [
+    [400, { type: "MissingSessionID", message: "private-provider-message synthetic-secret-key" }, "MISSING_PROVIDER_SESSION"],
+    [400, { error: { type: "MissingSessionID", message: "private-provider-message" } }, "MISSING_PROVIDER_SESSION"],
+    [403, { error: { type: "EntitlementError", message: "private-provider-message" } }, "SUBSCRIPTION_REQUIRED"],
+  ]) {
+    await t.test(expected, async t => {
+      const f = fixture(t, { status, value });
+      await assert.rejects(f.run(), error => {
+        assert.equal(error.code, expected);
+        assert.match(error.message, new RegExp(`HTTP ${status}`));
+        assertPrivate(error);
+        return true;
+      });
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});

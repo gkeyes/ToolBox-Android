@@ -34,9 +34,11 @@ function safeError(code, status, parameter) {
     RATE_LIMITED: "AI 服务请求频率达到上限，请稍后重试。",
     API_ACCESS_DENIED: "服务商拒绝访问，请检查 API Key 的模型权限及账户状态。",
     SERVICE_UNAVAILABLE: "AI 服务暂不可用，请稍后重试。",
+    MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。OpenCode Go 面向编程代理，NextFlux 目前不支持该接入要求；请使用支持当前用途的服务。",
+    SUBSCRIPTION_REQUIRED: "此 API Key 没有所请求的订阅权限，请确认服务方案与密钥归属。",
   };
   const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
-    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE"].includes(code);
+    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED"].includes(code);
   const httpMessage = status === 401 ? "AI API Key 无效或鉴权失败（HTTP 401），请检查设置。"
     : status === 403 ? "AI 服务拒绝访问（HTTP 403），请检查模型权限及账户状态。"
     : status === 402 ? "AI 服务要求付款（HTTP 402），请检查余额和账单。"
@@ -105,6 +107,16 @@ function isContextLimit(value) {
 }
 
 function providerError(value, status) {
+  // OpenCode's gateway can return its typed errors at the top level rather
+  // than inside an OpenAI error envelope. Only allow known types, not the
+  // provider's arbitrary message or session information.
+  const providerTypes = [value?.type, value?.code, value?.error?.type, value?.error?.code];
+  if ((!status || status === 400) && providerTypes.includes("MissingSessionID")) {
+    return safeError("MISSING_PROVIDER_SESSION", status);
+  }
+  if ((!status || status === 403) && providerTypes.includes("EntitlementError")) {
+    return safeError("SUBSCRIPTION_REQUIRED", status);
+  }
   const error = value?.error;
   if (!error || typeof error !== "object" || Array.isArray(error)) return null;
   // Context retries are allowed only for input errors, never auth, quota or server failures.

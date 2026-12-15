@@ -13,6 +13,7 @@ let pending = Promise.resolve();
 let lastWrite = pending;
 let savedAiKey = "";
 let savedProfiles = null;
+let profileUnreadable = false;
 let savedSpeechKey = "";
 let persistTimer = null;
 let deferring = false;
@@ -46,6 +47,7 @@ function persist() {
     speechKey = typeof settings.speechApiKey === "string" ? settings.speechApiKey : "";
     delete settings.aiApiKey;
     delete settings.aiProfileRecord;
+    delete settings.aiProfileUnavailable;
     delete settings.speechApiKey;
     snapshot.settings = JSON.stringify(settings);
   }
@@ -53,7 +55,7 @@ function persist() {
     if (savedProfiles && savedAiKey) {
       await storage.secure.remove(AI_KEY);
       savedAiKey = "";
-    } else if (!savedProfiles && aiKey !== savedAiKey) {
+    } else if (!savedProfiles && !profileUnreadable && aiKey !== savedAiKey) {
       if (aiKey) await storage.secure.set(AI_KEY, aiKey);
       else await storage.secure.remove(AI_KEY);
       savedAiKey = aiKey;
@@ -131,10 +133,19 @@ export function initializePreferences(api = globalThis.ToolBox) {
     savedSpeechKey = typeof speechSecret === "string" ? speechSecret : "";
     const settings = JSON.parse(values.settings || "{}");
     delete settings.aiProfileRecord; // never trust a profile from ordinary storage
+    delete settings.aiProfileUnavailable;
     settings.aiApiKey = savedAiKey;
     if (profileSecret != null) {
-      savedProfiles = normalizeAiProfiles(profileSecret);
-      Object.assign(settings, projectAiProfiles(savedProfiles));
+      try {
+        savedProfiles = normalizeAiProfiles(profileSecret);
+        Object.assign(settings, projectAiProfiles(savedProfiles));
+      } catch {
+        // Do not make the reader unusable or silently replace a secure record
+        // from a newer/damaged format. Disable AI until it can be recovered.
+        profileUnreadable = true;
+        settings.aiApiKey = "";
+        settings.aiProfileUnavailable = true;
+      }
     }
     settings.speechApiKey = savedSpeechKey;
     values.settings = JSON.stringify(settings);
@@ -145,6 +156,7 @@ export function initializePreferences(api = globalThis.ToolBox) {
 
 export async function persistAiProfiles(record) {
   if (!storage) throw new Error("安全存储尚未就绪。");
+  if (profileUnreadable) throw new Error("AI 配置记录无法读取。");
   const normalized = normalizeAiProfiles(record);
   const operation = pending.then(async () => {
     await storage.secure.set(AI_PROFILES_KEY, normalized);

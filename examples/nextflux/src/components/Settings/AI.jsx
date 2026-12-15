@@ -1,5 +1,5 @@
 import { useStore } from "@nanostores/react";
-import { settingsState, commitAiProfiles } from "@/stores/settingsStore.js";
+import { settingsState, commitAiProfiles, aiProfilesSaving } from "@/stores/settingsStore.js";
 import { Button, Description, Dropdown, Input, Label, Spinner, TextArea, TextField } from "@heroui/react";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
@@ -23,13 +23,13 @@ function Result({ result }) {
 
 const selectedId = keys => keys.currentKey ?? [...keys][0];
 
-export default function AI() {
+export default function AI({ visible = true }) {
   const { t } = useTranslation();
   const settings = useStore(settingsState);
   const record = profilesFromSettings(settings);
   const active = record.profiles.find(p => p.id === record.activeId);
   const [draft, setDraft] = useState(() => active);
-  const [saving, setSaving] = useState(false);
+  const saving = useStore(aiProfilesSaving);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [running, setRunning] = useState(null);
   const [testResult, setTestResult] = useState(null);
@@ -37,7 +37,8 @@ export default function AI() {
   const [models, setModels] = useState([]);
   const [query, setQuery] = useState("");
   const operation = useRef(null);
-  const savingRef = useRef(false);
+  const previousActive = useRef(active);
+  const activeSignature = JSON.stringify(active);
   const isNew = !record.profiles.some(p => p.id === draft.id);
   const dirty = JSON.stringify(draft) !== JSON.stringify(active);
   const modelMatches = models.filter(model => model.toLowerCase().includes(query.trim().toLowerCase()));
@@ -69,7 +70,7 @@ export default function AI() {
     setConfirmDelete(false);
   };
   const change = (key, value) => {
-    if (savingRef.current || value == null) return;
+    if (aiProfilesSaving.get() || value == null) return;
     stop();
     setTestResult(null);
     if (key === "aiBaseUrl" || key === "aiApiKey") {
@@ -79,21 +80,27 @@ export default function AI() {
     setConfirmDelete(false);
   };
   const reset = () => { clearResults(); setDraft(active); };
+  useEffect(() => {
+    const previous = previousActive.current;
+    if (JSON.stringify(previous) === activeSignature) return;
+    previousActive.current = active;
+    clearResults();
+    setDraft(current => JSON.stringify(current) === JSON.stringify(previous) ? active : current);
+  }, [activeSignature]);
+  // On compact screens the previous page is kept mounted during menu
+  // navigation to preserve draft fields, but its request must not keep running.
+  useEffect(() => { if (!visible) stop(); }, [visible]);
 
   const commit = async (next, message) => {
-    if (savingRef.current) return;
-    savingRef.current = true;
+    if (aiProfilesSaving.get()) return;
     clearResults();
-    setSaving(true);
     try {
-      const saved = await commitAiProfiles(next);
+      const saved = await commitAiProfiles(next, record);
       setDraft(saved.profiles.find(p => p.id === saved.activeId));
       toast.success(message);
-    } catch {
-      toast.error("AI 配置未能保存到安全存储，请重试。已启用的配置未改变。");
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
+    } catch (error) {
+      if (error?.code === "AI_PROFILE_CHANGED" || error?.code === "AI_PROFILE_BUSY") toast.error(error.message);
+      else toast.error("AI 配置未能保存到安全存储，请重试。已启用的配置未改变。");
     }
   };
   const handleSave = () => {
@@ -104,12 +111,12 @@ export default function AI() {
     } catch (error) { toast.error(error.message); }
   };
   const switchTo = id => {
-    if (id === active.id || dirty || savingRef.current) return;
+    if (id === active.id || dirty || aiProfilesSaving.get()) return;
     void commit({ ...record, activeId: id }, "已切换 AI 模型");
   };
 
   const check = async kind => {
-    if (operation.current || savingRef.current) return;
+    if (operation.current || aiProfilesSaving.get()) return;
     const controller = new AbortController();
     const request = { controller, kind };
     operation.current = request;
@@ -120,8 +127,11 @@ export default function AI() {
     const configuration = { ...draft, aiApiKey: draft.aiApiKey.trim(), aiBaseUrl: draft.aiBaseUrl.trim(), aiModel: draft.aiModel.trim() };
     try {
       if (kind === "test") {
-        const { elapsedMs } = await testAiConnection(configuration, { signal: controller.signal });
-        if (operation.current === request) resultSetter({ ok: true, message: `测试成功 · 模型已返回正文 · ${(elapsedMs / 1000).toFixed(1)} 秒` });
+        const { elapsedMs, finishReason } = await testAiConnection(configuration, { signal: controller.signal });
+        const finished = !finishReason || finishReason === "stop";
+        const detail = finished ? "模型已返回正文" : finishReason === "length" ? "模型已回应，输出被截断" :
+          finishReason === "content_filter" ? "模型已回应，输出受内容过滤限制" : "模型已回应，生成提前结束";
+        if (operation.current === request) resultSetter({ ok: true, message: `${finished ? "测试成功" : "连接成功"} · ${detail} · ${(elapsedMs / 1000).toFixed(1)} 秒` });
       } else {
         const fetched = await listAiModels(configuration, { signal: controller.signal });
         if (operation.current === request) {
@@ -137,6 +147,10 @@ export default function AI() {
       if (operation.current === request) { operation.current = null; setRunning(null); }
     }
   };
+
+  if (settings.aiProfileUnavailable) return <ItemWrapper title="模型配置">
+    <div className="nf-field-row"><Result result={{ ok: false, message: "AI 配置记录无法读取，原始记录已保留。请使用兼容版本或从备份恢复。" }} /></div>
+  </ItemWrapper>;
 
   return (
     <>
