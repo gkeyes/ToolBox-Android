@@ -1,4 +1,5 @@
 import { normalizeAiContextWindow } from "./ai-context.mjs";
+import { normalizeAiApiProtocol } from "./ai-protocol.mjs";
 import { resolveSummaryPrompt } from "./summary-prompt.mjs";
 
 export const MAX_AI_PROFILES = 16;
@@ -8,6 +9,7 @@ export function modelFields(value = {}) {
     aiApiKey: typeof value.aiApiKey === "string" ? value.aiApiKey : "",
     aiBaseUrl: typeof value.aiBaseUrl === "string" ? value.aiBaseUrl : "https://api.openai.com/v1",
     aiModel: typeof value.aiModel === "string" ? value.aiModel : "gpt-4o-mini",
+    aiApiProtocol: normalizeAiApiProtocol(value.aiApiProtocol),
     aiContextWindow: normalizeAiContextWindow(value.aiContextWindow),
     aiPrompt: typeof value.aiPrompt === "string" ? resolveSummaryPrompt(value.aiPrompt) : resolveSummaryPrompt(),
   };

@@ -29,14 +29,17 @@ test("legacy AI settings become a virtual profile, and encrypted profiles switch
     assert.equal(initial.profiles.length, 1);
     assert.equal(initial.profiles[0].aiApiKey, "synthetic-legacy-secret");
     assert.equal(initial.profiles[0].aiPrompt, "Custom prompt");
+    assert.equal(initial.profiles[0].aiApiProtocol, "chat-completions");
     assert.deepEqual(writes, []);
     const second = { ...newAiProfile("second"), name: "Backup model", aiModel: "backup-model",
-      aiApiKey: "synthetic-backup-secret", aiBaseUrl: "https://backup.example.test/v1", aiContextWindow: "1000000" };
+      aiApiKey: "synthetic-backup-secret", aiBaseUrl: "https://backup.example.test/v1", aiContextWindow: "1000000", aiApiProtocol: "responses" };
     const next = saveProfile(initial, second);
     await commit(next);
     assert.equal(settingsState.get().aiModel, second.aiModel);
     assert.equal(settingsState.get().aiApiKey, second.aiApiKey);
     assert.equal(settingsState.get().aiContextWindow, "1000000");
+    assert.equal(settingsState.get().aiApiProtocol, "responses");
+    assert.equal(secure.get("nextflux.ai-profiles.v1").profiles[1].aiApiProtocol, "responses");
     assert.deepEqual(secure.get("nextflux.ai-profiles.v1"), next);
     assert.equal(secure.has("nextflux.ai-key.v1"), false);
     assert.doesNotMatch(JSON.stringify([...ordinary.values()]), /synthetic-(legacy|backup)-secret|aiProfileRecord/);
@@ -49,6 +52,7 @@ test("legacy AI settings become a virtual profile, and encrypted profiles switch
     await commit({ ...next, activeId: "legacy" });
     assert.equal(settingsState.get().aiApiKey, "synthetic-legacy-secret");
     assert.equal(settingsState.get().aiPrompt, "Custom prompt");
+    assert.equal(settingsState.get().aiApiProtocol, "chat-completions");
     await updateSettings({ fontSize: 20 });
     assert.doesNotMatch(JSON.stringify([...ordinary.values()]), /synthetic-(legacy|backup)-secret|aiProfileRecord/);
     assert.equal(JSON.parse(getPreference("settings")).aiProfileRecord.profiles.length, 2);
@@ -74,4 +78,14 @@ test("legacy AI settings become a virtual profile, and encrypted profiles switch
     assert.deepEqual(secure.get("nextflux.ai-profiles.v1").profiles.map(profile => profile.id), ["second", "first-add"]);
 
   } finally { release(); }
+});
+
+test("older and malformed protocol fields default to Chat Completions without changing the legacy record", () => {
+  for (const aiApiProtocol of [undefined, null, "unknown", {}, "chat-completions", "responses"]) {
+    const oldRecord = { version: 1, activeId: "old", profiles: [{ id: "old", name: "Old", aiApiProtocol }] };
+    const before = structuredClone(oldRecord);
+    const projection = projectAiProfiles(oldRecord);
+    assert.equal(projection.aiApiProtocol, aiApiProtocol === "responses" ? "responses" : "chat-completions");
+    assert.deepEqual(oldRecord, before);
+  }
 });

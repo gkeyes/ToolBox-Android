@@ -409,8 +409,48 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 /* AI profiles share the setting card and semantic tones, with no extra shadow. */
 .nf-ai-action-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--ds-space-sm);
+  inline-size: 100%;
+  max-inline-size: 20rem;
+  margin-inline-start: auto;
+}
+/* Grid tracks alone do not stretch the intrinsic-width HeroUI buttons.
+   Match the field controls and keep the pair compact even on a wide pane. */
+.nf-ai-action-row > .button:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button) {
+  justify-self: stretch;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: auto;
+  min-block-size: 44px;
+  padding: 8px 10px;
+  gap: 6px;
+  font-size: var(--ds-text-body);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  text-align: center;
+  border-radius: var(--ds-radius-control);
+  box-shadow: none;
+}
+.nf-ai-action-row > .button--secondary:not(:disabled, [aria-disabled="true"]) {
+  color: var(--ds-text-primary);
+}
+.nf-ai-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+.nf-ai-actions {
+  gap: var(--ds-space-sm);
+}
+.nf-ai-actions > .button.nf-ai-reset {
+  align-self: flex-end;
+  min-block-size: 44px;
+  font-size: var(--ds-text-caption);
 }
 .nf-ai-result {
   display: flex;

@@ -2,6 +2,7 @@ import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
 import { deferPreferenceWrites, flushPreferences, persistAiProfiles } from "../toolbox/preferences.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
+import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
 import { normalizeAiContextWindow } from "../toolbox/ai-context.mjs";
 import { projectAiProfiles, profilesFromSettings } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
@@ -50,6 +51,7 @@ const defaultValue = {
   aiApiKey: "",
   aiBaseUrl: "https://api.openai.com/v1",
   aiModel: "gpt-4o-mini",
+  aiApiProtocol: "chat-completions",
   aiContextWindow: "auto",
   autoBoardEnabled: true,
   speechApiKey: "",
@@ -78,6 +80,7 @@ export function decodeSettings(str) {
   return {
     ...defaultValue, ...storedValue,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
+    aiApiProtocol: normalizeAiApiProtocol(storedValue.aiApiProtocol),
     aiContextWindow: normalizeAiContextWindow(storedValue.aiContextWindow),
     rememberReading: storedValue.rememberReading !== false,
     autoBoardEnabled: storedValue.autoBoardEnabled !== false,
@@ -92,6 +95,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         // avoid a native write just from mounting the new default field.
         if (key === "rememberReading" && value[key] === true) return acc;
         if (key === "aiContextWindow" && value[key] === "auto") return acc;
+        if (key === "aiApiProtocol" && value[key] === "chat-completions") return acc;
         if ((key === "aiProfileRecord" || key === "aiProfileUnavailable") && !value[key]) return acc;
         acc[key] = value[key];
       }

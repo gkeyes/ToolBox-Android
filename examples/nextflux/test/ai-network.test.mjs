@@ -363,11 +363,11 @@ test("GET models uses the draft endpoint/key and deduplicates model IDs without 
     { id: "z-model" }, { id: "a-model" }, { id: "a-model" }, { id: "中文模型" }, { id: "" }, { id: 42 }, { id: "bad\nmodel" },
   ] } });
   const draft = Object.freeze({ aiBaseUrl: "https://example.test/compat/v1/", aiApiKey: "synthetic-secret-key", aiModel: "original" });
-  assert.deepEqual(await listAiModels(draft), ["a-model", "z-model", "中文模型"].sort((a,b) => a.localeCompare(b)));
-  assert.equal(f.state.opens[0].url, "https://example.test/compat/v1/models");
-  assert.equal(f.state.opens[0].method, "GET");
-  assert.equal(f.state.opens[0].headers.Authorization, "Bearer synthetic-secret-key");
-  assert.equal(f.state.opens[0].body, undefined);
+  assert.deepEqual(await listAiModels(draft), ["a-model", "z-model", "中文模型"].sort((a,b) => a.localeCompare(b)).map(id => ({ id, protocol: null })));
+  assert.deepEqual(f.state.opens[0], {
+    url: "https://example.test/compat/v1/models", method: "GET", timeoutMs: 20000,
+    maxResponseBytes: 1024 * 1024, headers: { Accept: "application/json", Authorization: "Bearer synthetic-secret-key" },
+  });
   assert.deepEqual(f.state.cancels, ["ai-error-test"]);
   assert.equal(draft.aiModel, "original");
 });
@@ -406,6 +406,169 @@ test("OpenCode Go typed gateway errors identify the access requirement without e
         return true;
       });
       assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+const responseEvents = (...events) => encode(events.map(event =>
+  `event: ${event.type}\r\ndata: ${JSON.stringify(event)}\r\n\r\n`).join(""));
+const completed = { type: "response.completed", response: { status: "completed" } };
+
+test("Responses sends the native text input shape, requests no server-side storage, and emits only deltas across UTF-8 chunks", async t => {
+  const f = fixture(t, { status: 200, chunkSize: 7, bytes: responseEvents(
+    { type: "response.created", response: { status: "in_progress" } },
+    { type: "response.reasoning_summary_text.delta", delta: "公开总结" },
+    { type: "response.reasoning_summary_text.done", text: "公开总结" },
+    { type: "response.reasoning_text.delta", delta: "private-raw-reasoning" },
+    { type: "response.output_text.delta", delta: "完" },
+    { type: "response.output_text.delta", delta: "成" },
+    { type: "response.output_text.done", text: "完成" },
+    { ...completed, response: { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "完成" }] }] } },
+  ) });
+  const messages = Object.freeze([{ role: "system", content: "分析" }, { role: "user", content: "合成输入" }].map(Object.freeze));
+  const body = Object.freeze({ model: "subq-savant-1.4-free", messages, temperature: 0.3, top_p: 0.9, max_completion_tokens: 2000, stream: false });
+  assert.deepEqual(await f.run({ protocol: "responses", body, baseUrl: "https://opencode.ai/inference/go/openai/v1/" }), { finishReason: "stop" });
+  assert.deepEqual(f.state.content, ["完", "成"]);
+  assert.deepEqual(f.state.thinking, ["公开总结"]);
+  assert.deepEqual(f.state.opens, [{
+    url: "https://opencode.ai/inference/go/openai/v1/responses",
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer synthetic-secret-key" },
+    body: JSON.stringify({ model: body.model, input: messages, stream: true, store: false, max_output_tokens: 2000 }),
+  }]);
+  assert.deepEqual(f.state.cancels, ["ai-error-test"]);
+});
+
+test("Responses preserves known incomplete reasons but rejects missing and mismatched terminal events", async t => {
+  for (const [reason, finishReason] of [["max_output_tokens", "length"], ["content_filter", "content_filter"]]) {
+    await t.test(reason, async t => {
+      const f = fixture(t, { status: 200, bytes: responseEvents(
+        { type: "response.output_text.delta", delta: "partial" },
+        { type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason } } },
+      ) });
+      assert.deepEqual(await f.run({ protocol: "responses" }), { finishReason });
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+  for (const [index, bytes] of [
+    responseEvents({ type: "response.output_text.delta", delta: "not finished" }),
+    encode("data: [DONE]\n\n"),
+    responseEvents({ type: "response.incomplete", response: { status: "incomplete", incomplete_details: { reason: "unknown_reason" } } }),
+    successStream,
+  ].entries()) {
+    await t.test(`incomplete ${index}`, async t => {
+      const f = fixture(t, { status: 200, bytes });
+      await assert.rejects(f.run({ protocol: "responses" }), { code: "INCOMPLETE_STREAM" });
+      assert.equal(f.state.cancels.length, 1);
+      assert.equal(f.state.opens.length, 1);
+    });
+  }
+  const f = fixture(t, { status: 200, bytes: responseEvents({ type: "response.completed", response: { status: "failed" } }) });
+  await assert.rejects(f.run({ protocol: "responses" }), { code: "INVALID_RESPONSE" });
+  assert.equal(f.state.cancels.length, 1);
+});
+
+test("Responses error and refusal events report safe diagnostics without emitting provider details or retrying", async t => {
+  for (const [event, code] of [
+    [{ type: "error", code: "invalid_api_key", message: "private-key-msg" }, "INVALID_API_KEY"],
+    [{ type: "error", code: "unsupported_parameter", param: "store", message: "private-error" }, "UNSUPPORTED_PARAMETER"],
+    [{ type: "response.failed", response: { status: "failed", error: { code: "insufficient_quota", message: "private-quota" } } }, "INSUFFICIENT_QUOTA"],
+    [{ type: "response.failed", response: { status: "failed", error: { code: "context_length_exceeded", message: "private-limit" } } }, "CONTEXT_LENGTH_EXCEEDED"],
+    [{ type: "response.refusal.delta", delta: "private-refusal" }, "AI_REFUSAL"],
+    [{ type: "response.completed", response: { status: "completed", output: [{ type: "message", content: [{ type: "refusal", refusal: "private-refusal" }] }] } }, "AI_REFUSAL"],
+  ]) {
+    await t.test(code, async t => {
+      const f = fixture(t, { status: 200, bytes: responseEvents(event), chunkSize: 11 });
+      await assert.rejects(f.run({ protocol: "responses" }), error => {
+        assert.equal(error.code, code);
+        assertPrivate(error);
+        return true;
+      });
+      assert.deepEqual(f.state.content, []);
+      assert.deepEqual(f.state.thinking, []);
+      assert.equal(f.state.opens.length, 1);
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("OpenCode catalog uses the documented /v1/models URL, filters non-text models and reads protocol hints without trusting metadata URLs", async t => {
+  const value = { data: [
+    { id: "subq-savant-1.4-free", type: "chat", recommended_api: "responses", api: { responses: { base_url: "https://other.example.test/v1" } } },
+    { id: "deepseek-model", type: "chat", recommended_api: "chat-completions" },
+    { id: "anthropic-model", type: "chat", recommended_api: "messages" },
+    { id: "responses-only", api: { responses: {} } },
+    { id: "dual-model", api: { "chat-completions": {}, responses: {} } },
+    { id: "text-embedding", type: "embedding", recommended_api: "embeddings" },
+    { id: "decision-model", type: "decision", recommended_api: "systemone" },
+  ] };
+  for (const [base, expectedUrl] of [
+    ["https://opencode.ai/inference/go/openai/v1/", "https://opencode.ai/inference/go/v1/models"],
+    ["https://opencode.ai/inference/openai/v1", "https://opencode.ai/inference/v1/models"],
+    ["https://opencode.ai.example.test/inference/go/openai/v1", "https://opencode.ai.example.test/inference/go/openai/v1/models"],
+    ["https://opencode.ai:444/inference/go/openai/v1", "https://opencode.ai:444/inference/go/openai/v1/models"],
+  ]) {
+    await t.test(base, async t => {
+      const f = fixture(t, { status: 200, value, chunkSize: 19 });
+      assert.deepEqual(await listAiModels({ aiBaseUrl: base, aiApiKey: "synthetic-secret-key" }), [
+        { id: "anthropic-model", protocol: null },
+        { id: "deepseek-model", protocol: "chat-completions" },
+        { id: "dual-model", protocol: null },
+        { id: "responses-only", protocol: "responses" },
+        { id: "subq-savant-1.4-free", protocol: "responses" },
+      ]);
+      assert.equal(f.state.opens.length, 1);
+      assert.equal(f.state.opens[0].url, expectedUrl);
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("the native RPC INVALID_REQUEST rejection is distinct from a provider HTTP error", async t => {
+  const f = fixture(t, { status: 200, value: { data: [] } });
+  f.api.openStream = async () => { throw Object.assign(new Error("private-rpc-detail"), { code: "INVALID_REQUEST" }); };
+  await assert.rejects(listAiModels({ aiBaseUrl: "https://example.test/v1", aiApiKey: "synthetic-secret-key" }), error => {
+    assert.equal(error.code, "INVALID_REQUEST");
+    assert.match(error.message, /ToolBox 未接受/);
+    assert.equal(error.status, undefined);
+    assertPrivate(error);
+    return true;
+  });
+  assert.deepEqual(f.state.cancels, []);
+});
+
+test("future authorized integration can explicitly supply origin-bound session metadata without changing authentication or client identity", async t => {
+  const f = fixture(t, { status: 200, bytes: responseEvents(
+    { type: "response.output_text.delta", delta: "OK" }, completed,
+  ) });
+  await f.run({ protocol: "responses", sessionContext: {
+    origin: "https://example.test", headerName: "X-Example-Session", id: "official-session-123",
+  } });
+  assert.deepEqual(f.state.opens[0].headers, {
+    "Content-Type": "application/json", Authorization: "Bearer synthetic-secret-key", "X-Example-Session": "official-session-123",
+  });
+  assert.equal(f.state.opens.length, 1);
+  assert.equal(f.state.cancels.length, 1);
+});
+
+test("session metadata rejects other origins, authentication/client-identity headers, and malformed identifiers before any request", async t => {
+  const valid = { origin: "https://example.test", headerName: "X-Example-Session", id: "valid-session" };
+  for (const [name, context] of [
+    ["other origin", { ...valid, origin: "https://other.example.test" }],
+    ["different port", { ...valid, origin: "https://example.test:444" }],
+    ["URL instead of origin", { ...valid, origin: "https://example.test/v1" }],
+    ["authorization", { ...valid, headerName: "Authorization" }],
+    ["cookie", { ...valid, headerName: "Cookie" }],
+    ["client identity", { ...valid, headerName: "User-Agent" }],
+    ["malformed field", { ...valid, headerName: "X-Example-Session\nAuthorization" }],
+    ["malformed identifier", { ...valid, id: "valid\nprivate-value" }],
+    ["long identifier", { ...valid, id: "z".repeat(129) }],
+    ["missing context", false],
+  ]) {
+    await t.test(name, async t => {
+      const f = fixture(t, { status: 200, bytes: successStream });
+      await assert.rejects(f.run({ sessionContext: context }), { code: "INVALID_SESSION_CONTEXT" });
+      assert.deepEqual(f.state.opens, []);
     });
   }
 });

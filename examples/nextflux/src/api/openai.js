@@ -1,5 +1,5 @@
 import { settingsState } from "@/stores/settingsStore.js";
-import { streamChatCompletion } from "../toolbox/ai-network.js";
+import { streamAiCompletion } from "../toolbox/ai-network.js";
 import { resolveSummaryPrompt } from "../toolbox/summary-prompt.mjs";
 
 const getPlainText = (html) => {
@@ -67,14 +67,15 @@ function createThinkFilter(onChunk, onThink) {
 }
 
 export const summarizeArticleStream = async (article, { onChunk, onDone, onError, signal }) => {
-  const { aiApiKey, aiBaseUrl, aiModel, aiPrompt } = settingsState.get();
+  const { aiApiKey, aiBaseUrl, aiModel, aiPrompt, aiApiProtocol } = settingsState.get();
   const plainText = getPlainText(article.content || "");
   const title = article.title || "";
   const pushChunk = createThinkFilter(onChunk);
   try {
-    await streamChatCompletion({
+    await streamAiCompletion({
       baseUrl: aiBaseUrl,
       apiKey: aiApiKey,
+      protocol: aiApiProtocol,
       signal,
       onDelta: pushChunk,
       body: {
@@ -99,10 +100,11 @@ export const summarizeArticleStream = async (article, { onChunk, onDone, onError
 // while it runs apply only to the next job.
 // Resolves to { finishReason }.
 export const streamChat = async (messages, { onChunk, onThink, signal, configuration }) => {
-  const { aiApiKey, aiBaseUrl, aiModel } = configuration ?? settingsState.get();
-  return streamChatCompletion({
+  const { aiApiKey, aiBaseUrl, aiModel, aiApiProtocol } = configuration ?? settingsState.get();
+  return streamAiCompletion({
     baseUrl: aiBaseUrl,
     apiKey: aiApiKey,
+    protocol: aiApiProtocol,
     signal,
     onDelta: createThinkFilter(onChunk, onThink),
     onReasoning: onThink,
@@ -110,7 +112,7 @@ export const streamChat = async (messages, { onChunk, onThink, signal, configura
   });
 };
 
-// Exercise the actual Chat Completions streaming path, not just an HTTP ping.
+// Exercise the selected AI streaming protocol, not just an HTTP ping.
 // No article text, stored settings or provider response is written by a test.
 export async function testAiConnection(configuration, { signal, timeoutMs = 45000 } = {}) {
   const controller = new AbortController();

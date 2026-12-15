@@ -3,12 +3,13 @@ import { settingsState, commitAiProfiles, aiProfilesSaving } from "@/stores/sett
 import { Button, Description, Dropdown, Input, Label, Spinner, TextArea, TextField } from "@heroui/react";
 import { useTranslation } from "react-i18next";
 import { useEffect, useRef, useState } from "react";
-import { CheckCircle2, CircleAlert, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Check, CheckCircle2, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ItemWrapper, MenuRow, SwitchItem } from "@/components/ui/settingItem.jsx";
 import { AI_CONTEXT_OPTIONS, normalizeAiContextWindow, resolveAiContextWindow } from "@/toolbox/ai-context.mjs";
 import { MAX_AI_PROFILES, newAiProfile, profilesFromSettings, removeProfile, saveProfile } from "@/toolbox/ai-profiles.mjs";
 import { assertAiUrl, listAiModels } from "@/toolbox/ai-network.js";
+import { AI_API_PROTOCOL_OPTIONS, normalizeAiApiProtocol } from "@/toolbox/ai-protocol.mjs";
 import { testAiConnection } from "@/api/openai.js";
 import { runtimeForeground } from "@/toolbox/foreground.js";
 
@@ -22,6 +23,7 @@ function Result({ result }) {
 }
 
 const selectedId = keys => keys.currentKey ?? [...keys][0];
+const protocolLabel = value => AI_API_PROTOCOL_OPTIONS.find(option => option.value === value)?.label;
 
 export default function AI({ visible = true }) {
   const { t } = useTranslation();
@@ -41,7 +43,7 @@ export default function AI({ visible = true }) {
   const activeSignature = JSON.stringify(active);
   const isNew = !record.profiles.some(p => p.id === draft.id);
   const dirty = JSON.stringify(draft) !== JSON.stringify(active);
-  const modelMatches = models.filter(model => model.toLowerCase().includes(query.trim().toLowerCase()));
+  const modelMatches = models.filter(model => model.id.toLowerCase().includes(query.trim().toLowerCase()));
   const visibleModels = modelMatches.slice(0, 100);
   const contextCapacity = resolveAiContextWindow(draft);
   const capacityLabel = contextCapacity === null ? "" : contextCapacity >= 1000000 ? "1M" : `${contextCapacity / 1000}K`;
@@ -78,6 +80,18 @@ export default function AI({ visible = true }) {
     }
     setDraft(previous => ({ ...previous, [key]: value }));
     setConfirmDelete(false);
+  };
+  const chooseModel = id => {
+    if (aiProfilesSaving.get() || !id) return;
+    stop();
+    setTestResult(null);
+    setConfirmDelete(false);
+    const recommendation = models.find(model => model.id === id)?.protocol;
+    setDraft(previous => ({
+      ...previous,
+      aiModel: id,
+      ...(recommendation ? { aiApiProtocol: normalizeAiApiProtocol(recommendation) } : {}),
+    }));
   };
   const reset = () => { clearResults(); setDraft(active); };
   useEffect(() => {
@@ -168,7 +182,7 @@ export default function AI({ visible = true }) {
             isDisabled={saving || dirty} textValue={profile.name || profile.aiModel}>
             <Dropdown.ItemIndicator />
             <Label>{profile.name || profile.aiModel}</Label>
-            <Description>{profile.aiModel}</Description>
+            <Description>{profile.aiModel} · {protocolLabel(profile.aiApiProtocol)}</Description>
           </Dropdown.Item>)}
         </MenuRow>
         <Button variant="ghost" className="nf-set-row nf-set-action" data-tone="accent"
@@ -197,9 +211,19 @@ export default function AI({ visible = true }) {
             <Label>{t("settings.ai.baseUrl")}</Label>
             <Input value={draft.aiBaseUrl} onChange={e => change("aiBaseUrl", e.target.value)}
               placeholder="https://api.openai.com/v1" autoComplete="off" spellCheck="false" isDisabled={saving} />
-            <Description>{t("settings.ai.description")} 支持自定义 HTTPS 服务。</Description>
+            <Description>填写 API 基础地址（不含 /responses 或 /chat/completions）。支持自定义 HTTPS 服务。</Description>
           </TextField>
         </div>
+        <MenuRow label="API 协议"
+          description="选择服务商支持的生成接口"
+          value={protocolLabel(draft.aiApiProtocol)}
+          ariaLabel="API 协议" selectedKeys={new Set([draft.aiApiProtocol])} disallowEmptySelection
+          onSelectionChange={keys => change("aiApiProtocol", normalizeAiApiProtocol(selectedId(keys)))}>
+          {AI_API_PROTOCOL_OPTIONS.map(({ value, label }) => <Dropdown.Item id={value} key={value} textValue={label} isDisabled={saving}>
+            <Dropdown.ItemIndicator /><Label>{label}</Label>
+            <Description>{value === "responses" ? "/responses" : "/chat/completions"}</Description>
+          </Dropdown.Item>)}
+        </MenuRow>
         <div className="nf-field-row">
           <TextField className="nf-field">
             <Label>{t("settings.ai.model")}</Label>
@@ -217,10 +241,11 @@ export default function AI({ visible = true }) {
               <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入模型名称筛选" />
             </TextField>}
             {visibleModels.length > 0 ? <MenuRow label="选择模型" value={draft.aiModel || "请选择"} ariaLabel="选择服务模型"
-              selectedKeys={new Set([draft.aiModel])} onSelectionChange={keys => change("aiModel", selectedId(keys))}
+              selectedKeys={new Set([draft.aiModel])} onSelectionChange={keys => chooseModel(selectedId(keys))}
               disallowEmptySelection>
-              {visibleModels.map(model => <Dropdown.Item key={model} id={model} textValue={model}>
-                <Dropdown.ItemIndicator /><Label>{model}</Label>
+              {visibleModels.map(model => <Dropdown.Item key={model.id} id={model.id} textValue={model.id}>
+                <Dropdown.ItemIndicator /><Label>{model.id}</Label>
+                {model.protocol && <Description>推荐 · {protocolLabel(model.protocol)}</Description>}
               </Dropdown.Item>)}
             </MenuRow> : <p className="nf-ai-caption">没有匹配的模型。</p>}
             {modelMatches.length > 100 && <p className="nf-ai-caption">显示前 100 个结果，请搜索以缩小范围。</p>}
@@ -243,19 +268,19 @@ export default function AI({ visible = true }) {
           </TextField>
         </div>
         <div className="nf-field-row nf-ai-actions">
+          <p className="nf-ai-caption">保存前可测试当前配置，可能消耗少量模型额度。</p>
           <div className="nf-ai-action-row">
-            <Button variant="secondary" size="lg" isDisabled={saving || running === "models"} onPress={() => running === "test" ? stop() : check("test")}>
-              {running === "test" && <Spinner color="current" size="sm" />}
+            <Button variant="secondary" size="md" isDisabled={saving || running === "models"} onPress={() => running === "test" ? stop() : check("test")}>
+              <span className="nf-ai-action-icon" aria-hidden="true">{running === "test" ? <Spinner color="current" size="sm" /> : <Plug size={16} />}</span>
               {running === "test" ? "停止测试" : "测试连接"}
             </Button>
-            <Button size="lg" onPress={handleSave} isPending={saving} isDisabled={running !== null}>
-              {saving && <Spinner color="current" size="sm" />}
+            <Button size="md" onPress={handleSave} isPending={saving} isDisabled={running !== null}>
+              <span className="nf-ai-action-icon" aria-hidden="true">{saving ? <Spinner color="current" size="sm" /> : <Check size={16} />}</span>
               {t("common.save")}
             </Button>
           </div>
           <Result result={testResult} />
-          <p className="nf-ai-caption">测试当前填写的参数，无需保存。仅发送简短测试消息，可能消耗少量模型额度。</p>
-          {dirty && <Button variant="ghost" onPress={reset} isDisabled={saving}>放弃修改</Button>}
+          {dirty && <Button variant="ghost" className="nf-ai-reset" onPress={reset} isDisabled={saving}>放弃修改</Button>}
         </div>
       </ItemWrapper>
       {!isNew && !dirty && <ItemWrapper>

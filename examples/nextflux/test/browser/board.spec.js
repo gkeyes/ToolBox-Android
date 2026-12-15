@@ -416,3 +416,101 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   expect(JSON.stringify(persisted)).not.toContain("synthetic-new-profile-key");
   expect(JSON.stringify(persisted)).not.toContain("aiProfileRecord");
 });
+
+test("AI settings keep aligned compact actions, use a recommended Responses protocol and preserve it", async ({ page }) => {
+  await prepareBoard(page, { count: 12, persistStorage: true });
+  await page.evaluate(() => {
+    const state = window.__responsesTest = { requests: [], streams: new Map(), hold: false };
+    window.ToolBox.network.openStream = async payload => {
+      const id = "responses-test-" + state.requests.length;
+      state.requests.push({ method: payload.method, url: payload.url, body: payload.body });
+      const body = payload.method === "GET"
+        ? JSON.stringify({ data: [
+          { id: "subq-savant-1.4-free", type: "chat", recommended_api: "responses" },
+          { id: "embedding-test", type: "embedding" },
+          { id: "classic-model", type: "chat", recommended_api: "chat-completions" },
+        ] })
+        : 'event: response.output_text.delta\ndata: {"type":"response.output_text.delta","delta":"OK"}\n\nevent: response.completed\ndata: {"type":"response.completed","response":{"status":"completed"}}\n\n';
+      state.streams.set(id, body);
+      return { status: 200, streamId: id };
+    };
+    window.ToolBox.network.readStream = async id => {
+      if (state.hold) await new Promise(resolve => { state.release = resolve; });
+      return { done: true, data: new TextEncoder().encode(state.streams.get(id)) };
+    };
+    window.ToolBox.network.cancelStream = async id => { state.streams.delete(id); state.release?.(); };
+  });
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: /AI/ }).first().click();
+  const actions = dialog.locator(".nf-ai-actions .nf-ai-action-row");
+  const assertLayout = async () => {
+    await expect(actions).toBeVisible();
+    // Folding/unfolding changes React's pane layout after the viewport resize.
+    await expect.poll(() => actions.evaluate(row => row.clientWidth)).toBeGreaterThanOrEqual(200);
+    // Use layout sizes rather than compositor transforms during sheet transitions.
+    const geometry = await actions.evaluate(row => {
+      const [a, b] = row.children;
+      return { row: row.clientWidth, a: a.offsetWidth, b: b.offsetWidth,
+        h1: a.offsetHeight, h2: b.offsetHeight, top1: a.offsetTop, top2: b.offsetTop,
+        gap: b.offsetLeft - a.offsetLeft - a.offsetWidth,
+        radius: parseFloat(getComputedStyle(a).borderTopLeftRadius),
+        scrollWidth: row.scrollWidth, clientWidth: row.clientWidth };
+    });
+    expect(Math.abs(geometry.a - geometry.b)).toBeLessThanOrEqual(1);
+    expect(geometry.h1).toBeGreaterThanOrEqual(44);
+    expect(geometry.h1).toBe(geometry.h2);
+    expect(geometry.top1).toBe(geometry.top2);
+    expect(geometry.gap).toBeGreaterThanOrEqual(4);
+    expect(geometry.gap).toBeLessThanOrEqual(16);
+    expect(geometry.radius).toBeLessThan(geometry.h1 / 2);
+    expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
+    expect(geometry.a + geometry.b + geometry.gap).toBeGreaterThanOrEqual(geometry.row - 1);
+    return geometry;
+  };
+  for (const width of [400, 320, 720, 1024, 400]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(dialog.locator(width >= 768 ? ".nf-set-pane" : ".t-page[data-page-id=content]")).toBeVisible();
+    await assertLayout();
+  }
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await assertLayout();
+
+  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://opencode.ai/inference/go/openai/v1");
+  await dialog.getByRole("button", { name: "刷新模型列表" }).click();
+  await expect(dialog).toContainText("已拉取 2 个模型");
+  await dialog.getByRole("button", { name: /选择模型/ }).click();
+  await expect(page.getByRole("menuitemradio", { name: /embedding-test/ })).toHaveCount(0);
+  await page.getByRole("menuitemradio", { name: /subq-savant-1.4-free/ }).click();
+  await expect(dialog.getByRole("button", { name: /API 协议/ })).toContainText("Responses");
+
+  // Model metadata is applied only on selection, not forced over a manual choice.
+  await dialog.getByRole("button", { name: /API 协议/ }).click();
+  await page.getByRole("menu", { name: "API 协议" }).getByRole("menuitemradio", { name: /Chat Completions/ }).click();
+  await expect(dialog.getByRole("button", { name: /API 协议/ })).toContainText("Chat Completions");
+  await dialog.getByRole("button", { name: /API 协议/ }).click();
+  await page.getByRole("menu", { name: "API 协议" }).getByRole("menuitemradio", { name: /Responses/ }).click();
+
+  const idle = await assertLayout();
+  await page.evaluate(() => { window.__responsesTest.hold = true; });
+  await dialog.getByRole("button", { name: "测试连接" }).click();
+  await expect(dialog.getByRole("button", { name: "停止测试" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: /^(保存|Save)$/ })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => typeof window.__responsesTest.release)).toBe("function");
+  const busy = await assertLayout();
+  expect([busy.a, busy.b, busy.h1, busy.h2]).toEqual([idle.a, idle.b, idle.h1, idle.h2]);
+  await page.evaluate(() => { window.__responsesTest.hold = false; window.__responsesTest.release(); });
+  await expect(dialog).toContainText("测试成功");
+  const requests = await page.evaluate(() => window.__responsesTest.requests);
+  expect(requests[0]).toMatchObject({ url: "https://opencode.ai/inference/go/v1/models", method: "GET" });
+  expect(requests[1]).toMatchObject({ url: "https://opencode.ai/inference/go/openai/v1/responses", method: "POST" });
+  expect(JSON.parse(requests[1].body)).toMatchObject({ model: "subq-savant-1.4-free", stream: true });
+  expect(JSON.parse(requests[1].body)).toHaveProperty("input");
+  expect(JSON.parse(requests[1].body)).not.toHaveProperty("messages");
+  await dialog.getByRole("button", { name: /^(保存|Save)$/ }).click();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
+  await page.reload();
+  await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
+});

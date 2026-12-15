@@ -142,3 +142,26 @@ test("a settings test times out and cancels a stalled stream", async t => {
   await assert.rejects(testAiConnection(B, { timeoutMs: 15 }), { code: "NETWORK_TIMEOUT" });
   assert.equal(f.cancelled.length, 1);
 });
+
+test("Responses mode follows the captured profile for board and unsaved test requests", async t => {
+  const f = fixture(t);
+  settingsState.set({ ...B });
+  const responseProfile = { ...A, aiApiProtocol: "responses" };
+  window.ToolBox.network.readStream = async () => ({ done: true, data: new TextEncoder().encode([
+    { type: "response.reasoning_summary_text.delta", delta: "公开推理摘要" },
+    { type: "response.output_text.delta", delta: "OK" },
+    { type: "response.completed", response: { status: "completed" } },
+  ].map(event => `data: ${JSON.stringify(event)}\n\n`).join("")) });
+  assert.deepEqual(await f.run({ configuration: responseProfile }), {
+    result: { finishReason: "stop" }, content: "OK", thinking: "公开推理摘要",
+  });
+  assert.equal(f.requests[0].url, A.aiBaseUrl + "/responses");
+  assert.deepEqual(JSON.parse(f.requests[0].body), { model: A.aiModel, input: messages, stream: true, store: false });
+  const tested = await testAiConnection(responseProfile);
+  assert.equal(tested.finishReason, "stop");
+  assert.equal(f.requests[1].url, A.aiBaseUrl + "/responses");
+  assert.equal(f.requests[1].headers.Authorization, "Bearer " + A.aiApiKey);
+  assert.deepEqual(JSON.parse(f.requests[1].body).input, [{ role: "user", content: "Reply only with OK." }]);
+  assert.deepEqual(settingsState.get(), B);
+  assert.equal(f.cancelled.length, 2);
+});

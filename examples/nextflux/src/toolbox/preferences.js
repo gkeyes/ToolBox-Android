@@ -31,8 +31,8 @@ function sameSettings(previous, next) {
   if (!previous) return false;
   // Backups may explicitly store auto; it is equivalent to the omitted field
   // used by older preferences and the current canonical encoding.
-  const before = { aiContextWindow: "auto", ...JSON.parse(previous) };
-  const after = { aiContextWindow: "auto", ...JSON.parse(next) };
+  const before = { aiContextWindow: "auto", aiApiProtocol: "chat-completions", ...JSON.parse(previous) };
+  const after = { aiContextWindow: "auto", aiApiProtocol: "chat-completions", ...JSON.parse(next) };
   const keys = Object.keys(after);
   return keys.length === Object.keys(before).length && keys.every((key) => before[key] === after[key] || (key === "aiProfileRecord" && JSON.stringify(before[key]) === JSON.stringify(after[key])));
 }

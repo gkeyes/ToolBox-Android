@@ -25,7 +25,8 @@ function config() {
     inputPolicy: boardInputPolicy(s),
     stream: (messages, options) => streamChat(messages, { ...options, configuration: s }),
     fingerprint: JSON.stringify(["board-v2", s.aiBaseUrl, s.aiModel, Boolean(s.showHiddenFeeds),
-      s.hideDuplicateArticles !== false, s.duplicateMatch || "either"]) };
+      s.hideDuplicateArticles !== false, s.duplicateMatch || "either",
+      ...(s.aiApiProtocol === "responses" ? ["responses"] : [])]) };
 }
 function reportError(error, key = accountKey()) {
   if (error?.name === "AbortError" || !key || accountKey() !== key) return;

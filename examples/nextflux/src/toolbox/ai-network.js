@@ -1,4 +1,5 @@
 import { isGpt62Model } from "./ai-context.mjs";
+import { modelProtocol, normalizeAiApiProtocol } from "./ai-protocol.mjs";
 
 export function assertAiUrl(baseUrl, resource = "chat/completions") {
   let url;
@@ -6,13 +7,22 @@ export function assertAiUrl(baseUrl, resource = "chat/completions") {
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
     throw new Error("请使用不含账号、查询参数或片段的 HTTPS 服务地址。");
   }
-  url.pathname = `${url.pathname.replace(/\/+$/, "")}/${resource}`;
+  let path = url.pathname.replace(/\/+$/, "");
+  // Console/Go publishes a provider-neutral catalog, not a text-generation
+  // endpoint. Do not accept arbitrary catalog URLs or cross-origin redirects
+  // from model metadata; all requests use the configured service origin.
+  if (resource === "models" && url.origin === "https://opencode.ai") {
+    if (path === "/inference/go/openai/v1") path = "/inference/go/v1";
+    else if (path === "/inference/openai/v1") path = "/inference/v1";
+  }
+  url.pathname = `${path}/${resource}`;
   return url.href;
 }
 
 const SAFE_PARAMETERS = new Set([
   "model", "messages", "temperature", "top_p", "logprobs", "top_logprobs",
   "max_tokens", "max_completion_tokens", "reasoning_effort", "response_format", "stream", "stream_options",
+  "input", "max_output_tokens", "store", "instructions", "reasoning",
 ]);
 
 function safeError(code, status, parameter) {
@@ -23,7 +33,10 @@ function safeError(code, status, parameter) {
     NETWORK_TIMEOUT: "AI 服务响应超时，请稍后重试。",
     QUOTA_EXCEEDED: "可用资源不足，无法继续接收 AI 响应，请稍后重试。",
     INVALID_RESPONSE: "AI 服务返回的数据格式无效。",
+    INVALID_REQUEST: "ToolBox 未接受本次 AI 网络请求，请检查服务地址或更新 ToolBox 和 NextFlux。",
+    INVALID_SESSION_CONTEXT: "AI 会话元数据与当前服务地址不匹配或格式无效。",
     INCOMPLETE_STREAM: "AI 响应意外中断，请重新生成。",
+    AI_REFUSAL: "AI 模型拒绝生成该内容，请检查请求或选择其他模型。",
     NETWORK_BLOCKED: "AI 服务连接失败，请检查 HTTPS 地址。",
     CONTEXT_LENGTH_EXCEEDED: "本次输入超过 AI 服务的上下文容量，请调低模型上下文设置后重试。",
     UNSUPPORTED_PARAMETER: `当前模型不支持 ${param} 参数，请检查 AI 模型配置或更新应用。`,
@@ -55,17 +68,39 @@ function safeError(code, status, parameter) {
   return error;
 }
 
-function payload({ baseUrl, apiKey, body }) {
-  const url = assertAiUrl(baseUrl);
+// Integration extension for a future authorized provider adapter. It accepts
+// only explicit, origin-bound, namespaced session metadata, not arbitrary
+// request headers. Nothing in NextFlux's reader or settings supplies it.
+function sessionMetadata(url, sessionContext) {
+  if (sessionContext == null) return {};
+  const { origin, headerName, id } = sessionContext;
+  if (origin !== new URL(url).origin ||
+      typeof headerName !== "string" || !/^X-[A-Za-z0-9-]{1,48}-Session(?:-Id)?$/i.test(headerName) ||
+      typeof id !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(id)) {
+    throw safeError("INVALID_SESSION_CONTEXT");
+  }
+  return { [headerName]: id };
+}
+
+function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
+  const url = assertAiUrl(baseUrl, protocol === "responses" ? "responses" : "chat/completions");
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("请先填写 AI API Key。");
-  const request = { ...body };
+  let request = { ...body };
   if (typeof request.model !== "string" || !request.model.trim()) throw new Error("请先填写 AI 模型名称。");
   // GPT-6.2 Chat Completions rejects these options. Keep all AI entry points
   // compatible without changing a caller's frozen input or other models.
-  if (isGpt62Model(request.model)) {
+  if (protocol === "responses") {
+    // Current call sites supply text messages only. Responses accepts the
+    // same role/content message inputs. Do not forward Chat-specific options
+    // or assume the provider supports sampling/reasoning parameters.
+    const { model, messages, max_completion_tokens, max_tokens } = request;
+    request = { model, input: messages, stream: true, store: false };
+    const maxOutput = max_completion_tokens ?? max_tokens;
+    if (Number.isInteger(maxOutput) && maxOutput > 0) request.max_output_tokens = maxOutput;
+  } else if (isGpt62Model(request.model)) {
     for (const name of ["temperature", "top_p", "logprobs", "top_logprobs"]) delete request[name];
   }
-  return { url, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+  return { url, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, ...sessionMetadata(url, sessionContext) },
     body: JSON.stringify(request) };
 }
 
@@ -216,9 +251,11 @@ export function extractContentText(choice) {
 // Decode complete SSE events, preserving multibyte characters across native chunks.
 // onReasoning receives only provider-exposed reasoning fields; it never reconstructs
 // or invents hidden reasoning when the provider does not send them.
-export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDelta, onReasoning }) {
+export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelta, onReasoning, protocol, sessionContext }) {
   if (signal?.aborted) throw safeError("CANCELLED");
-  const data = payload({ baseUrl, apiKey, body: { ...body, stream: true } });
+  const apiProtocol = normalizeAiApiProtocol(protocol);
+  const responses = apiProtocol === "responses";
+  const data = payload({ baseUrl, apiKey, body: { ...body, stream: true }, protocol: apiProtocol, sessionContext });
   const network = bridge();
   if (signal?.aborted) throw safeError("CANCELLED");
   let streamId;
@@ -253,10 +290,54 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
       const event = eventLines.join("\n");
       eventLines = [];
 
-      if (event.trim() === "[DONE]") { complete = true; return; }
+      if (event.trim() === "[DONE]") {
+        // Responses has explicit terminal events. A Chat sentinel alone
+        // would otherwise silently accept an interrupted/mismatched stream.
+        if (responses) throw safeError("INCOMPLETE_STREAM");
+        complete = true;
+        return;
+      }
       let json;
       try { json = JSON.parse(event); } catch { throw safeError("INVALID_RESPONSE"); }
-      if (json.error) throw providerError(json) || safeError("INVALID_RESPONSE");
+      if (json?.error) throw providerError(json) || safeError("INVALID_RESPONSE");
+      if (responses) {
+        const type = json?.type;
+        if (type === "error" || type === "response.failed") {
+          // Responses error events expose either the error fields directly
+          // or a response.error envelope. Reuse the existing safe classifier.
+          throw providerError({ error: json.response?.error || json.error || json }) || safeError("INVALID_RESPONSE");
+        }
+        if (type === "response.refusal.delta" || type === "response.refusal.done") {
+          throw safeError("AI_REFUSAL");
+        }
+        if (type === "response.output_text.delta") {
+          if (typeof json.delta !== "string") throw safeError("INVALID_RESPONSE");
+          if (json.delta) onDelta?.(json.delta);
+        } else if (type === "response.reasoning_summary_text.delta") {
+          if (typeof json.delta !== "string") throw safeError("INVALID_RESPONSE");
+          if (json.delta) onReasoning?.(json.delta);
+        } else if (type === "response.completed" || type === "response.incomplete") {
+          const response = json.response;
+          if (!response || response.status !== (type === "response.completed" ? "completed" : "incomplete")) {
+            throw safeError("INVALID_RESPONSE");
+          }
+          if (response.error) throw providerError({ error: response.error }) || safeError("INVALID_RESPONSE");
+          if (Array.isArray(response.output) && response.output.some(item => item?.type === "message" &&
+              Array.isArray(item.content) && item.content.some(part => part?.type === "refusal"))) {
+            throw safeError("AI_REFUSAL");
+          }
+          if (type === "response.incomplete") {
+            const reason = response.incomplete_details?.reason;
+            if (reason === "max_output_tokens") finishReason = "length";
+            else if (reason === "content_filter") finishReason = "content_filter";
+            else throw safeError("INCOMPLETE_STREAM");
+          } else finishReason = "stop";
+          complete = true;
+        }
+        // Ignore *.done snapshots, encrypted reasoning, and unrelated events;
+        // output text must be streamed exactly once.
+        return;
+      }
       const choice = json.choices?.[0];
       const reasoning = extractReasoningText(choice);
       if (reasoning && typeof onReasoning === "function") onReasoning(reasoning);
@@ -316,6 +397,10 @@ export async function streamChatCompletion({ baseUrl, apiKey, body, signal, onDe
   }
 }
 
+// Compatibility for internal consumers/tests still using the original name.
+// Both paths share the same request and SSE transport.
+export const streamChatCompletion = streamAiCompletion;
+
 // GET /models is optional for compatible gateways. Keep manual model entry
 // available, cap the response, and never store model-list contents or tokens.
 export async function listAiModels(configuration, { signal } = {}) {
@@ -328,7 +413,7 @@ export async function listAiModels(configuration, { signal } = {}) {
   try {
     let response;
     try {
-      response = await network.openStream({ url, method: "GET", timeoutMillis: 20000,
+      response = await network.openStream({ url, method: "GET", timeoutMs: 20000,
         maxResponseBytes: 1024 * 1024, headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } }, { signal });
     } catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
     streamId = response.streamId;
@@ -354,8 +439,16 @@ export async function listAiModels(configuration, { signal } = {}) {
     try { result = JSON.parse(text); } catch { throw safeError("INVALID_RESPONSE"); }
     if (result?.error) throw providerError(result) || safeError("INVALID_RESPONSE");
     if (!Array.isArray(result?.data)) throw safeError("INVALID_RESPONSE");
-    return [...new Set(result.data.map(item => item?.id)
-      .filter(id => typeof id === "string" && id.trim() && id.length <= 256 && !/[\x00-\x1f\x7f]/.test(id)))].sort((a, b) => a.localeCompare(b));
+    const catalog = new Map();
+    const nonTextTypes = new Set(["embedding", "embeddings", "decision", "image", "audio", "video", "speech", "transcription", "moderation", "rerank"]);
+    for (const item of result.data) {
+      const id = item?.id;
+      if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f\x7f]/.test(id) ||
+          nonTextTypes.has(item.type)) continue;
+      const protocol = modelProtocol(item);
+      if (!catalog.has(id) || (protocol && !catalog.get(id).protocol)) catalog.set(id, { id, protocol });
+    }
+    return [...catalog.values()].sort((a, b) => a.id.localeCompare(b.id));
   } finally {
     if (streamId) await network.cancelStream(streamId).catch(() => {});
   }

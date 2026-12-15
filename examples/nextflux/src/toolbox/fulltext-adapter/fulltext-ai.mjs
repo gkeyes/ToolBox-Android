@@ -1,4 +1,4 @@
-import { streamChatCompletion } from "../ai-network.js";
+import { streamAiCompletion } from "../ai-network.js";
 
 function fail(code, message) { return Object.assign(new Error(message), { code }); }
 
@@ -124,9 +124,10 @@ ${structure}
 </UNTRUSTED_PAGE_STRUCTURE>
 
 Return the final scraper selector now using the required output contract.`;
-  await streamChatCompletion({
+  await streamAiCompletion({
     baseUrl: settings.aiBaseUrl,
     apiKey: settings.aiApiKey,
+    protocol: settings.aiApiProtocol,
     signal,
     onDelta: chunk => { output += chunk; onOutput?.(chunk); },
     onReasoning: chunk => { onReasoning?.(chunk); },
