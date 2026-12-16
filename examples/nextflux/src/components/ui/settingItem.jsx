@@ -77,7 +77,7 @@ export function MenuRow({
           <ChevronsUpDown className="nf-set-row-chevron" aria-hidden="true" />
         </span>
       </Button>
-      <Dropdown.Popover placement="bottom end" className={popoverClassName}>
+      <Dropdown.Popover placement="bottom end" maxHeight={320} className={cn("nf-set-menu", popoverClassName)}>
         <Dropdown.Menu
           aria-label={ariaLabel || (typeof label === "string" ? label : undefined)}
           selectedKeys={selectedKeys}

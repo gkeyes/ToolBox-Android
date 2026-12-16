@@ -155,3 +155,28 @@ html .nf-title-filter-toast {
   border-radius: 999px;
   bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--nf-toast-viewport-inset, 0px));
 }
+
+/* React Aria owns position and available height, including placement flips.
+   Never interpolate those measurements or animate a filter over the glass. */
+html :is(.dropdown__popover, .select__popover, .popover) {
+  transition: none;
+  animation: none;
+  will-change: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-reduce-motion="true"]) :is(.dropdown__popover, .select__popover, .popover)[data-entering="true"] {
+    animation: nf-picker-in 160ms var(--ds-ease-standard) both;
+  }
+  html:not([data-reduce-motion="true"]) :is(.dropdown__popover, .select__popover, .popover)[data-exiting="true"] {
+    animation: nf-picker-out 110ms var(--ds-ease-exit) forwards;
+  }
+}
+@keyframes nf-picker-in { from { transform: scale(.975); } }
+@keyframes nf-picker-out { to { transform: scale(.985); opacity: 0; } }
+@media (prefers-reduced-transparency: reduce) {
+  html :is(.dropdown__popover, .select__popover, .popover) {
+    background: var(--nf-sheet-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}

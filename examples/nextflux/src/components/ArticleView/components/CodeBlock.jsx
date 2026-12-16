@@ -29,21 +29,24 @@ export default function CodeBlock({ code, language = "text", highlights, plainEl
   useEffect(() => {
     setHighlight(null);
     if (!highlights) return;
+    const doc = container.ownerDocument;
     let pending = null;
     const publishWhenUnselected = () => {
       if (!pending) return;
-      const selection = container.ownerDocument.getSelection();
+      const selection = doc.getSelection();
       if (selection?.rangeCount && !selection.isCollapsed && selection.getRangeAt(0).intersectsNode(container)) return;
+      doc.removeEventListener("selectionchange", publishWhenUnselected);
       setHighlight({ code, language, html: pending });
       pending = null;
     };
-    container.ownerDocument.addEventListener("selectionchange", publishWhenUnselected);
     const stop = observeCodeVisibility(container, (completed) => highlights.enqueue(code, language, (html) => {
       pending = html;
       publishWhenUnselected();
+      // Only a selected block with a ready highlight needs document-wide events.
+      if (pending) doc.addEventListener("selectionchange", publishWhenUnselected);
       completed();
     }));
-    return () => { stop(); pending = null; container.ownerDocument.removeEventListener("selectionchange", publishWhenUnselected); };
+    return () => { stop(); doc.removeEventListener("selectionchange", publishWhenUnselected); };
   }, [code, language, highlights, container]);
   useEffect(() => () => clearTimeout(timer.current), []);
   const handleCopy = async () => {

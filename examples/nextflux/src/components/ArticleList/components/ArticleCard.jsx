@@ -39,10 +39,7 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
     textPreviewLines,
     titleLines,
   } = useStore(settingsState);
-  const [contextMenu, setContextMenu] = useState({
-    isOpen: false,
-    position: { x: 0, y: 0 },
-  });
+  const [menuPosition, setMenuPosition] = useState(null);
 
   const imageUrl = article.coverUrl;
   const imageSources = article.coverSources;
@@ -62,15 +59,10 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
 
   const handleContextMenu = (e) => {
     e.preventDefault();
-    setContextMenu({
-      isOpen: true,
-      position: { x: e.clientX, y: e.clientY, anchor: e.currentTarget },
-    });
+    setMenuPosition({ x: e.clientX, y: e.clientY, anchor: e.currentTarget });
   };
 
-  const closeContextMenu = () => {
-    setContextMenu({ isOpen: false, position: { x: 0, y: 0 } });
-  };
+  const closeContextMenu = () => setMenuPosition(null);
 
   return (
     <>
@@ -167,11 +159,7 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
         </div>
       </div>
 
-      <ContextMenu
-        isOpen={contextMenu.isOpen}
-        onClose={closeContextMenu}
-        position={contextMenu.position}
-      >
+      {menuPosition && <ContextMenu isOpen onClose={closeContextMenu} position={menuPosition}>
         <ContextMenuItem
           onClick={() => {
             handleMarkAboveAsRead(article.id);
@@ -198,7 +186,7 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
             ? t("common.markAsUnread")
             : t("common.markAsRead")}
         </ContextMenuItem>
-      </ContextMenu>
+      </ContextMenu>}
     </>
   );
 }

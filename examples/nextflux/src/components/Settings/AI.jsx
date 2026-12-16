@@ -33,9 +33,16 @@ function sameProfile(a, b) {
 const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
-  const matches = useMemo(() => needle
-    ? models.filter(model => model.id.toLowerCase().includes(needle))
-    : models, [models, needle]);
+  const searchIds = useMemo(() => models.map(model => model.id.toLowerCase()), [models]);
+  const matches = useMemo(() => {
+    if (!needle) return models;
+    const found = [];
+    // One extra match is enough to show the "narrow your search" hint.
+    for (let i = 0; i < models.length && found.length <= 100; i++) {
+      if (searchIds[i].includes(needle)) found.push(models[i]);
+    }
+    return found;
+  }, [models, searchIds, needle]);
   const items = useMemo(() => matches.slice(0, 100).map(model => (
     <Dropdown.Item key={model.id} id={model.id} textValue={model.id}>
       <Dropdown.ItemIndicator /><Label>{model.id}</Label>
@@ -48,7 +55,7 @@ const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
     </TextField>}
     {matches.length ? <MenuRow label="选择模型" value={selected || "请选择"} ariaLabel="选择服务模型"
       selectedKeys={new Set(selected ? [selected] : [])} onSelectionChange={keys => onChoose(selectedId(keys))}
-      disallowEmptySelection popoverClassName="nf-ai-model-menu">
+      disallowEmptySelection>
       {items}
     </MenuRow> : <p className="nf-ai-caption">没有匹配的模型。</p>}
     {matches.length > 100 && <p className="nf-ai-caption">显示前 100 个结果，请搜索以缩小范围。</p>}

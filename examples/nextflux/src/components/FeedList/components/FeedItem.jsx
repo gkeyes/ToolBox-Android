@@ -61,28 +61,20 @@ const FeedItem = ({ feed, active, count }) => {
   const { t } = useTranslation();
   const { isMobile, setOpenMobile } = useSidebar();
   const notifying = useStore(watchedFeeds).includes(Number(feed.id));
-  const [contextMenu, setContextMenu] = useState({
-    isOpen: false,
-    position: { x: 0, y: 0 },
-  });
+  const [menuPosition, setMenuPosition] = useState(null);
 
   const handleContextMenu = (e) => {
     e.preventDefault();
-    setContextMenu({
-      isOpen: true,
-      position: {
-        x: e.clientX,
-        y: e.clientY,
-        // The link is the whole feed row, count included. Its list item has no
-        // menu-item marker, so closest() would lift the parent category.
-        anchor: e.currentTarget,
-      },
+    setMenuPosition({
+      x: e.clientX,
+      y: e.clientY,
+      // The link is the whole feed row, count included. Its list item has no
+      // menu-item marker, so closest() would lift the parent category.
+      anchor: e.currentTarget,
     });
   };
 
-  const closeContextMenu = () => {
-    setContextMenu({ isOpen: false, position: { x: 0, y: 0 } });
-  };
+  const closeContextMenu = () => setMenuPosition(null);
 
   return (
     <SidebarMenuSubItem>
@@ -119,11 +111,7 @@ const FeedItem = ({ feed, active, count }) => {
         </Link>
       </SidebarMenuSubButton>
 
-      <ContextMenu
-        isOpen={contextMenu.isOpen}
-        onClose={closeContextMenu}
-        position={contextMenu.position}
-      >
+      {menuPosition && <ContextMenu isOpen onClose={closeContextMenu} position={menuPosition}>
         <div className="px-2 py-1.5 text-xs font-medium text-muted opacity-60 line-clamp-1">
           {feed.title}
         </div>
@@ -178,7 +166,7 @@ const FeedItem = ({ feed, active, count }) => {
         >
           {t("articleList.unsubscribe")}
         </ContextMenuItem>
-      </ContextMenu>
+      </ContextMenu>}
     </SidebarMenuSubItem>
   );
 };

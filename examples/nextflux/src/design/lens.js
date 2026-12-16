@@ -238,7 +238,10 @@ export function installLens({ doc = document, win = window } = {}) {
 const PRESSABLE = ".button:not(.nf-set-row), .nextflux-close-button, .tabs__tab, .switch, .nf-board-chip, .nf-board-cite";
 const DISABLED = ':disabled, [data-disabled="true"], [aria-disabled="true"]';
 export function installGlassPress({ doc = document } = {}) {
+  const win = doc.defaultView;
   let pressed = null;
+  let frame = null;
+  let x, y;
   const place = (element, x, y, rect = element.getBoundingClientRect()) => {
     const gx = Math.round(x - rect.left) + "px";
     const gy = Math.round(y - rect.top) + "px";
@@ -246,13 +249,18 @@ export function installGlassPress({ doc = document } = {}) {
     if (element.style.getPropertyValue("--nf-gy") !== gy) element.style.setProperty("--nf-gy", gy);
   };
   const release = () => {
+    if (frame !== null) win.cancelAnimationFrame(frame);
+    frame = null;
     if (pressed) delete pressed.dataset.nfPressed;
     pressed = null;
   };
   const start = (event) => {
     const point = event.touches ? event.touches[0] : event;
     const element = event.target?.closest?.(PRESSABLE);
+    if (event.touches?.length > 1) return release();
     if (!point || !element) return;
+    // Chromium can deliver pointerdown and touchstart for one contact.
+    if (event.touches && pressed === element) return;
     release();
     if (element.matches(DISABLED) || element.querySelector(":scope > input:disabled")) return;
     pressed = element;
@@ -261,16 +269,24 @@ export function installGlassPress({ doc = document } = {}) {
     place(element, point.clientX, point.clientY);
     element.dataset.nfPressed = "true";
   };
-  const move = (event) => {
-    const point = event.touches ? event.touches[0] : event;
-    if (!pressed || !point) return;
+  const paintMove = () => {
+    frame = null;
+    if (!pressed?.isConnected) return release();
     const rect = pressed.getBoundingClientRect();
-    // A finger that slides well off the button is a scroll or a cancel.
-    if (point.clientX < rect.left - 24 || point.clientX > rect.right + 24 || point.clientY < rect.top - 24 || point.clientY > rect.bottom + 24) {
+    if (x < rect.left - 24 || x > rect.right + 24 || y < rect.top - 24 || y > rect.bottom + 24) {
       release();
       return;
     }
-    place(pressed, point.clientX, point.clientY, rect);
+    place(pressed, x, y, rect);
+  };
+  const move = (event) => {
+    if (!pressed) return;
+    const point = event.touches ? event.touches[0] : event;
+    if (!point) return;
+    // Coalesce pointer/touch samples without deferring press or release.
+    x = point.clientX;
+    y = point.clientY;
+    frame ??= win.requestAnimationFrame(paintMove);
   };
   const options = { capture: true, passive: true };
   const listeners = [
@@ -294,7 +310,7 @@ export function installGlassPress({ doc = document } = {}) {
   // Keep touch mode through focus restoration until the pointer actually moves.
   listeners.push(["touchstart", () => setInput("touch")], ["pointerdown", pointerInput],
     ["pointermove", pointerInput], ["keydown", typed]);
-  const win = doc.defaultView;
+  listeners.push(["visibilitychange", () => { if (doc.hidden) release(); }]);
   for (const [type, handler] of listeners) doc.addEventListener(type, handler, options);
   win?.addEventListener("blur", release);
   return () => {

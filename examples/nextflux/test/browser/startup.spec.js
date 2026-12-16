@@ -1550,6 +1550,18 @@ test("virtual rows keep their day headers without rescanning every article on re
   await expect(second.locator(".article-day")).toHaveCount(0);
   await expect(first).not.toHaveClass(/day-end/);
   await expect(second).toHaveClass(/day-end/);
+
+  // Build the row menu from the latest status, including after virtual row updates.
+  const menu = page.locator(".nextflux-context-menu");
+  await row.dispatchEvent("contextmenu");
+  await expect(menu).toContainText("标为未读");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await first.locator(".article-card").dispatchEvent("contextmenu");
+  await expect(menu).toContainText("标为已读");
+  await expect(menu).not.toContainText("标为未读");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".nextflux-context-menu,.nextflux-context-lift,.nextflux-context-scrim")).toHaveCount(0);
 });
 
 test("expanded category lifts only the header and disclosure without cloning feed links", async ({ page }) => {
@@ -1563,12 +1575,21 @@ test("expanded category lifts only the header and disclosure without cloning fee
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async () => {
     const store = await import("/src/stores/feedsStore.js");
+    // No menu label should be translated pre-emptively for every mounted row.
+    const { default: i18n } = await import("/src/i18n/index.js");
+    const translate = i18n.t.bind(i18n);
+    window.menuLabels = [];
+    i18n.t = (key, ...args) => {
+      if (key === "articleList.editFeed" || key === "articleList.renameCategory.title") window.menuLabels.push(key);
+      return translate(key, ...args);
+    };
     store.categories.set([{ id: 37, title: "展开分类" }]);
     store.updateCategoryExpandState(37, true);
     store.feeds.set(Array.from({ length: 100 }, (_, i) => ({ id: i + 1, categoryId: 37, title: "订阅源 " + i })));
   });
   const category = page.locator('a[href="#/category/37"]');
   await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(100);
+  expect(await page.evaluate(() => window.menuLabels)).toEqual([]);
   await category.dispatchEvent("contextmenu", { bubbles: true, cancelable: true });
   const lift = page.locator(".nextflux-context-lift");
   await expect(lift).toContainText("展开分类");
@@ -1578,4 +1599,21 @@ test("expanded category lifts only the header and disclosure without cloning fee
   await expect(lift).toHaveCount(0);
   await expect(category).toBeInViewport();
   await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(100);
+  expect(await page.evaluate(() => window.menuLabels)).toContain("articleList.renameCategory.title");
+  const first = page.locator('a[href="#/feed/1"]');
+  const menu = page.locator(".nextflux-context-menu");
+  await first.dispatchEvent("contextmenu");
+  await expect(menu).toContainText("开启更新通知");
+  expect(await page.evaluate(() => window.menuLabels)).toContain("articleList.editFeed");
+  await page.evaluate(async () => (await import("/src/toolbox/feed-notifications.js")).watchedFeeds.set([1]));
+  await expect(menu).toContainText("关闭更新通知");
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(lift).toHaveCount(0);
+  await first.dispatchEvent("contextmenu");
+  await expect(menu).toContainText("关闭更新通知");
+  await page.keyboard.press("Escape");
+  await page.locator('.sidebar-disclosure[aria-label="展开分类"]').click();
+  await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(0);
+  await expect(page.locator(".nextflux-context-menu,.nextflux-context-lift,.nextflux-context-scrim")).toHaveCount(0);
 });

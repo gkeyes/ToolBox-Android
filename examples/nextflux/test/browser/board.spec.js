@@ -522,6 +522,53 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   expect(JSON.stringify(persisted)).not.toContain("aiProfileRecord");
 });
 
+test("settings pickers open at stable bounds, keep long details readable and respect reduced motion", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await prepareBoard(page, { count: 12 });
+  await page.evaluate(async () => {
+    const data = JSON.stringify({ data: [{ id: "long-model-".repeat(7), recommended_api: "responses" }] });
+    window.ToolBox.network.openStream = async () => ({ status: 200, streamId: "catalog" });
+    window.ToolBox.network.readStream = async () => ({ done: true, data: new TextEncoder().encode(data) });
+    window.ToolBox.network.cancelStream = async () => {};
+    (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true);
+  });
+  const dialog = page.locator(".nf-settings-sheet");
+  await dialog.getByRole("button", { name: "AI", exact: true }).click();
+  await dialog.getByRole("button", { name: "刷新模型列表" }).click();
+  await expect(dialog.getByRole("button", { name: /选择模型/ })).toBeVisible();
+  for (const [label, reduced] of [["API 协议", false], ["选择模型", false], ["模型上下文", true]]) {
+    await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
+    const trigger = dialog.getByRole("button").filter({ hasText: label }).first();
+    await trigger.tap();
+    const menu = page.locator(".dropdown__popover");
+    await expect(menu).toHaveCount(1);
+    const result = await menu.evaluate(async el => {
+      const geometry = () => [el.offsetLeft, el.offsetTop, el.offsetWidth, el.offsetHeight];
+      const initial = geometry();
+      const style = getComputedStyle(el);
+      const transition = style.transitionProperty;
+      const animations = el.getAnimations();
+      const animated = animations.some(a => a.effect.getTiming().duration > 1);
+      await Promise.allSettled(animations.map(a => a.finished));
+      const overflow = [...el.querySelectorAll(".menu-item, .label, .description"), el]
+        .some(node => node.scrollWidth > node.clientWidth + 1);
+      const box = el.getBoundingClientRect();
+      return { initial, final: geometry(), overflow, animated, transition,
+        fits: box.x >= 0 && box.right <= innerWidth && box.top >= 0 && box.bottom <= innerHeight,
+        rows: [...el.querySelectorAll(".menu-item")].map(item => item.offsetHeight) };
+    });
+    expect(result.final).toEqual(result.initial);
+    expect(result.transition).toBe("none");
+    expect(result.overflow).toBe(false);
+    expect(result.fits).toBe(true);
+    expect(Math.min(...result.rows)).toBeGreaterThanOrEqual(44);
+    if (reduced) expect(result.animated).toBe(false);
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(dialog).toBeVisible();
+  }
+});
+
 test("AI settings keep aligned compact actions, use a recommended Responses protocol and preserve it", async ({ page }) => {
   await prepareBoard(page, { count: 12, persistStorage: true });
   await page.evaluate(() => {

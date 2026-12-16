@@ -5,7 +5,6 @@ import {
   categoryExpandedState,
   updateCategoryExpandState,
 } from "@/stores/feedsStore.js";
-import { cn } from "@/lib/utils";
 import { ChevronRight, FolderPen } from "lucide-react";
 import {
   Collapsible,
@@ -27,17 +26,31 @@ import { ContextMenu, ContextMenuItem } from "@/components/ui/ContextMenu";
 import { renameModalOpen, currentCategoryId } from "@/stores/modalStore.js";
 import { useTranslation } from "react-i18next";
 
+// Radix mounts its children only while expanded or animating closed. Keep
+// the per-feed work here so collapsed categories and menu changes skip it.
+const CategoryFeeds = memo(function CategoryFeeds({ feeds, activeFeedId }) {
+  const $getFeedCount = useStore(getFeedCount);
+  return (
+    <SidebarMenuSub className="m-0 px-0 border-none">
+      {feeds.map((feed) => (
+        <FeedItem
+          key={feed.id}
+          feed={feed}
+          active={feed.id === activeFeedId}
+          count={$getFeedCount(feed.id)}
+        />
+      ))}
+    </SidebarMenuSub>
+  );
+});
+
 const FeedsGroupContent = ({ category, active, activeFeedId }) => {
   const { t } = useTranslation();
   const $getCategoryCount = useStore(getCategoryCount);
-  const $getFeedCount = useStore(getFeedCount);
   const { isMobile, setOpenMobile } = useSidebar();
   const { defaultExpandCategory } = useStore(settingsState);
   const $categoryExpandedState = useStore(categoryExpandedState);
-  const [contextMenu, setContextMenu] = useState({
-    isOpen: false,
-    position: { x: 0, y: 0 },
-  });
+  const [menuPosition, setMenuPosition] = useState(null);
 
   useEffect(() => {
     // activeFeedId is set only for the category that contains the active feed.
@@ -51,22 +64,17 @@ const FeedsGroupContent = ({ category, active, activeFeedId }) => {
 
   const handleContextMenu = (e) => {
     e.preventDefault();
-    setContextMenu({
-      isOpen: true,
-      position: {
-        x: e.clientX,
-        y: e.clientY,
-        // The item carries the chevron and count; only its row (the link's
-        // box) lifts, not the feeds nested under it.
-        anchor: e.currentTarget.closest('[data-sidebar="menu-item"]') || e.currentTarget,
-        row: e.currentTarget,
-      },
+    setMenuPosition({
+      x: e.clientX,
+      y: e.clientY,
+      // The item carries the chevron and count; only its row (the link's
+      // box) lifts, not the feeds nested under it.
+      anchor: e.currentTarget.closest('[data-sidebar="menu-item"]') || e.currentTarget,
+      row: e.currentTarget,
     });
   };
 
-  const closeContextMenu = () => {
-    setContextMenu({ isOpen: false, position: { x: 0, y: 0 } });
-  };
+  const closeContextMenu = () => setMenuPosition(null);
 
   return (
     <Collapsible
@@ -101,23 +109,10 @@ const FeedsGroupContent = ({ category, active, activeFeedId }) => {
           </SidebarMenuAction>
         </CollapsibleTrigger>
         <CollapsibleContent>
-          <SidebarMenuSub className="m-0 px-0 border-none">
-            {category.feeds.map((feed) => (
-              <FeedItem
-                key={feed.id}
-                feed={feed}
-                active={feed.id === activeFeedId}
-                count={$getFeedCount(feed.id)}
-              />
-            ))}
-          </SidebarMenuSub>
+          <CategoryFeeds feeds={category.feeds} activeFeedId={activeFeedId} />
         </CollapsibleContent>
 
-        <ContextMenu
-          isOpen={contextMenu.isOpen}
-          onClose={closeContextMenu}
-          position={contextMenu.position}
-        >
+        {menuPosition && <ContextMenu isOpen onClose={closeContextMenu} position={menuPosition}>
           <div className="px-2 py-1.5 text-xs font-medium text-muted opacity-60 line-clamp-1">
             {category.title}
           </div>
@@ -131,7 +126,7 @@ const FeedsGroupContent = ({ category, active, activeFeedId }) => {
           >
             {t("articleList.renameCategory.title")}
           </ContextMenuItem>
-        </ContextMenu>
+        </ContextMenu>}
       </SidebarMenuItem>
     </Collapsible>
   );

@@ -1525,3 +1525,42 @@ test.describe("desktop reader", () => {
     await expect(page.getByTestId("route")).toHaveText("/feed/1/article/44");
   });
 });
+
+test("glass presses coalesce duplicate touch samples and cancel pending paint on release", async ({ page }) => {
+  await open(page);
+  const result = await page.evaluate(async () => {
+    const button = document.createElement("button");
+    button.className = "button";
+    document.body.append(button);
+    const point = { clientX: 12, clientY: 10 };
+    let reads = 0;
+    button.getBoundingClientRect = () => { reads++; return new DOMRect(0, 0, 80, 44); };
+    const pointer = type => button.dispatchEvent(new PointerEvent(type, { ...point, pointerType: "touch" }));
+    const touch = type => button.dispatchEvent(new TouchEvent(type, {
+      touches: [new Touch({ ...point, identifier: 1, target: button })],
+    }));
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    pointer("pointerdown");
+    touch("touchstart");
+    const initial = reads;
+    for (const x of [15, 19, 26]) {
+      point.clientX = x;
+      pointer("pointermove");
+      touch("touchmove");
+    }
+    await frame();
+    const painted = button.style.getPropertyValue("--nf-gx");
+    const moved = reads;
+    point.clientX = 30;
+    touch("touchmove");
+    pointer("pointercancel");
+    await frame();
+    const released = !button.dataset.nfPressed && reads === moved;
+    touch("touchstart");
+    const fallback = button.dataset.nfPressed;
+    touch("touchcancel");
+    button.remove();
+    return { initial, painted, moved, released, fallback };
+  });
+  expect(result).toEqual({ initial: 1, painted: "26px", moved: 2, released: true, fallback: "true" });
+});

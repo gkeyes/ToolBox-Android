@@ -87,6 +87,38 @@ async function releaseReadingMessages(page) {
   });
 }
 
+test("code blocks only listen for selection changes while a highlight is deferred", async ({ page }) => {
+  const errors = await openArticle(page);
+  const cdp = await page.context().newCDPSession(page);
+  const listenerCount = async () => (await cdp.send("Runtime.evaluate", {
+    expression: "getEventListeners(document).selectionchange?.length ?? 0", includeCommandLineAPI: true,
+  })).result.value;
+  const baseline = await listenerCount();
+  await page.evaluate(() => {
+    const post = Worker.prototype.postMessage;
+    Worker.prototype.postMessage = function (message, ...rest) {
+      if (message.type === "highlight:run" && message.code === "selected") {
+        const range = document.createRange();
+        range.selectNodeContents(document.querySelector(".article-scroll-area .code-block pre"));
+        getSelection().removeAllRanges();
+        getSelection().addRange(range);
+      }
+      return post.call(this, message, ...rest);
+    };
+    window.navigationFixture.showFullText("<pre>selected</pre>" + "<pre>other</pre>".repeat(39));
+  });
+  const blocks = page.locator(".article-scroll-area .code-block");
+  await expect(blocks).toHaveCount(40);
+  await expect(blocks.nth(1)).toHaveAttribute("data-highlighted", "true");
+  await expect.poll(listenerCount).toBe(baseline + 1);
+  await expect(blocks.first()).toHaveAttribute("data-highlighted", "false");
+  expect(await page.evaluate(() => getSelection().toString())).toBe("selected");
+  await page.evaluate(() => getSelection().removeAllRanges());
+  await expect(blocks.first()).toHaveAttribute("data-highlighted", "true");
+  expect(await listenerCount()).toBe(baseline);
+  expect(errors).toEqual([]);
+});
+
 test("next-page preparation mounts only a bounded first screen", async ({ page }) => {
   const errors = await openArticle(page);
   await expect(page.locator(".nextflux-continuous-next-page .article-body p").first()).toBeAttached();

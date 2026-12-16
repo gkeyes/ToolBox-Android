@@ -539,7 +539,6 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 .nf-ai-model-field .nf-ai-fetch { position: absolute; inset-block-start: 0; inset-inline-end: -8px; }
 .nf-ai-model-field .nf-ai-fetch svg, .nf-ai-profiles .nf-ai-add svg { margin: 0; }
-.nf-ai-model-menu { max-inline-size: min(26rem, calc(100vw - 24px)); overflow-wrap: anywhere; }
 .nf-ai-prompt summary { list-style: none; }
 .nf-ai-prompt summary::-webkit-details-marker { display: none; }
 .nf-ai-prompt[open] .nf-set-row-chevron { transform: rotate(180deg); }
@@ -552,3 +551,34 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   .t-settings-slide .t-page, .nf-collapse-title, .nf-collapse-hairline { transition: none; }
 }
 html[data-reduce-motion="true"] :is(.t-settings-slide .t-page, .nf-collapse-title, .nf-collapse-hairline) { transition: none; }
+
+/* Give portalled pickers their final width before React Aria measures them.
+   Keep the anchor still while pressed; the row's state layer gives feedback. */
+html .nf-set-row.button[aria-haspopup="menu"] { transform: none; scale: none; }
+html .dropdown__popover.nf-set-menu {
+  inline-size: min(26rem, calc(100vw - 32px), max(16rem, var(--trigger-width, 21rem)));
+  max-inline-size: none;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.nf-set-menu .menu-item {
+  min-block-size: 44px;
+  padding-block: 7px;
+  font-size: var(--ds-text-body);
+}
+.nf-set-menu .menu-item:has(.description) {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: center;
+  gap: 2px;
+}
+.nf-set-menu .menu-item :is(.label, .description) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-inline-size: 0;
+}
+.nf-set-menu .menu-item .description {
+  font-size: var(--ds-text-caption);
+  color: var(--nf-panel-secondary);
+}
+.nf-set-menu .menu-item[data-selected="true"] .menu-item__indicator { color: var(--ds-accent); }

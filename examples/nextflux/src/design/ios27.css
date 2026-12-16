@@ -614,8 +614,8 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 .dropdown__popover, .popover, .select__popover {
   border-radius: 22px;
   background: var(--nf-menu);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
   box-shadow: var(--nf-menu-shadow);
 }
 html [data-sonner-toaster] [data-sonner-toast].nextflux-toast { border-radius: 999px; }
