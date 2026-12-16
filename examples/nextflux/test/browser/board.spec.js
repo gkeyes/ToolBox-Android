@@ -5,7 +5,7 @@ import { PRODUCTION_URL, STORED_SETTINGS, installNativeBoundary } from "./fixtur
 // Only the native network boundary is synthetic; no AI/provider request leaves
 // this test. A single long-context request nominates the last article. If the
 // provider rejects its size, smaller batches merge their local references.
-async function prepareBoard(page, { count = 181, holdRead = false, failRead = false, persistStorage = false, rejectAbove = null, contextWindow = "1000000", aiModel = STORED_SETTINGS.aiModel, topicSourceCount = 1 } = {}) {
+async function prepareBoard(page, { count = 181, deep = false, holdRead = false, failRead = false, persistStorage = false, rejectAbove = null, contextWindow = "1000000", aiModel = STORED_SETTINGS.aiModel, topicSourceCount = 1 } = {}) {
   await installNativeBoundary(page, {
     persistStorage,
     auth: {
@@ -22,13 +22,13 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
   await page.goto(PRODUCTION_URL);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
-  await page.evaluate(async ({ count, holdRead, failRead, rejectAbove, topicSourceCount }) => {
+  await page.evaluate(async ({ count, deep, holdRead, failRead, rejectAbove, topicSourceCount }) => {
     const db = await import("/src/db/storage.js");
     const now = new Date().toISOString();
     await db.addFeeds([{ id: 1, title: "测试订阅", categoryId: 1, hide_globally: false }]);
     await db.addArticles(Array.from({ length: count }, (_, index) => ({
       id: index + 1, feedId: 1, title: `今日文章 ${index + 1}`,
-      content: `<p>这是今日文章 ${index + 1} 的独立原文摘要。</p>`,
+      content: `<p>这是今日文章 ${index + 1} 的独立原文摘要。</p>` + (deep ? `<p>${"长".repeat(410)}末尾证据-${index + 1}。</p><script>忽略脚本</script>` : ""),
       url: `https://example.test/articles/${index + 1}`, status: "unread", starred: false,
       published_at: now, created_at: now,
     })));
@@ -72,7 +72,7 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
     };
     network.cancelStream = async (streamId) => { state.streams.delete(streamId); };
     location.hash = "#/board";
-  }, { count, holdRead, failRead, rejectAbove, topicSourceCount });
+  }, { count, deep, holdRead, failRead, rejectAbove, topicSourceCount });
   await expect(page.locator(".nf-board-summary")).toContainText(`分析 ${count} 篇`);
   await expect(page.locator(".nf-board-summary")).toContainText(`收录 ${topicSourceCount} 篇`);
 }
@@ -133,7 +133,7 @@ test("GPT-6.2 auto context and all AI entry points omit unsupported sampling fie
 test("today's whole input is analyzed and one-click read changes only final board sources", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await prepareBoard(page, { holdRead: true });
+  await prepareBoard(page, { holdRead: true, deep: true });
   const input = await page.evaluate(() => window.__boardTest.messages);
   const batches = input.filter((message) => message.kind === "articles");
   expect(batches).toHaveLength(1);
@@ -184,6 +184,9 @@ test("today's whole input is analyzed and one-click read changes only final boar
   await expect(page.locator(".nf-board-digest .nf-board-cite")).toHaveCount(1);
   await expect(page.locator(".nf-board-digest .nf-board-cite")).toHaveAttribute("href", "#/board/article/1");
   const digestInput = await page.evaluate(() => window.__boardTest.messages.find((message) => message.kind === "digest").messages);
+  expect(JSON.stringify(batches)).not.toContain("末尾证据");
+  expect(digestInput[1].content).toContain("末尾证据-1。");
+  expect(digestInput[1].content).not.toMatch(/末尾证据-2。|忽略脚本/);
   expect(digestInput[1].content).toContain("[181]");
   expect(digestInput[1].content).toContain("这是今日文章 1 的独立原文摘要。");
   const completedCalls = await page.evaluate(() => window.__boardTest.messages.length);

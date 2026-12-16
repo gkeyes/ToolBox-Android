@@ -233,7 +233,7 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
             progress = { stage: "digest", total: state.job.articles.length, text: "" }; publish();
             const digest = await writeDigest(state.job.result, abort.signal, (text) => {
               if (live()) { progress = { ...progress, text }; publish(); }
-            }, runConfig.stream);
+            }, runConfig.stream, runConfig.inputPolicy);
             check();
             if (!String(digest || "").trim()) throw new Error("AI 没有返回报告正文，请重试。");
             await change((next) => {

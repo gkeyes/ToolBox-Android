@@ -13,6 +13,7 @@ const stubs = {
   "@/stores/settingsStore.js": "export const settingsState = f.settingsState;",
   "@/stores/syncStore.js": "export const syncCommitted = f.syncCommitted;",
   "@/db/storage.js": `export const getArticleIds = (...args) => f.db.getArticleIds(...args);
+    export const getArticleById = async () => null;
     export const getCachedArticleMetadata = (...args) => f.db.getCachedArticleMetadata(...args);
     export const getFeeds = (...args) => f.db.getFeeds(...args);
     export const getLastSyncTime = (...args) => f.db.getLastSyncTime(...args);`,

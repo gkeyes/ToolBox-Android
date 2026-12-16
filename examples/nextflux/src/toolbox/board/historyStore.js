@@ -1,4 +1,4 @@
-import { loadBoardArticles } from "./board-selection.js";
+import { loadBoardArticles, readBoardBody } from "./board-selection.js";
 import { atom } from "nanostores";
 import { authState } from "@/stores/authStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
@@ -7,7 +7,7 @@ import { getArticleIds, getCachedArticleMetadata, getLastSyncTime } from "@/db/s
 import { streamChat } from "@/api/openai.js";
 import { createAiSessionContext } from "../ai-session.js";
 import { runtimeClosing, runtimeForeground } from "../foreground.js";
-import { boardArticleIds, digestMessages } from "./board.mjs";
+import { boardArticleIds, streamSmartDigest } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { createReportManager } from "./report-manager.mjs";
@@ -65,9 +65,10 @@ export async function initializeBoardHistory({ refresh = true } = {}) {
       recoverIds: async (through) => (await getCachedArticleMetadata({ filter: "unread" }))
         .filter((row) => Date.parse(row.created_at || "") > through).map((row) => row.id),
       generate: generateBoard,
-      writeDigest: async (result, signal, publish, stream) => {
+      writeDigest: async (result, signal, publish, stream, policy) => {
         let text = "";
-        await stream(digestMessages(result.topics, result.articles), {
+        await streamSmartDigest(result.topics, result.articles, {
+          policy, readBody: readBoardBody, stream, live: () => context === current && accountKey() === key,
           signal, onChunk: (chunk) => { text += chunk; publish(text); },
         });
         return text;

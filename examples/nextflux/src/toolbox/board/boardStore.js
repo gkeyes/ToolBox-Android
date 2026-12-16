@@ -1,4 +1,4 @@
-import { loadBoardArticles } from "./board-selection.js";
+import { loadBoardArticles, readBoardBody } from "./board-selection.js";
 import { atom } from "nanostores";
 import { settingsState } from "@/stores/settingsStore.js";
 import { authState } from "@/stores/authStore.js";
@@ -6,7 +6,7 @@ import { syncCommitted } from "@/stores/syncStore.js";
 import { markArticlesAsRead } from "@/stores/articlesStore.js";
 import { streamChat } from "@/api/openai.js";
 import { createAiSessionContext } from "../ai-session.js";
-import { boardArticleIds, digestMessages, startOfDay } from "./board.mjs";
+import { boardArticleIds, streamSmartDigest, startOfDay } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
 import { runtimeClosing } from "../foreground.js";
@@ -401,7 +401,11 @@ export async function writeDigest({ again = false } = {}) {
   digest.set({ status: "streaming", text: "", error: "", boardAt: state.at });
   try {
     let text = "";
-    await streamChat(digestMessages(state.topics, state.articles), {
+    const configuration = { ...settingsState.get() };
+    const sessionContext = createAiSessionContext(configuration.aiBaseUrl);
+    await streamSmartDigest(state.topics, state.articles, {
+      policy: boardInputPolicy(configuration), readBody: readBoardBody, live,
+      stream: (messages, options) => streamChat(messages, { ...options, configuration, sessionContext }),
       signal: controller.signal,
       onChunk: (chunk) => { text += chunk; if (live()) digest.set({ ...digest.get(), text }); },
     });

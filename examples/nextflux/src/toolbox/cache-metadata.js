@@ -13,6 +13,10 @@ const OMIT_IMAGES = new Set(["script", "style", "iframe", "template"]);
 const WHITESPACE = /\s/;
 const PREVIEW_LENGTH = 300;
 
+export function cachedBodyText(html, limit) {
+  return parseMetadata(html, limit).text;
+}
+
 function parseMetadata(html, textLimit, findImage = false, baseUrl) {
   let text = "";
   let pendingSpace = false;

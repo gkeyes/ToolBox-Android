@@ -7,6 +7,7 @@ import { register } from "node:module";
 // (storage, settings, account, sync state and the AI stream).
 const stubs = {
   "@/db/storage.js": `export const getFeeds = async () => [{ id: 1, title: "源" }];
+    export const getArticleById = async () => null;
     export const getCachedArticleMetadata = async () => globalThis.__board.rows();`,
   "@/stores/settingsStore.js": `import { atom } from "nanostores"; export const settingsState = atom({ aiApiKey: "k" });`,
   "@/stores/authStore.js": `import { atom } from "nanostores"; export const authState = atom({ userId: 7 });`,

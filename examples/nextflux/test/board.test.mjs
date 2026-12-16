@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { articleNumbers, arrivedAt, batchArticles, batchTopics, boardArticleIds, digestArticleNumbers, digestMessages, expandTopics, fitArticles, mapBatchTopics, MAX_BATCH_ARTICLES, MAX_TOPICS, mergeTopicsMessages, parseDigest, parseTopics, PROMPT_BUDGET, todaysUnread, topicsMessages } from "../src/toolbox/board/board.mjs";
+import { articleNumbers, arrivedAt, batchArticles, batchTopics, boardArticleIds, digestArticleNumbers, digestMessages, streamSmartDigest, expandTopics, fitArticles, mapBatchTopics, MAX_BATCH_ARTICLES, MAX_TOPICS, mergeTopicsMessages, parseDigest, parseTopics, PROMPT_BUDGET, todaysUnread, topicsMessages } from "../src/toolbox/board/board.mjs";
 import { boardInputPolicy, measureMessages } from "../src/toolbox/ai-context.mjs";
 
 test("today's unread: arrived since local midnight, visible feeds, newest first", () => {
@@ -541,4 +541,55 @@ test("a cut reply's half-arrived last topic is left out, and quoted numbers in a
   // A whole JSON reply is whole; a salvaged one is not.
   assert.equal(readTopics(`{"topics":[${whole}]}`, 9).whole, true);
   assert.equal(readTopics(`{"topics":[${whole},{"title":"乙"`, 9).whole, false);
+});
+
+test("smart digest shares a UTF-8 budget, reads only nominated sources once and preserves the snapshot", async () => {
+  const topics = [{ articles: [1, 2, 4] }, { articles: [2, 3] }];
+  const articles = [1, 2, 3, 4].map((id) => Object.freeze({ id, excerpt: "预览" + id }));
+  const policy = { unit: "utf8", budget: 4096 };
+  const reads = [];
+  let requests = 0;
+  await streamSmartDigest(topics, articles, {
+    signal: new AbortController().signal, live: () => true, policy,
+    readBody: async ({ id }) => {
+      reads.push(id);
+      if (id === 3) throw new Error("evicted");
+      return id === 1 ? "预览1" + "😀".repeat(4000) : "预览2结尾";
+    },
+    stream: async (messages) => {
+      requests++;
+      assert.ok(measureMessages(messages, policy) <= policy.budget);
+      const text = messages[1].content;
+      assert.match(text, /😀…（节选）/u);
+      assert.match(text, /预览2结尾/);
+      assert.match(text, /预览3/);
+      assert.doesNotMatch(text, /[\uD800-\uDFFF]/u);
+    },
+  });
+  assert.deepEqual(reads, [1, 2, 3]);
+  assert.equal(requests, 1);
+  assert.equal(articles[0].excerpt, "预览1");
+});
+
+test("smart digest cancels before sending and retries only a rejected long prompt before output", async () => {
+  const run = (options) => streamSmartDigest([{ articles: [1] }], [{ id: 1, excerpt: "preview" }], {
+    signal: new AbortController().signal, live: () => true, policy: boardInputPolicy({}),
+    readBody: async () => "preview expanded", onChunk: () => {}, ...options,
+  });
+  let live = true;
+  await assert.rejects(run({ live: () => live, readBody: async () => { live = false; return "private"; },
+    stream: assert.fail }), { name: "AbortError" });
+  for (const partial of [true, false]) {
+    const prompts = [];
+    const request = run({ stream: async (messages, { onChunk }) => {
+      prompts.push(messages[1].content);
+      if (partial) onChunk("partial");
+      if (prompts.length === 1) throw Object.assign(new Error("limit"), { code: "CONTEXT_LENGTH_EXCEEDED" });
+    } });
+    if (partial) await assert.rejects(request, /limit/);
+    else await request;
+    assert.equal(prompts.length, partial ? 1 : 2);
+    assert.match(prompts[0], /preview expanded/);
+    if (!partial) assert.doesNotMatch(prompts[1], /expanded/);
+  }
 });

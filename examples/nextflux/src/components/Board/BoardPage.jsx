@@ -130,7 +130,7 @@ function Digest({ state, onOpen }) {
   };
   const minutes = Math.max(1, Math.round(written.text.replace(/\s+/g, "").length / 400));
   return <>
-    {writing && !sections.length && <p className="nf-board-status" role="status"><Spinner />正在整理完整报告…</p>}
+    {writing && !sections.length && <p className="nf-board-status" role="status"><Spinner />正在精读重点文章并整理报告…</p>}
     {sections.length > 0 && <article className="nf-board-card nf-board-digest">
       <p className="nf-board-digest-meta">根据看板收录的 {boardArticleIds(state.topics, state.articles).length} 篇文章与主题摘要写成{written.status === "done" ? ` · 约 ${minutes} 分钟读完` : ""}</p>
       {sections.map((section, index) => {
@@ -150,7 +150,7 @@ function Digest({ state, onOpen }) {
       })}
     </article>}
     {written.error && <p className="nf-board-inline-error" role="alert">{written.error}</p>}
-    {!writing && !written.text && written.status !== "error" && <p className="nf-board-status">主题卡片已包含本期重点。如需连贯阅读，可按需生成完整报告。</p>}
+    {!writing && !written.text && written.status !== "error" && <p className="nf-board-status">智能模式会将重点文章的缓存正文发给 AI 生成报告。长文按需节选，缺少正文时使用预览。</p>}
     <div className="nf-board-actions">
       {speechAvailable() && written.status === "done" && <Button variant="secondary" fullWidth onPress={speak}>{speaking ? "停止朗读" : "朗读"}</Button>}
       {/* While it writes, the same button starts it over: a stream that never
