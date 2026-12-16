@@ -50,9 +50,10 @@ function safeError(code, status, parameter, detail) {
     MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。NextFlux 只对 OpenCode 官方接口自动发送会话标识；请检查服务地址后重试。",
     SUBSCRIPTION_REQUIRED: "此 API Key 没有所请求的订阅权限，请确认服务方案与密钥归属。",
     PROVIDER_ERROR: "AI 服务返回错误。",
+    MODEL_REJECTED: "AI 模型拒绝了本次请求，请检查所选模型、协议和参数设置后重试。",
   };
   const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
-    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED", "PROVIDER_ERROR"].includes(code);
+    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED", "PROVIDER_ERROR", "MODEL_REJECTED"].includes(code);
   const httpMessage = status === 401 ? "AI API Key 无效或鉴权失败（HTTP 401），请检查设置。"
     : status === 403 ? "AI 服务拒绝访问（HTTP 403），请检查模型权限及账户状态。"
     : status === 402 ? "AI 服务要求付款（HTTP 402），请检查余额和账单。"
@@ -100,8 +101,14 @@ function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
     request = { model, input: messages, stream: true, store: false };
     const maxOutput = max_completion_tokens ?? max_tokens;
     if (Number.isInteger(maxOutput) && maxOutput > 0) request.max_output_tokens = maxOutput;
-  } else if (isGpt62Model(request.model)) {
-    for (const name of ["temperature", "top_p", "logprobs", "top_logprobs"]) delete request[name];
+  } else {
+    const openCode = new URL(url).origin === "https://opencode.ai" && new URL(url).pathname.startsWith("/inference/");
+    // OpenCode models differ in which sampling options they accept (some
+    // reasoning models reject temperature). Let the model default stand
+    // instead of sending options the selected model may refuse.
+    if (isGpt62Model(request.model) || openCode) {
+      for (const name of ["temperature", "top_p", "logprobs", "top_logprobs"]) delete request[name];
+    }
   }
   return { url, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, ...sessionMetadata(url, sessionContext) },
     body: JSON.stringify(request) };
@@ -168,6 +175,12 @@ function providerError(value, status) {
   if (has("model_not_found", "unknown_model")) return safeError("MODEL_NOT_FOUND", status);
   if (has("server_error", "service_unavailable", "overloaded_error", "unavailable", "overloaded")) return safeError("SERVICE_UNAVAILABLE", status);
   if (has("entitlementerror", "entitlement_error", "subscription_required")) return safeError("SUBSCRIPTION_REQUIRED", status);
+  if (has("model_rejected_request")) {
+    const hint = typeof error.message === "string"
+      ? error.message.match(/['"`]([A-Za-z_][A-Za-z0-9_]{0,40})['"`]/)?.[1]
+      : "";
+    return safeError("MODEL_REJECTED", status, undefined, SAFE_PARAMETERS.has(hint) ? hint : undefined);
+  }
   if (error.code === "unsupported_parameter" || error.code === "unsupported_value" || error.type === "unsupported_parameter" || error.type === "unsupported_value") {
     if (SAFE_PARAMETERS.has(error.param)) {
       if (error.code === "unsupported_parameter" || error.type === "unsupported_parameter") return safeError("UNSUPPORTED_PARAMETER", status, error.param);

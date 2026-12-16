@@ -75,6 +75,20 @@ test("other providers and nearby model IDs keep their requested temperature and 
   }
 });
 
+test("OpenCode chat requests omit sampling options that reasoning models may reject", async (t) => {
+  for (const model of ["deepseek-v4.1-flash", "minimax-m4", "glm-5.3"]) {
+    await t.test(model, async (t) => {
+      const f = fixture(t, { status: 200, bytes: successStream });
+      const messages = Object.freeze([Object.freeze({ role: "user", content: "合成输入" })]);
+      const body = Object.freeze({ model, messages, temperature: 0.3, top_p: 0.9, logprobs: true, top_logprobs: 2 });
+      await f.run({ body, baseUrl: "https://opencode.ai/inference/go/openai/v1" });
+      assert.deepEqual(JSON.parse(f.state.opens[0].body), { model, messages, stream: true });
+      assert.equal(f.state.opens[0].url, "https://opencode.ai/inference/go/openai/v1/chat/completions");
+      assert.equal(body.temperature, 0.3, "the caller's frozen input is not mutated");
+    });
+  }
+});
+
 test("known unsupported parameters use only local messages and never become context retries", async (t) => {
   for (const [code, param, expected] of [
     ["unsupported_parameter", "temperature", "UNSUPPORTED_PARAMETER"],
@@ -401,6 +415,25 @@ test("unknown typed gateway errors keep only a bounded provider type", async t =
       await assert.rejects(f.run(), error => {
         assert.equal(error.code, "PROVIDER_ERROR");
         assert.match(error.message, /UpstreamGatewayError/);
+        assertPrivate(error);
+        return true;
+      });
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("model_rejected_request becomes an actionable error without provider text", async t => {
+  for (const [value, expectedHint] of [
+    [{ error: { type: "model_rejected_request", message: "Invalid value for 'temperature'. private-provider-message" } }, "temperature"],
+    [{ error: { type: "model_rejected_request", message: "private-provider-message synthetic-secret-key" } }, null],
+  ]) {
+    await t.test(expectedHint || "no hint", async (t) => {
+      const f = fixture(t, { status: 200, value });
+      await assert.rejects(f.run(), error => {
+        assert.equal(error.code, "MODEL_REJECTED");
+        assert.match(error.message, /模型拒绝/);
+        if (expectedHint) assert.match(error.message, new RegExp(expectedHint));
         assertPrivate(error);
         return true;
       });

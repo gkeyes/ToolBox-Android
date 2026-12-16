@@ -15,3 +15,4 @@
 - NextFlux 对 `https://opencode.ai/inference/` 的请求在本地生成自己的会话标识 `X-OpenCode-Session`（`nf_` 前缀），同一摘要、看板或后台报告任务的多批请求复用一个标识；不会修改 User-Agent。若服务返回 MissingSessionID，会显示服务要求的安全诊断。
 - 会话元数据入口为 `streamAiCompletion` 的 `sessionContext`：只接受显式提供、与请求初始来源完全匹配的专用会话元数据，不能覆盖 Bearer 鉴权、Cookie 或 User-Agent。设置页没有填写任意请求头的入口；自定义代理不会自动携带该标识。
 - 兼容网关忽略 `stream: true` 而直接返回普通 JSON 完成响应；2xx 响应中的未知类型服务错误只展示有长度限制的类型名（`PROVIDER_ERROR`），不显示服务商原文、请求内容或密钥。
+- OpenCode 官方接口的 Chat Completions 请求不发送 `temperature` 等采样参数，避免思考模型拒绝请求；服务返回 `model_rejected_request` 时提示模型拒绝了请求，并只从服务端错误中提取受支持的参数名作为诊断。
