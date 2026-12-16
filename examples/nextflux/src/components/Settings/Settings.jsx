@@ -1,6 +1,6 @@
 import { cn, Button, Modal } from "@heroui/react";
 import MobileSheet from "@/components/ui/MobileSheet.jsx";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { settingsModalOpen } from "@/stores/modalStore.js";
 import { useStore } from "@nanostores/react";
 import General from "@/components/Settings/General.jsx";
@@ -47,7 +47,7 @@ const menuGroups = [
   ],
 ];
 const menuItems = menuGroups.flat();
-const pages = new Map(menuItems.map((item) => [item.id, item]));
+const pages = new Map(menuItems.map((item) => [item.id, { ...item, Page: memo(item.Page) }]));
 
 /**
  * Collapsing large title: the 30px title scrolls with the content; once it is
@@ -65,9 +65,11 @@ function useCollapsingTitle(onChange) {
     if (!scroller) return undefined;
     let frame = 0;
     let last = false;
+    const title = titleRef.current;
+    let limit = 32;
     const measure = () => {
       frame = 0;
-      const limit = Math.max(8, (titleRef.current?.offsetHeight || 44) - 12);
+
       const next = scroller.scrollTop > limit;
       if (next === last) return;
       last = next;
@@ -77,8 +79,17 @@ function useCollapsingTitle(onChange) {
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(measure);
     };
+    // Read layout on title resize, never on the scrolling path.
+    const refreshLimit = () => {
+      limit = Math.max(8, (title?.offsetHeight || 44) - 12);
+      onScroll();
+    };
+    const observer = new ResizeObserver(refreshLimit);
+    if (title) observer.observe(title);
+    refreshLimit();
     scroller.addEventListener("scroll", onScroll, { passive: true });
     return () => {
+      observer.disconnect();
       scroller.removeEventListener("scroll", onScroll);
       if (frame) cancelAnimationFrame(frame);
     };
@@ -141,7 +152,7 @@ function MenuList({ onSelect, onCollapsedChange }) {
 function ContentArea({ activeTab, showTitle = false, onCollapsedChange, visible }) {
   const { t } = useTranslation();
   const { scrollerRef, titleRef, collapsed } = useCollapsingTitle(onCollapsedChange);
-  const [stagger] = useState(() => claimStagger(`settings:${activeTab}`));
+
   const { Page, title: titleKey } = pages.get(activeTab) ?? pages.get("general");
   const title = t(titleKey);
 
@@ -160,7 +171,7 @@ function ContentArea({ activeTab, showTitle = false, onCollapsedChange, visible 
           <div ref={titleRef} className="nf-set-large-title" aria-hidden="true">
             {title}
           </div>
-          <div className={cn("nf-set-stack", stagger && "ds-stagger")}>
+          <div className="nf-set-stack" data-settings-page={activeTab}>
             <Page visible={visible} />
           </div>
         </div>
@@ -202,7 +213,7 @@ export default function SettingsModal() {
   const selectTab = (id) => {
     setActiveTab(id);
     setShownTab(id);
-    setCollapsed((current) => ({ ...current, content: false }));
+    if (id !== shownTab) setCollapsed((current) => ({ ...current, content: false }));
   };
   const currentPage = activeTab === null ? "menu" : "content";
   const layoutRef = useRef(null);

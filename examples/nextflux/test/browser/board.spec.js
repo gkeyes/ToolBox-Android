@@ -620,3 +620,39 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
   await expect(page.locator(".nf-board-page")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
 });
+
+test("AI editor keeps prompt drafts and search selection across disclosure and narrow layouts", async ({ page }) => {
+  await prepareBoard(page, { count: 12 });
+  await page.evaluate(async () => {
+    const data = JSON.stringify({ data: Array.from({ length: 1000 }, (_, i) => ({ id: "catalog-" + i })) });
+    window.ToolBox.network.openStream = async () => ({ status: 200, streamId: "catalog" });
+    window.ToolBox.network.readStream = async () => ({ done: true, data: new TextEncoder().encode(data) });
+    window.ToolBox.network.cancelStream = async () => {};
+    (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true);
+  });
+  const dialog = page.locator(".nf-settings-sheet");
+  await dialog.getByRole("button", { name: "AI", exact: true }).click();
+  const prompt = dialog.locator(".nf-ai-prompt textarea");
+  const toggle = dialog.locator(".nf-ai-prompt summary");
+  await expect(prompt).toBeHidden();
+  await toggle.click();
+  const initial = await prompt.inputValue();
+  await prompt.fill("自定义摘要 {{title}} {{content}}");
+  await toggle.click();
+  await dialog.getByRole("button", { name: "刷新模型列表" }).click();
+  const search = dialog.getByRole("textbox", { name: "搜索模型" });
+  await search.fill("catalog-999");
+  await dialog.getByRole("button", { name: /选择模型/ }).click();
+  await page.getByRole("menuitemradio", { name: "catalog-999" }).click();
+  await expect(dialog.getByPlaceholder("gpt-4o-mini")).toHaveValue("catalog-999");
+  await page.setViewportSize({ width: 320, height: 740 });
+  await toggle.click();
+  await expect(prompt).toHaveValue("自定义摘要 {{title}} {{content}}");
+  await expect(search).toHaveValue("catalog-999");
+  const pane = dialog.locator(".settings-content");
+  expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await dialog.getByRole("button", { name: "放弃修改", exact: true }).click();
+  await expect(prompt).toHaveValue(initial);
+  await expect(search).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "新增配置" })).toBeEnabled();
+});

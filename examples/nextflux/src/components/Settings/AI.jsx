@@ -2,8 +2,8 @@ import { useStore } from "@nanostores/react";
 import { settingsState, commitAiProfiles, aiProfilesSaving } from "@/stores/settingsStore.js";
 import { Button, Description, Dropdown, Input, Label, Spinner, TextArea, TextField } from "@heroui/react";
 import { useTranslation } from "react-i18next";
-import { useEffect, useRef, useState } from "react";
-import { Check, CheckCircle2, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, CheckCircle2, ChevronDown, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ItemWrapper, MenuRow, SwitchItem } from "@/components/ui/settingItem.jsx";
 import { AI_CONTEXT_OPTIONS, normalizeAiContextWindow, resolveAiContextWindow } from "@/toolbox/ai-context.mjs";
@@ -25,10 +25,133 @@ function Result({ result }) {
 const selectedId = keys => keys.currentKey ?? [...keys][0];
 const protocolLabel = value => AI_API_PROTOCOL_OPTIONS.find(option => option.value === value)?.label;
 
+// Normalized profiles are flat. Avoid serializing the prompt and key on each edit.
+function sameProfile(a, b) {
+  return a === b || Object.keys(a).every(key => a[key] === b[key]);
+}
+
+const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const matches = useMemo(() => needle
+    ? models.filter(model => model.id.toLowerCase().includes(needle))
+    : models, [models, needle]);
+  const items = useMemo(() => matches.slice(0, 100).map(model => (
+    <Dropdown.Item key={model.id} id={model.id} textValue={model.id}>
+      <Dropdown.ItemIndicator /><Label>{model.id}</Label>
+      {model.protocol && <Description>推荐 · {protocolLabel(model.protocol)}</Description>}
+    </Dropdown.Item>
+  )), [matches]);
+  return <>
+    {models.length > 20 && <TextField className="nf-field"><Label>搜索模型</Label>
+      <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入模型名称筛选" />
+    </TextField>}
+    {matches.length ? <MenuRow label="选择模型" value={selected || "请选择"} ariaLabel="选择服务模型"
+      selectedKeys={new Set(selected ? [selected] : [])} onSelectionChange={keys => onChoose(selectedId(keys))}
+      disallowEmptySelection popoverClassName="nf-ai-model-menu">
+      {items}
+    </MenuRow> : <p className="nf-ai-caption">没有匹配的模型。</p>}
+    {matches.length > 100 && <p className="nf-ai-caption">显示前 100 个结果，请搜索以缩小范围。</p>}
+  </>;
+});
+
+const ProfileField = memo(function ProfileField({ field, label, value, onChange, hint, ...props }) {
+  return <TextField className="nf-field">
+    <Label>{label}</Label>
+    <Input {...props} value={value} onChange={e => onChange(field, e.target.value)} />
+    {hint && <Description>{hint}</Description>}
+  </TextField>;
+});
+
+const ProfileChooser = memo(function ProfileChooser({ record, active, saving, dirty, switchTo, addProfile }) {
+  return (
+    <ItemWrapper>
+      <div className="nf-ai-profiles">
+        <MenuRow
+          label="当前启用"
+          description={dirty ? "保存或放弃修改后可切换" : undefined}
+          value={active.name || active.aiModel}
+          ariaLabel="切换模型配置"
+          selectedKeys={new Set([active.id])}
+          disallowEmptySelection
+          onSelectionChange={keys => switchTo(selectedId(keys))}
+        >
+          {record.profiles.map(profile => <Dropdown.Item key={profile.id} id={profile.id}
+            isDisabled={saving || dirty} textValue={profile.name || profile.aiModel}>
+            <Dropdown.ItemIndicator />
+            <Label>{profile.name || profile.aiModel}</Label>
+            <Description>{profile.aiModel} · {protocolLabel(profile.aiApiProtocol)}</Description>
+          </Dropdown.Item>)}
+        </MenuRow>
+        <Button variant="ghost" aria-label="新增配置" className="nf-ai-add" data-tone="accent"
+          isDisabled={saving || dirty || record.profiles.length >= MAX_AI_PROFILES}
+          onPress={addProfile}>
+          <Plus size={17} aria-hidden="true" /> 新增
+        </Button>
+      </div>
+    </ItemWrapper>
+  );
+});
+
+const ProtocolRow = memo(function ProtocolRow({ protocol, saving, change }) {
+  return (
+    <MenuRow label="API 协议"
+      value={protocolLabel(protocol)}
+      ariaLabel="API 协议" selectedKeys={new Set([protocol])} disallowEmptySelection
+      onSelectionChange={keys => change("aiApiProtocol", normalizeAiApiProtocol(selectedId(keys)))}>
+      {AI_API_PROTOCOL_OPTIONS.map(({ value, label }) => <Dropdown.Item id={value} key={value} textValue={label} isDisabled={saving}>
+        <Dropdown.ItemIndicator /><Label>{label}</Label>
+        <Description>{value === "responses" ? "/responses" : "/chat/completions"}</Description>
+      </Dropdown.Item>)}
+    </MenuRow>
+  );
+});
+
+const ContextRow = memo(function ContextRow({ capacity, contextDescription, change }) {
+  return (
+    <MenuRow label="模型上下文" description={contextDescription}
+      value={AI_CONTEXT_OPTIONS.find(({ value }) => value === capacity).label}
+      ariaLabel="模型上下文容量" selectedKeys={new Set([capacity])} disallowEmptySelection
+      onSelectionChange={keys => change("aiContextWindow", normalizeAiContextWindow(selectedId(keys)))}>
+      {AI_CONTEXT_OPTIONS.map(({ value, label }) => (
+        <Dropdown.Item id={value} key={value} textValue={label}>
+          <Dropdown.ItemIndicator /><Label>{label}</Label>
+        </Dropdown.Item>
+      ))}
+    </MenuRow>
+  );
+});
+
+const PromptEditor = memo(function PromptEditor({ prompt, saving, change }) {
+  const { t } = useTranslation();
+  return (
+    <details className="nf-ai-prompt">
+      <summary className="nf-set-row is-pressable">
+        <span className="nf-set-row-text"><span className="nf-set-row-title">{t("settings.ai.prompt")}</span></span>
+        <ChevronDown className="nf-set-row-chevron" aria-hidden="true" />
+      </summary>
+      <div className="nf-field-row">
+        <TextField className="nf-field" aria-label={t("settings.ai.prompt")}>
+          <TextArea value={prompt} onChange={e => change("aiPrompt", e.target.value)} rows={6} isDisabled={saving} />
+        </TextField>
+      </div>
+    </details>
+  );
+});
+
+const ReportSettings = memo(function ReportSettings({ enabled }) {
+  return (
+    <ItemWrapper title="时段报告" footer="配置 AI 后生效，报告从生成完成起保存 48 小时。切到其他应用后继续处理，需要开启后台同步。生成报告不会自动标为已读。">
+      <SwitchItem label="自动生成时段报告" description="累计新增未读超过 150 篇时，在后台生成一期报告"
+        settingName="autoBoardEnabled" settingValue={enabled} />
+    </ItemWrapper>
+  );
+});
+
 export default function AI({ visible = true }) {
   const { t } = useTranslation();
   const settings = useStore(settingsState);
-  const record = profilesFromSettings(settings);
+  const record = useMemo(() => profilesFromSettings(settings), [settings]);
   const active = record.profiles.find(p => p.id === record.activeId);
   const [draft, setDraft] = useState(() => active);
   const saving = useStore(aiProfilesSaving);
@@ -37,75 +160,71 @@ export default function AI({ visible = true }) {
   const [testResult, setTestResult] = useState(null);
   const [listResult, setListResult] = useState(null);
   const [models, setModels] = useState([]);
-  const [query, setQuery] = useState("");
+  const modelIndex = useMemo(() => new Map(models.map(model => [model.id, model])), [models]);
   const operation = useRef(null);
   const previousActive = useRef(active);
-  const activeSignature = JSON.stringify(active);
   const isNew = !record.profiles.some(p => p.id === draft.id);
-  const dirty = JSON.stringify(draft) !== JSON.stringify(active);
-  const modelMatches = models.filter(model => model.id.toLowerCase().includes(query.trim().toLowerCase()));
-  const visibleModels = modelMatches.slice(0, 100);
+  const dirty = !sameProfile(draft, active);
   const contextCapacity = resolveAiContextWindow(draft);
   const capacityLabel = contextCapacity === null ? "" : contextCapacity >= 1000000 ? "1M" : `${contextCapacity / 1000}K`;
   const contextDescription = draft.aiContextWindow === "auto"
     ? contextCapacity === null
-      ? "未识别模型，沿用每次约 2.4 万字符；可按服务商说明选择容量。"
-      : `自动识别为 ${capacityLabel} tokens，能一次分析就一次。`
-    : `按 ${capacityLabel} tokens 的容量安排看板输入。`;
+      ? "未识别模型，每次约 2.4 万字符"
+      : `自动识别为 ${capacityLabel} tokens`
+    : `按 ${capacityLabel} tokens 估算看板输入`;
 
-  const stop = () => {
+  const stop = useCallback(() => {
     operation.current?.controller.abort();
     operation.current = null;
     setRunning(null);
-  };
+  }, []);
   useEffect(() => {
     const unsubscribe = runtimeForeground.listen(foreground => { if (!foreground) stop(); });
     return () => { unsubscribe(); operation.current?.controller.abort(); operation.current = null; };
   }, []);
 
-  const clearResults = () => {
+  const clearResults = useCallback(() => {
     stop();
     setTestResult(null);
     setListResult(null);
     setModels([]);
-    setQuery("");
     setConfirmDelete(false);
-  };
-  const change = (key, value) => {
+  }, [stop]);
+  const change = useCallback((key, value) => {
     if (aiProfilesSaving.get() || value == null) return;
     stop();
     setTestResult(null);
     if (key === "aiBaseUrl" || key === "aiApiKey") {
-      setModels([]); setQuery(""); setListResult(null);
+      setModels([]); setListResult(null);
     }
     setDraft(previous => ({ ...previous, [key]: value }));
     setConfirmDelete(false);
-  };
-  const chooseModel = id => {
+  }, [stop]);
+  const chooseModel = useCallback(id => {
     if (aiProfilesSaving.get() || !id) return;
     stop();
     setTestResult(null);
     setConfirmDelete(false);
-    const recommendation = models.find(model => model.id === id)?.protocol;
+    const recommendation = modelIndex.get(id)?.protocol;
     setDraft(previous => ({
       ...previous,
       aiModel: id,
       ...(recommendation ? { aiApiProtocol: normalizeAiApiProtocol(recommendation) } : {}),
     }));
-  };
+  }, [modelIndex, stop]);
   const reset = () => { clearResults(); setDraft(active); };
   useEffect(() => {
     const previous = previousActive.current;
-    if (JSON.stringify(previous) === activeSignature) return;
+    if (sameProfile(previous, active)) return;
     previousActive.current = active;
     clearResults();
-    setDraft(current => JSON.stringify(current) === JSON.stringify(previous) ? active : current);
-  }, [activeSignature]);
+    setDraft(current => sameProfile(current, previous) ? active : current);
+  }, [active]);
   // On compact screens the previous page is kept mounted during menu
   // navigation to preserve draft fields, but its request must not keep running.
   useEffect(() => { if (!visible) stop(); }, [visible]);
 
-  const commit = async (next, message) => {
+  const commit = useCallback(async (next, message) => {
     if (aiProfilesSaving.get()) return;
     clearResults();
     try {
@@ -116,7 +235,7 @@ export default function AI({ visible = true }) {
       if (error?.code === "AI_PROFILE_CHANGED" || error?.code === "AI_PROFILE_BUSY") toast.error(error.message);
       else toast.error("AI 配置未能保存到安全存储，请重试。已启用的配置未改变。");
     }
-  };
+  }, [record, clearResults]);
   const handleSave = () => {
     try {
       assertAiUrl(draft.aiBaseUrl.trim());
@@ -124,10 +243,11 @@ export default function AI({ visible = true }) {
       void commit(saveProfile(record, draft), "已保存并启用模型配置");
     } catch (error) { toast.error(error.message); }
   };
-  const switchTo = id => {
+  const switchTo = useCallback(id => {
     if (id === active.id || dirty || aiProfilesSaving.get()) return;
     void commit({ ...record, activeId: id }, "已切换 AI 模型");
-  };
+  }, [active.id, dirty, commit, record]);
+  const addProfile = useCallback(() => { clearResults(); setDraft(newAiProfile()); }, [clearResults]);
 
   const check = async kind => {
     if (operation.current || aiProfilesSaving.get()) return;
@@ -137,7 +257,7 @@ export default function AI({ visible = true }) {
     setRunning(kind);
     const resultSetter = kind === "test" ? setTestResult : setListResult;
     resultSetter(null);
-    if (kind === "models") { setModels([]); setQuery(""); }
+    if (kind === "models") { setModels([]); }
     const configuration = { ...draft, aiApiKey: draft.aiApiKey.trim(), aiBaseUrl: draft.aiBaseUrl.trim(), aiModel: draft.aiModel.trim() };
     try {
       if (kind === "test") {
@@ -168,107 +288,37 @@ export default function AI({ visible = true }) {
 
   return (
     <>
-      <ItemWrapper title="模型配置" footer="切换已保存的配置立即生效；新建或修改后先保存。正在生成的报告继续使用启动时的模型。">
-        <MenuRow
-          label="当前启用"
-          description={dirty ? "有未保存的修改 · 保存或放弃后可切换" : active.aiModel}
-          value={active.name || active.aiModel}
-          ariaLabel="切换模型配置"
-          selectedKeys={new Set([active.id])}
-          disallowEmptySelection
-          onSelectionChange={keys => switchTo(selectedId(keys))}
-        >
-          {record.profiles.map(profile => <Dropdown.Item key={profile.id} id={profile.id}
-            isDisabled={saving || dirty} textValue={profile.name || profile.aiModel}>
-            <Dropdown.ItemIndicator />
-            <Label>{profile.name || profile.aiModel}</Label>
-            <Description>{profile.aiModel} · {protocolLabel(profile.aiApiProtocol)}</Description>
-          </Dropdown.Item>)}
-        </MenuRow>
-        <Button variant="ghost" className="nf-set-row nf-set-action" data-tone="accent"
-          isDisabled={saving || dirty || record.profiles.length >= MAX_AI_PROFILES}
-          onPress={() => { clearResults(); setDraft(newAiProfile()); }}>
-          <Plus size={17} aria-hidden="true" /> 新增配置
-        </Button>
+      <ProfileChooser record={record} active={active} saving={saving} dirty={dirty} switchTo={switchTo} addProfile={addProfile} />
+      <ItemWrapper title={isNew ? "新增模型配置" : "服务连接"}>
+        <div className="nf-field-row nf-ai-fields">
+          <ProfileField field="name" label="配置名称" value={draft.name} onChange={change}
+            placeholder="例如 GPT 主用 / Gemini 备用" maxLength={80} isDisabled={saving} />
+          <ProfileField field="aiBaseUrl" label={t("settings.ai.baseUrl")} value={draft.aiBaseUrl} onChange={change}
+            placeholder="https://api.openai.com/v1" autoComplete="off" spellCheck="false" isDisabled={saving}
+            hint="填写 HTTPS 基础地址，省略 /responses 或 /chat/completions。" />
+          <ProfileField field="aiApiKey" label={t("settings.ai.apiKey")} value={draft.aiApiKey} onChange={change}
+            type="password" placeholder={t("settings.ai.apiKeyPlaceholder")} autoComplete="off" spellCheck="false" isDisabled={saving} />
+        </div>
       </ItemWrapper>
-      <ItemWrapper title={isNew ? "新增模型配置" : "编辑模型配置"}
-        footer="上下文容量用于保守估算看板输入。密钥及各组配置保存在 ToolBox 安全存储中。">
+      <ItemWrapper title="模型与生成" footer="配置和密钥保存到 ToolBox 安全存储。切换立即生效，进行中的报告沿用原模型。">
+        <ProtocolRow protocol={draft.aiApiProtocol} saving={saving} change={change} />
         <div className="nf-field-row">
-          <TextField className="nf-field">
-            <Label>配置名称</Label>
-            <Input value={draft.name} onChange={e => change("name", e.target.value)} placeholder="例如 GPT 主用 / Gemini 备用" maxLength={80} isDisabled={saving} />
-          </TextField>
-        </div>
-        <div className="nf-field-row">
-          <TextField className="nf-field">
-            <Label>{t("settings.ai.apiKey")}</Label>
-            <Input type="password" value={draft.aiApiKey} onChange={e => change("aiApiKey", e.target.value)}
-              placeholder={t("settings.ai.apiKeyPlaceholder")} autoComplete="off" spellCheck="false" isDisabled={saving} />
-          </TextField>
-        </div>
-        <div className="nf-field-row">
-          <TextField className="nf-field">
-            <Label>{t("settings.ai.baseUrl")}</Label>
-            <Input value={draft.aiBaseUrl} onChange={e => change("aiBaseUrl", e.target.value)}
-              placeholder="https://api.openai.com/v1" autoComplete="off" spellCheck="false" isDisabled={saving} />
-            <Description>填写 API 基础地址（不含 /responses 或 /chat/completions）。支持自定义 HTTPS 服务。</Description>
-          </TextField>
-        </div>
-        <MenuRow label="API 协议"
-          description="选择服务商支持的生成接口"
-          value={protocolLabel(draft.aiApiProtocol)}
-          ariaLabel="API 协议" selectedKeys={new Set([draft.aiApiProtocol])} disallowEmptySelection
-          onSelectionChange={keys => change("aiApiProtocol", normalizeAiApiProtocol(selectedId(keys)))}>
-          {AI_API_PROTOCOL_OPTIONS.map(({ value, label }) => <Dropdown.Item id={value} key={value} textValue={label} isDisabled={saving}>
-            <Dropdown.ItemIndicator /><Label>{label}</Label>
-            <Description>{value === "responses" ? "/responses" : "/chat/completions"}</Description>
-          </Dropdown.Item>)}
-        </MenuRow>
-        <div className="nf-field-row">
-          <TextField className="nf-field">
-            <Label>{t("settings.ai.model")}</Label>
-            <Input value={draft.aiModel} onChange={e => change("aiModel", e.target.value)}
-              placeholder="gpt-4o-mini" autoComplete="off" spellCheck="false" isDisabled={saving} />
-          </TextField>
-          <Button variant="secondary" size="md" fullWidth isDisabled={saving || running === "test"}
-            onPress={() => running === "models" ? stop() : check("models")}>
-            {running === "models" ? <Spinner size="sm" color="current" /> : <RefreshCw size={16} aria-hidden="true" />}
-            {running === "models" ? "停止拉取" : "刷新模型列表"}
-          </Button>
+          <div className="nf-ai-model-field">
+            <ProfileField field="aiModel" label={t("settings.ai.model")} value={draft.aiModel} onChange={change}
+              placeholder="gpt-4o-mini" isDisabled={saving} />
+            <Button variant="ghost" className="nf-ai-fetch" isDisabled={saving || running === "test"}
+              onPress={() => running === "models" ? stop() : check("models")}>
+              {running === "models" ? <Spinner size="sm" color="current" /> : <RefreshCw size={16} aria-hidden="true" />}
+              {running === "models" ? "停止拉取" : "刷新模型列表"}
+            </Button>
+          </div>
           <Result result={listResult} />
-          {models.length > 0 && <>
-            {models.length > 20 && <TextField className="nf-field"><Label>搜索模型</Label>
-              <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入模型名称筛选" />
-            </TextField>}
-            {visibleModels.length > 0 ? <MenuRow label="选择模型" value={draft.aiModel || "请选择"} ariaLabel="选择服务模型"
-              selectedKeys={new Set([draft.aiModel])} onSelectionChange={keys => chooseModel(selectedId(keys))}
-              disallowEmptySelection>
-              {visibleModels.map(model => <Dropdown.Item key={model.id} id={model.id} textValue={model.id}>
-                <Dropdown.ItemIndicator /><Label>{model.id}</Label>
-                {model.protocol && <Description>推荐 · {protocolLabel(model.protocol)}</Description>}
-              </Dropdown.Item>)}
-            </MenuRow> : <p className="nf-ai-caption">没有匹配的模型。</p>}
-            {modelMatches.length > 100 && <p className="nf-ai-caption">显示前 100 个结果，请搜索以缩小范围。</p>}
-          </>}
+          {models.length > 0 && <ModelPicker models={models} selected={modelIndex.get(draft.aiModel)?.id} onChoose={chooseModel} />}
         </div>
-        <MenuRow label="模型上下文" description={contextDescription}
-          value={AI_CONTEXT_OPTIONS.find(({ value }) => value === draft.aiContextWindow).label}
-          ariaLabel="模型上下文容量" selectedKeys={new Set([draft.aiContextWindow])} disallowEmptySelection
-          onSelectionChange={keys => change("aiContextWindow", normalizeAiContextWindow(selectedId(keys)))}>
-          {AI_CONTEXT_OPTIONS.map(({ value, label }) => (
-            <Dropdown.Item id={value} key={value} textValue={label}>
-              <Dropdown.ItemIndicator /><Label>{label}</Label>
-            </Dropdown.Item>
-          ))}
-        </MenuRow>
-        <div className="nf-field-row">
-          <TextField className="nf-field">
-            <Label>{t("settings.ai.prompt")}</Label>
-            <TextArea value={draft.aiPrompt} onChange={e => change("aiPrompt", e.target.value)} rows={3} isDisabled={saving} />
-          </TextField>
-        </div>
+        <ContextRow capacity={draft.aiContextWindow} contextDescription={contextDescription} change={change} />
+        <PromptEditor prompt={draft.aiPrompt} saving={saving} change={change} />
         <div className="nf-field-row nf-ai-actions">
-          <p className="nf-ai-caption">保存前可测试当前配置，可能消耗少量模型额度。</p>
+          <p className="nf-ai-caption">测试使用当前输入，可能消耗少量额度。</p>
           <div className="nf-ai-action-row">
             <Button variant="secondary" size="md" isDisabled={saving || running === "models"} onPress={() => running === "test" ? stop() : check("test")}>
               <span className="nf-ai-action-icon" aria-hidden="true">{running === "test" ? <Spinner color="current" size="sm" /> : <Plug size={16} />}</span>
@@ -293,10 +343,7 @@ export default function AI({ visible = true }) {
         </div> : <Button variant="ghost" className="nf-set-row nf-set-action" data-tone="danger" isDisabled={saving}
           onPress={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> 删除当前配置</Button>}
       </ItemWrapper>}
-      <ItemWrapper title="时段报告" footer="配置 AI 后生效，报告从生成完成起保存 48 小时。切到其他应用后继续处理，需要开启后台同步。生成报告不会自动标为已读。">
-        <SwitchItem label="自动生成时段报告" description="累计新增未读超过 150 篇时，在后台生成一期报告"
-          settingName="autoBoardEnabled" settingValue={settings.autoBoardEnabled !== false} />
-      </ItemWrapper>
+      <ReportSettings enabled={settings.autoBoardEnabled !== false} />
     </>
   );
 }
