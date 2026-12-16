@@ -17,6 +17,7 @@ register("data:text/javascript," + encodeURIComponent(`
 
 const { streamChat, testAiConnection } = await import("../src/api/openai.js");
 const { settingsState } = await import("@/stores/settingsStore.js");
+const { createAiSessionContext } = await import("../src/toolbox/ai-session.js");
 const A = { aiApiKey: "synthetic-key-a", aiBaseUrl: "https://a.example.test/v1", aiModel: "synthetic-large-model" };
 const B = { aiApiKey: "synthetic-key-b", aiBaseUrl: "https://b.example.test/compatible/v1", aiModel: "synthetic-small-model" };
 const messages = [{ role: "system", content: "分析给出的文章。" }, { role: "user", content: "合成测试文章。" }];
@@ -94,6 +95,27 @@ test("a new request without a captured configuration uses the latest saved setti
   });
   assertRequest(f.requests[0], B);
   assert.deepEqual(f.cancelled, ["configuration-1"]);
+});
+
+test("OpenCode inference sends NextFlux's own session ID and reuses a job's explicit context", async (t) => {
+  const f = fixture(t);
+  const configuration = { ...A, aiBaseUrl: "https://opencode.ai/inference/go/openai/v1" };
+  const sessionContext = createAiSessionContext(configuration.aiBaseUrl);
+
+  await f.run({ configuration, sessionContext });
+  await f.run({ configuration, sessionContext });
+  assert.equal(f.requests.length, 2);
+  for (const request of f.requests) {
+    assert.equal(request.url, "https://opencode.ai/inference/go/openai/v1/chat/completions");
+    assert.equal(request.headers.Authorization, "Bearer " + configuration.aiApiKey);
+    assert.equal(request.headers["X-OpenCode-Session"], sessionContext.id);
+  }
+
+  await f.run({ configuration });
+  const generated = f.requests[2].headers["X-OpenCode-Session"];
+  assert.match(generated, /^nf_[0-9a-f]{32}$/);
+  assert.notEqual(generated, sessionContext.id);
+  assert.deepEqual(Object.keys(f.requests[2].headers).sort(), ["Authorization", "Content-Type", "X-OpenCode-Session"]);
 });
 
 test("an explicitly supplied configuration never borrows a key from another active configuration", async (t) => {

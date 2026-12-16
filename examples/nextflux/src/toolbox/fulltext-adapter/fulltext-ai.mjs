@@ -1,4 +1,5 @@
 import { streamAiCompletion } from "../ai-network.js";
+import { createAiSessionContext } from "../ai-session.js";
 
 function fail(code, message) { return Object.assign(new Error(message), { code }); }
 
@@ -128,6 +129,7 @@ Return the final scraper selector now using the required output contract.`;
     baseUrl: settings.aiBaseUrl,
     apiKey: settings.aiApiKey,
     protocol: settings.aiApiProtocol,
+    sessionContext: createAiSessionContext(settings.aiBaseUrl),
     signal,
     onDelta: chunk => { output += chunk; onOutput?.(chunk); },
     onReasoning: chunk => { onReasoning?.(chunk); },

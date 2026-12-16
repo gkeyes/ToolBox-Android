@@ -5,6 +5,7 @@ import { authState } from "@/stores/authStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
 import { markArticlesAsRead } from "@/stores/articlesStore.js";
 import { streamChat } from "@/api/openai.js";
+import { createAiSessionContext } from "../ai-session.js";
 import { boardArticleIds, digestMessages, startOfDay } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
 import { boardInputPolicy } from "../ai-context.mjs";
@@ -136,9 +137,10 @@ async function generateTodayBoard({ onlyIfNew }) {
     // while a newer board is made and stops only when that board replaces it.
     if (!keep) clearTodayDigest();
     publishToday(keep ? { ...previous, updating: true, error: "" } : { ...EMPTY, status: "loading", day: today, filter });
+    const sessionContext = createAiSessionContext(aiConfiguration.aiBaseUrl);
     const { articles, topics, cut } = await generateBoard({
       articles: all, signal: controller.signal, inputPolicy: boardInputPolicy(aiConfiguration),
-      stream: (messages, options) => streamChat(messages, { ...options, configuration: aiConfiguration }),
+      stream: (messages, options) => streamChat(messages, { ...options, configuration: aiConfiguration, sessionContext }),
       onProgress: (progress) => { if (live()) boardStream.set(progress); },
     });
     if (!live()) return;

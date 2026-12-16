@@ -1,5 +1,6 @@
 import { settingsState } from "@/stores/settingsStore.js";
 import { streamAiCompletion } from "../toolbox/ai-network.js";
+import { createAiSessionContext } from "../toolbox/ai-session.js";
 import { resolveSummaryPrompt } from "../toolbox/summary-prompt.mjs";
 
 const getPlainText = (html) => {
@@ -71,11 +72,13 @@ export const summarizeArticleStream = async (article, { onChunk, onDone, onError
   const plainText = getPlainText(article.content || "");
   const title = article.title || "";
   const pushChunk = createThinkFilter(onChunk);
+  const sessionContext = createAiSessionContext(aiBaseUrl);
   try {
     await streamAiCompletion({
       baseUrl: aiBaseUrl,
       apiKey: aiApiKey,
       protocol: aiApiProtocol,
+      sessionContext,
       signal,
       onDelta: pushChunk,
       body: {
@@ -99,12 +102,16 @@ export const summarizeArticleStream = async (article, { onChunk, onDone, onError
 // A multi-request job may pass its captured configuration so settings saved
 // while it runs apply only to the next job.
 // Resolves to { finishReason }.
-export const streamChat = async (messages, { onChunk, onThink, signal, configuration }) => {
+export const streamChat = async (messages, { onChunk, onThink, signal, configuration, sessionContext }) => {
   const { aiApiKey, aiBaseUrl, aiModel, aiApiProtocol } = configuration ?? settingsState.get();
+  // A multi-request job passes one context so its batches share a session.
+  // Single-request callers get a fresh conversation for this request.
+  const context = sessionContext === undefined ? createAiSessionContext(aiBaseUrl) : sessionContext;
   return streamAiCompletion({
     baseUrl: aiBaseUrl,
     apiKey: aiApiKey,
     protocol: aiApiProtocol,
+    sessionContext: context,
     signal,
     onDelta: createThinkFilter(onChunk, onThink),
     onReasoning: onThink,

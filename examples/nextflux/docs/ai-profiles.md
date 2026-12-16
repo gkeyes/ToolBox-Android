@@ -12,5 +12,5 @@
 ## 协议与客户端会话
 
 - 旧配置默认使用 Chat Completions，Responses 则发送原生 `/responses` 流式请求（`store: false`），不自动回退到另一个付费接口。各组分别保存协议。
-- OpenCode Go 有自己的客户端及用途准入要求。当前 NextFlux 不发送或伪造 OpenCode 会话标识；如收到 MissingSessionID，将显示服务要求的安全诊断。
-- 代码为今后经服务商授权的适配器预留可选会话元数据入口：`streamAiCompletion` 的 `sessionContext`。它只接受显式提供、与请求初始来源完全匹配的专用会话元数据，不能覆盖 Bearer 鉴权、Cookie 或 User-Agent。当前摘要、看板、采集规则及设置测试均不提供该参数，也无填写入口。
+- NextFlux 对 `https://opencode.ai/inference/` 的请求在本地生成自己的会话标识 `X-OpenCode-Session`（`nf_` 前缀），同一摘要、看板或后台报告任务的多批请求复用一个标识；不会修改 User-Agent。若服务返回 MissingSessionID，会显示服务要求的安全诊断。
+- 会话元数据入口为 `streamAiCompletion` 的 `sessionContext`：只接受显式提供、与请求初始来源完全匹配的专用会话元数据，不能覆盖 Bearer 鉴权、Cookie 或 User-Agent。设置页没有填写任意请求头的入口；自定义代理不会自动携带该标识。

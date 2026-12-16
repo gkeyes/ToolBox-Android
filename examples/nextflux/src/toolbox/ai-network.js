@@ -47,7 +47,7 @@ function safeError(code, status, parameter) {
     RATE_LIMITED: "AI 服务请求频率达到上限，请稍后重试。",
     API_ACCESS_DENIED: "服务商拒绝访问，请检查 API Key 的模型权限及账户状态。",
     SERVICE_UNAVAILABLE: "AI 服务暂不可用，请稍后重试。",
-    MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。OpenCode Go 面向编程代理，NextFlux 目前不支持该接入要求；请使用支持当前用途的服务。",
+    MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。NextFlux 只对 OpenCode 官方接口自动发送会话标识；请检查服务地址后重试。",
     SUBSCRIPTION_REQUIRED: "此 API Key 没有所请求的订阅权限，请确认服务方案与密钥归属。",
   };
   const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
@@ -68,9 +68,10 @@ function safeError(code, status, parameter) {
   return error;
 }
 
-// Integration extension for a future authorized provider adapter. It accepts
-// only explicit, origin-bound, namespaced session metadata, not arbitrary
-// request headers. Nothing in NextFlux's reader or settings supplies it.
+// Integration boundary for the OpenCode adapter. It accepts only explicit,
+// origin-bound, namespaced session metadata, not arbitrary request headers.
+// NextFlux's official OpenCode requests supply a locally generated context;
+// reader settings never choose a provider header or value.
 function sessionMetadata(url, sessionContext) {
   if (sessionContext == null) return {};
   const { origin, headerName, id } = sessionContext;

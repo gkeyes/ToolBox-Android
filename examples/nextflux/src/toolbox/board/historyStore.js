@@ -5,6 +5,7 @@ import { settingsState } from "@/stores/settingsStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
 import { getArticleIds, getCachedArticleMetadata, getLastSyncTime } from "@/db/storage.js";
 import { streamChat } from "@/api/openai.js";
+import { createAiSessionContext } from "../ai-session.js";
 import { runtimeClosing, runtimeForeground } from "../foreground.js";
 import { boardArticleIds, digestMessages } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
@@ -21,9 +22,12 @@ const syncEvents = new Set();
 
 function config() {
   const s = { ...settingsState.get() };
+  // One context per background job: analysis batches and the digest share it,
+  // while a later job starts a new conversation.
+  const sessionContext = createAiSessionContext(s.aiBaseUrl);
   return { enabled: s.autoBoardEnabled !== false, aiReady: Boolean(s.aiApiKey),
     inputPolicy: boardInputPolicy(s),
-    stream: (messages, options) => streamChat(messages, { ...options, configuration: s }),
+    stream: (messages, options) => streamChat(messages, { ...options, configuration: s, sessionContext }),
     fingerprint: JSON.stringify(["board-v2", s.aiBaseUrl, s.aiModel, Boolean(s.showHiddenFeeds),
       s.hideDuplicateArticles !== false, s.duplicateMatch || "either",
       ...(s.aiApiProtocol === "responses" ? ["responses"] : [])]) };
