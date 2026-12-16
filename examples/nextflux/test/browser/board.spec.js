@@ -763,8 +763,11 @@ test("AI shortcuts align and retain the catalog only for the same connection", a
     expect(add.shadow).toBe("none");
     if (width === 320) expect(add.width).toBe(44);
     else expect(add.width).toBeGreaterThan(44);
-    const input = await model.boundingBox();
-    const arrow = await picker.boundingBox();
+    // Read both rectangles in the same frame while the sheet is moving.
+    const [input, arrow] = await dialog.locator(".nf-ai-model-field").evaluate(field =>
+      [field.querySelector("input"), field.querySelector(".nf-ai-picker")]
+        .map(node => node.getBoundingClientRect().toJSON())
+    );
     expect(arrow.x + arrow.width).toBeCloseTo(input.x + input.width, 0);
     expect(arrow.y + arrow.height / 2).toBeCloseTo(input.y + input.height / 2, 0);
   }
