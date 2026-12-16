@@ -431,3 +431,27 @@ test("10 px system-edge starts remain available to native back; zero identity tr
     h.detach();
   });
 });
+
+test("article swipe releases vertical scroll early and checks horizontal eligibility once per event", () => {
+  withAnimationClock((clock) => {
+    let enabledReads = 0, selectionReads = 0;
+    const h = harness(clock, { enabled() { enabledReads++; return true; } });
+    const doc = h.page.ownerDocument;
+    const getSelection = doc.getSelection;
+    doc.getSelection = () => { selectionReads++; return getSelection(); };
+    h.start();
+    for (let i = 0; i < 120; i++) assert.equal(h.move(40, 110 + i).defaultPrevented, false);
+    h.end(210, 230);
+    assert.deepEqual([enabledReads, selectionReads], [2, 2]);
+    assert.equal(h.backs(), 0);
+    h.start();
+    for (let i = 0; i < 120; i++) assert.equal(h.move(50 + i).defaultPrevented, true);
+    assert.deepEqual([enabledReads, selectionReads], [123, 123]);
+    h.select(true);
+    h.end(170);
+    clock.settle();
+    assert.equal(h.backs(), 0);
+    assert.equal(h.offset(), 0);
+    h.detach();
+  });
+});

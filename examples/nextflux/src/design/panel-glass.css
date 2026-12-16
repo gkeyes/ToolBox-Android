@@ -1,5 +1,5 @@
 /*
- * Sheets, alerts and the loading dialog: edge-lens glass on ::before, as on
+ * Sheets, alerts and the loading dialog: single-layer glass on ::before, as on
  * the chrome (lens-host.css explains why the host keeps only its shadow).
  *
  * They also stay frosted while they open and close. heroui fades the
@@ -18,10 +18,6 @@
   --nf-panel-secondary: #48484A;
   /* Disabled labels: about 5:1 on their fill, a step fainter than secondary. */
   --nf-panel-disabled: #636366;
-  /* The rim is lightly tinted so the lens has something to bend; the core
-     (::after) adds the rest of the --nf-menu tint under the content. */
-  --nf-panel-rim: rgb(255 255 255 / 0.6);
-  --nf-panel-core: rgb(255 255 255 / 0.6);
 }
 .dark,
 [data-theme="dark"] {
@@ -29,8 +25,6 @@
   --nf-menu-inset: inset 0 1px 1px rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(255 255 255 / 0.22);
   --nf-panel-secondary: #C7C7CC;
   --nf-panel-disabled: #AEAEB2;
-  --nf-panel-rim: rgb(44 44 46 / 0.62);
-  --nf-panel-core: rgb(44 44 46 / 0.63);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
@@ -38,8 +32,6 @@
     --nf-menu-inset: inset 0 1px 1px rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(255 255 255 / 0.22);
     --nf-panel-secondary: #C7C7CC;
     --nf-panel-disabled: #AEAEB2;
-    --nf-panel-rim: rgb(44 44 46 / 0.62);
-    --nf-panel-core: rgb(44 44 46 / 0.63);
   }
 }
 
@@ -58,49 +50,19 @@ html .nextflux-modal-surface::before {
   z-index: -1;
   border-radius: inherit;
   pointer-events: none;
-  background: var(--nf-panel-rim);
-  box-shadow: var(--nf-menu-inset);
-  /* Rim: the lens, then only a light frost, so what it bends stays visible
-     (under the old 12px frost and full tint the bend was invisible). */
-  -webkit-backdrop-filter: var(--nf-lens, blur(24px)) blur(3px) saturate(190%);
-  backdrop-filter: var(--nf-lens, blur(24px)) blur(3px) saturate(190%);
-}
-/* Core: a heavy frost and the rest of the tint over everything but the rim,
-   feathered in from ~10px, so text behind the panel stays unreadable. */
-html .nextflux-modal-surface::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--nf-panel-core);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  --nf-feather: linear-gradient(to right, transparent 6px, #000 28px, #000 calc(100% - 28px), transparent calc(100% - 6px));
-  -webkit-mask: var(--nf-feather), linear-gradient(to bottom, transparent 6px, #000 28px, #000 calc(100% - 28px), transparent calc(100% - 6px));
-  -webkit-mask-composite: source-in;
-  mask: var(--nf-feather), linear-gradient(to bottom, transparent 6px, #000 28px, #000 calc(100% - 28px), transparent calc(100% - 6px));
-  mask-composite: intersect;
-}
-/* Keep one translucent layer for the full settings session. Swapping the
-   displacement filter back in after the slide causes a visible second paint. */
-html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::before {
   background: var(--nf-menu);
+  box-shadow: var(--nf-menu-inset);
+  /* A moving sheet samples the page once. Keep the same frost at rest
+     so opening, dragging, and settling never switch materials. */
   -webkit-backdrop-filter: blur(16px) saturate(150%);
   backdrop-filter: blur(16px) saturate(150%);
 }
-html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::after {
-  content: none;
-}
 @media (prefers-reduced-transparency: reduce) {
-  html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::before,
   html .nextflux-modal-surface::before {
     background: var(--nf-sheet-bg);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
   }
-  html .nextflux-modal-surface::after { display: none; }
 }
 
 /* Secondary text inside floating panels. */
@@ -170,16 +132,9 @@ html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] { ani
 html :is(.modal__container, .alert-dialog__container)[data-entering="true"] > .nextflux-modal-surface > * {
   animation: nf-fade-in var(--ds-dur-dialog) var(--ds-ease-dialog) both;
 }
-html :is(.modal__container, .alert-dialog__container)[data-entering="true"] > .nextflux-modal-surface {
-  animation: nf-drop-in var(--ds-dur-dialog) var(--ds-ease-dialog) both;
-}
 html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .nextflux-modal-surface::before,
-html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .nextflux-modal-surface::after,
 html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .nextflux-modal-surface > * {
   animation: nf-fade-out var(--ds-dur-exit) var(--ds-ease-exit) forwards;
-}
-html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .nextflux-modal-surface {
-  animation: nf-drop-out var(--ds-dur-exit) var(--ds-ease-exit) forwards;
 }
 @keyframes nf-scrim-in { from { background-color: transparent; } }
 @keyframes nf-scrim-out { to { background-color: transparent; } }
@@ -187,8 +142,6 @@ html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .ne
 @keyframes nf-panel-out { to { transform: scale(0.96); } }
 @keyframes nf-fade-in { from { opacity: 0; } }
 @keyframes nf-fade-out { to { opacity: 0; } }
-@keyframes nf-drop-in { from { box-shadow: 0 0 0 transparent; } }
-@keyframes nf-drop-out { to { box-shadow: 0 0 0 transparent; } }
 
 /* ------------------------------------------------------------- geometry */
 /* Phone alerts float 8px from the edges, like the sheets. */

@@ -60,9 +60,9 @@ export function attachSwipeGesture(document, { gestureRef, getOptions, isBlocked
     return typeof value === "function" ? value(event) : value !== false;
   };
   const blocked = (event) => {
+    if (event.defaultPrevented || !enabled(event) || isBlocked(event)) return true;
     const selection = document.getSelection?.();
-    return event.defaultPrevented || !enabled(event) || isBlocked(event) ||
-      Boolean(selection?.rangeCount && !selection.isCollapsed);
+    return Boolean(selection?.rangeCount && !selection.isCollapsed);
   };
   const updateSample = (gesture, touch, event) => {
     const last = gesture.samples.at(-1);
@@ -124,7 +124,10 @@ export function attachSwipeGesture(document, { gestureRef, getOptions, isBlocked
   };
 
   const handleTouchMove = (event) => {
-    const touches = activeTouches(event, true);
+    // No contact can have changed identity on a known single-finger move.
+    // Keep reconciliation for WebView's stale contacts and multi-touch streams.
+    const touches = event.touches.length === 1 && activeTouchIds.size === 1 &&
+      activeTouchIds.has(event.touches[0].identifier) ? event.touches : activeTouches(event, true);
     const gesture = gestureRef.current;
     if (!gesture) return;
     const touch = touches[0];
@@ -133,14 +136,19 @@ export function attachSwipeGesture(document, { gestureRef, getOptions, isBlocked
       cancel(event, "blocked");
       return;
     }
-    if (gesture.direction === "vertical") return;
-    updateSample(gesture, touch, event);
     if (gesture.direction === null) {
       gesture.direction = resolveSwipeDirection(
         touch.clientX - gesture.startX,
         touch.clientY - gesture.startY,
       );
+      // A vertical lock is final. Release the candidate so subsequent scroll
+      // events need no selection, overlay or navigation checks.
+      if (gesture.direction === "vertical") {
+        gestureRef.current = null;
+        return;
+      }
     }
+    updateSample(gesture, touch, event);
     if (gesture.direction !== "horizontal") return;
     // The browser may already own a scroll. Do not turn its final touchend into
     // back, unless the touch only stopped a fling (see FLING_SCROLL_MS).

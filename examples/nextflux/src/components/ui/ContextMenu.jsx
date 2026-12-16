@@ -8,8 +8,16 @@ const LOOKUP_ATTRIBUTES = ["data-article-id", "data-react-aria-pressable", "data
 
 // Copies the pressed row for the lifted preview without ids or lookup hooks,
 // so app code that looks rows up by attribute never finds the copy.
-function liftedCopy(anchor) {
-  const copy = anchor.cloneNode(true);
+function liftedCopy(anchor, row) {
+  // A category contains its entire expanded feed tree. Its header and disclosure
+  // are direct siblings, and are the only parts inside the lifted rectangle.
+  const headerOnly = row !== anchor && row.parentElement === anchor;
+  const copy = anchor.cloneNode(!headerOnly);
+  if (headerOnly) {
+    copy.append(row.cloneNode(true));
+    const disclosure = anchor.querySelector(":scope > .sidebar-disclosure");
+    if (disclosure) copy.append(disclosure.cloneNode(true));
+  }
   for (const node of [copy, ...copy.querySelectorAll("*")]) {
     for (const { name } of [...node.attributes]) {
       if (name === "id" || name.startsWith("aria-") || LOOKUP_ATTRIBUTES.includes(name)) node.removeAttribute(name);
@@ -37,7 +45,7 @@ const ContextMenu = ({ isOpen, onClose, position, children }) => {
     const listStyle = anchor.closest("[data-list-style]")?.getAttribute("data-list-style");
     if (listStyle) lift.setAttribute("data-list-style", listStyle);
     else lift.removeAttribute("data-list-style");
-    lift.replaceChildren(liftedCopy(anchor));
+    lift.replaceChildren(liftedCopy(anchor, row));
     return () => lift.replaceChildren();
   }, [isOpen, anchor, row]);
 
@@ -51,7 +59,11 @@ const ContextMenu = ({ isOpen, onClose, position, children }) => {
     };
 
     const handleEscape = (event) => {
-      if (event.key === "Escape") {
+      // The focused sidebar handles Escape in React's bubbling phase.
+      // Dismiss the lifted menu first and leave its parent available.
+      if (event.key === "Escape" && !event.isComposing && !event.defaultPrevented) {
+        event.preventDefault();
+        event.stopPropagation();
         onClose();
       }
     };
@@ -63,26 +75,26 @@ const ContextMenu = ({ isOpen, onClose, position, children }) => {
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleEscape);
+    document.addEventListener("keydown", handleEscape, true);
     document.addEventListener("scroll", handleScroll, true);
 
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleEscape);
+      document.removeEventListener("keydown", handleEscape, true);
       document.removeEventListener("scroll", handleScroll, true);
     };
   }, [isOpen, onClose]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen || !menuRef.current || !position) return undefined;
     const menu = menuRef.current;
     const place = () => {
-      menu.style.maxBlockSize = "";
-      menu.style.overflowY = "";
+      let maxBlockSize = "";
       // Layout size: the entrance animation scales the box, which
       // getBoundingClientRect() would report as smaller than the menu.
       const width = menu.offsetWidth;
-      let height = menu.offsetHeight;
+      // Read the unconstrained content without first invalidating its layout.
+      let height = menu.offsetHeight + Math.max(0, menu.scrollHeight - menu.clientHeight);
       const viewportWidth = window.innerWidth;
       const viewportHeight = window.innerHeight;
 
@@ -98,9 +110,8 @@ const ContextMenu = ({ isOpen, onClose, position, children }) => {
         if (height > below) {
           if (height <= above) y = rect.top - height - 8;
           else {
-            height = Math.max(below, above);
-            menu.style.maxBlockSize = `${height}px`;
-            menu.style.overflowY = "auto";
+            height = Math.max(0, below, above);
+            maxBlockSize = `${height}px`;
             y = below >= above ? rect.bottom + 8 : rect.top - 8 - height;
           }
         }
@@ -118,6 +129,8 @@ const ContextMenu = ({ isOpen, onClose, position, children }) => {
       x = Math.max(10, x);
       y = Math.max(10, y);
 
+      menu.style.maxBlockSize = maxBlockSize;
+      menu.style.overflowY = maxBlockSize ? "auto" : "";
       menu.style.left = `${x}px`;
       menu.style.top = `${y}px`;
     };

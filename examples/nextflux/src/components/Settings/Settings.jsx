@@ -285,7 +285,7 @@ export default function SettingsModal() {
       <Button className="hidden" />
       <Modal.Backdrop className="nextflux-modal-backdrop" isOpen={isOpen} onOpenChange={(open) => settingsModalOpen.set(open)} variant="transparent">
         <Modal.Container>
-          <Modal.Dialog className="nextflux-modal-surface nf-settings-dialog w-[760px] max-w-[90vw] h-[600px] p-0 relative" aria-label={t("common.settings")}>
+          <Modal.Dialog className="nextflux-modal-surface w-[760px] max-w-[90vw] h-[600px] p-0 relative" aria-label={t("common.settings")}>
             <Modal.CloseTrigger className="nextflux-close-button" aria-label={t("common.close")} />
             {compact && <div className="nextflux-close-header flex items-center px-4">{back}<h2>{currentTitle}</h2></div>}
             {layout}

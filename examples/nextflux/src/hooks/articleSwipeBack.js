@@ -159,7 +159,9 @@ export function attachArticleSwipeBack(page, { getOptions, isBlocked = () => fal
   const detachGesture = attachSwipeGesture(document, {
     gestureRef,
     isBlocked: (event) => {
-      if (unavailable() || Boolean(event && !page.contains(event.target))) return true;
+      // The recognizer already checks enabled and selection on each event.
+      // The full unavailable() check still runs when a release finishes.
+      if (isBlocked() || Boolean(event && !page.contains(event.target))) return true;
       if (event?.type !== "touchstart") return false;
       const x = (event.changedTouches?.[0] ?? event.touches[0])?.clientX;
       const viewportWidth = view?.innerWidth || page.clientWidth;

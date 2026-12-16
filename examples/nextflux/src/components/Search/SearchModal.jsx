@@ -44,8 +44,8 @@ export default function SearchModal() {
 
   const nextPage = useRef(null);
   useEffect(() => {
-    searchResults.set([]);
-    feedSearchResults.set([]);
+    if (searchResults.get().length) searchResults.set([]);
+    if (feedSearchResults.get().length) feedSearchResults.set([]);
     if (!isOpen || !keyword || isComposing) {
       searching.set(false);
       return;
@@ -104,8 +104,6 @@ export default function SearchModal() {
     if (!isOpen) {
       setIsComposing(false);
       setKeyword("");
-      searchResults.set([]);
-      feedSearchResults.set([]);
       setSearchType("articles");
     }
   }, [isOpen]);

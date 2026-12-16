@@ -753,7 +753,7 @@ test("touch settings draft and search composition survive portrait and landscape
   // Keep the moving settings sheet on one frost layer without an SVG map.
   await expect(dialog.locator("nav.ds-stagger")).toHaveCount(0);
   await expect(dialog).toBeVisible();
-  const glass = await dialog.evaluate(async el => {
+  const checkGlass = () => dialog.evaluate(async el => {
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     return {
       filter: getComputedStyle(el, "::before").backdropFilter,
@@ -761,6 +761,7 @@ test("touch settings draft and search composition survive portrait and landscape
       lens: el.style.getPropertyValue("--nf-lens"),
     };
   });
+  const glass = await checkGlass();
   expect(glass.filter).toContain("blur(");
   expect(glass.filter).not.toContain("url(");
   expect(glass.core).toBe("none");
@@ -788,6 +789,7 @@ test("touch settings draft and search composition survive portrait and landscape
   await page.locator(".article-list-header").getByRole("button", { name: "搜索", exact: true }).tap();
   const input = dialog.getByRole("textbox", { name: "搜索" });
   await dialog.getByRole("tab", { name: "订阅" }).tap();
+  await expect.poll(checkGlass).toEqual(glass);
   await input.fill("旋转");
   await input.dispatchEvent("compositionstart");
   const originalInput = await input.elementHandle();
@@ -1548,4 +1550,32 @@ test("virtual rows keep their day headers without rescanning every article on re
   await expect(second.locator(".article-day")).toHaveCount(0);
   await expect(first).not.toHaveClass(/day-end/);
   await expect(second).toHaveClass(/day-end/);
+});
+
+test("expanded category lifts only the header and disclosure without cloning feed links", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", username: "catalog", userId: 7, token: "fixture", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", showUnreadByDefault: false },
+  });
+  await page.goto(PRODUCTION_URL);
+  await page.locator('.article-list-header > [data-sidebar="trigger"]').click();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
+  await page.evaluate(async () => {
+    const store = await import("/src/stores/feedsStore.js");
+    store.categories.set([{ id: 37, title: "展开分类" }]);
+    store.updateCategoryExpandState(37, true);
+    store.feeds.set(Array.from({ length: 100 }, (_, i) => ({ id: i + 1, categoryId: 37, title: "订阅源 " + i })));
+  });
+  const category = page.locator('a[href="#/category/37"]');
+  await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(100);
+  await category.dispatchEvent("contextmenu", { bubbles: true, cancelable: true });
+  const lift = page.locator(".nextflux-context-lift");
+  await expect(lift).toContainText("展开分类");
+  await expect(lift.locator(".sidebar-disclosure")).toHaveCount(1);
+  await expect(lift.locator('a[href^="#/feed/"], [id]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(lift).toHaveCount(0);
+  await expect(category).toBeInViewport();
+  await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(100);
 });

@@ -26,9 +26,6 @@ const TARGETS = [
   { selector: ".action-buttons .reader-dock" },
   { selector: ".action-buttons .reader-speech-slot" },
   { selector: ".action-buttons .reader-topbar-row .nextflux-close-button", inset: 2 },
-  // Sheets, alerts and the loading dialog (design/panel-glass.css).
-  // Large settings panels use a single continuous frost, including while moving.
-  { selector: ".nextflux-modal-surface:not(.nf-settings-sheet, .nf-settings-dialog)" },
   { selector: ".nextflux-gallery-share-button" },
   { selector: ".PhotoView-Slider__BannerRight > .PhotoView-Slider__toolbarIcon" },
   // Standalone glass buttons (design/glass-buttons.css). Inside sheets and
@@ -193,22 +190,32 @@ export function installLens({ doc = document, win = window } = {}) {
   };
   const scan = () => { prune(); bindWithin(doc.body); };
 
-  let added = [];
+  let added = new Set();
   let removed = false;
   let frame = 0;
   const flush = () => {
     frame = 0;
     const roots = added;
-    added = [];
+    added = new Set();
     if (removed) { removed = false; prune(); }
-    for (const root of roots) if (root.isConnected) bindWithin(root);
+    for (const root of roots) {
+      if (!root.isConnected) continue;
+      // React may append both a parent and its children before the next paint.
+      let parent = roots.size > 1 ? root.parentElement : null;
+      while (parent && !roots.has(parent)) parent = parent.parentElement;
+      if (!parent) bindWithin(root);
+    }
   };
   const mutations = new win.MutationObserver((records) => {
     for (const record of records) {
-      for (const node of record.addedNodes) if (node.nodeType === 1) added.push(node);
-      if (record.removedNodes.length) removed = true;
+      // Filter definitions and text replacements never introduce controls.
+      if (record.target === svg) continue;
+      for (const node of record.addedNodes) if (node.nodeType === 1) added.add(node);
+      if (!removed) for (const node of record.removedNodes) {
+        if (node.nodeType === 1) { removed = true; break; }
+      }
     }
-    if (!frame && (added.length || removed)) frame = win.requestAnimationFrame(flush);
+    if (!frame && (added.size || removed)) frame = win.requestAnimationFrame(flush);
   });
   mutations.observe(doc.body, { childList: true, subtree: true });
   scan();
@@ -232,10 +239,11 @@ const PRESSABLE = ".button:not(.nf-set-row), .nextflux-close-button, .tabs__tab,
 const DISABLED = ':disabled, [data-disabled="true"], [aria-disabled="true"]';
 export function installGlassPress({ doc = document } = {}) {
   let pressed = null;
-  const place = (element, x, y) => {
-    const rect = element.getBoundingClientRect();
-    element.style.setProperty("--nf-gx", `${Math.round(x - rect.left)}px`);
-    element.style.setProperty("--nf-gy", `${Math.round(y - rect.top)}px`);
+  const place = (element, x, y, rect = element.getBoundingClientRect()) => {
+    const gx = Math.round(x - rect.left) + "px";
+    const gy = Math.round(y - rect.top) + "px";
+    if (element.style.getPropertyValue("--nf-gx") !== gx) element.style.setProperty("--nf-gx", gx);
+    if (element.style.getPropertyValue("--nf-gy") !== gy) element.style.setProperty("--nf-gy", gy);
   };
   const release = () => {
     if (pressed) delete pressed.dataset.nfPressed;
@@ -262,7 +270,7 @@ export function installGlassPress({ doc = document } = {}) {
       release();
       return;
     }
-    place(pressed, point.clientX, point.clientY);
+    place(pressed, point.clientX, point.clientY, rect);
   };
   const options = { capture: true, passive: true };
   const listeners = [
