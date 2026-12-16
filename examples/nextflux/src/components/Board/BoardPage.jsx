@@ -1,8 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { computed } from "nanostores";
 import { useStore } from "@nanostores/react";
-import { useNavigate, useParams } from "react-router";
+import { useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Button, Label, ListBox, Select, Tabs, cn } from "@heroui/react";
-import { ChevronDown, RefreshCw } from "lucide-react";
+import { CheckCheck, ChevronDown, RefreshCw } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar.jsx";
 import ArticleView from "@/components/ArticleView/ArticleView.jsx";
 import CustomModal from "@/components/ui/CustomModal.jsx";
@@ -177,13 +178,20 @@ function CompleteReport({ state, onOpen }) {
 
 function ReadAction({ state, working, count }) {
   const read = useStore(boardReadState);
+  const help = useId();
   const saving = read.status === "saving";
   const current = read.boardAt === state.at;
   return <div className="nf-board-read-action">
-    <Button variant="secondary" fullWidth isDisabled={working || saving || count === 0} onPress={() => markBoardAsRead()}>
-      {saving && <Spinner />}{saving ? "正在标为已读…" : "看板文章一键已读"}
-    </Button>
-    <p className="nf-board-read-help">仅处理看板收录的 {count} 篇，其余未读保留。</p>
+    <div className="nf-board-overview">
+      <p className="nf-board-summary ds-tnum">
+        <span>分析 {state.total} 篇</span><span>{state.topics.length} 个主题</span><span>收录 {count} 篇</span>
+      </p>
+      <Button variant="ghost" size="sm" aria-label={saving ? "正在标为已读…" : "看板文章一键已读"} aria-describedby={help} isDisabled={working || saving || count === 0} onPress={() => markBoardAsRead()}>
+        {saving ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />}{saving ? "处理中" : `标记 ${count} 篇已读`}
+      </Button>
+    </div>
+    {state.cut && <p className="nf-board-inline-error">AI 回答中断，仅显示完整收到的主题。</p>}
+    <p id={help} className="nf-board-read-help sr-only">仅处理看板收录的 {count} 篇，其余未读保留。</p>
     {current && read.status === "done" && <p className="nf-board-read-result" role="status">
       {read.count > 0 ? `已将 ${read.count} 篇看板文章标为已读。` : "看板收录的文章已经是已读。"}
     </p>}
@@ -204,10 +212,11 @@ function automaticProgress(job) {
   return "正在准备本期报告…";
 }
 
-function AutomaticReport({ history, enabled, aiReady, detailed, busy, onGenerate, onRetry }) {
+function AutomaticReport({ history, enabled, aiReady, busy, onGenerate, onRetry }) {
   const job = history.job;
   const running = job?.status === "running";
   return <section className="nf-board-auto" aria-label="自动时段报告">
+    <h2>时段报告</h2>
     {job && <p className="nf-board-auto-status" role="status">{running && <Spinner />}{automaticProgress(job)}</p>}
     <p className="nf-board-auto-count">
       {job ? "下一期待分析" : "已累计新增未读"} {history.pendingCount || 0} 篇
@@ -218,7 +227,7 @@ function AutomaticReport({ history, enabled, aiReady, detailed, busy, onGenerate
     {job && !running && <Button size="sm" variant="secondary" isDisabled={busy || !aiReady} onPress={onRetry}>
       {job.status === "error" ? "重试生成" : "继续生成"}
     </Button>}
-    {detailed && !job && <Button size="sm" variant="secondary" isDisabled={busy || !aiReady || history.status !== "ready" || !history.pendingCount} onPress={onGenerate}>
+    {!job && <Button size="sm" variant="secondary" isDisabled={busy || !aiReady || history.status !== "ready" || !history.pendingCount} onPress={onGenerate}>
       立即生成本时段
     </Button>}
   </section>;
@@ -330,32 +339,56 @@ function LiveRun({ stream }) {
 function RawOutput({ raw }) {
   if (!raw) return null;
   const parts = [raw.first && ["第一次", raw.first], [raw.first ? "第二次" : "", raw]].filter((part) => part && (part[1].text || part[1].thinking));
-  return parts.map(([label, reply]) => <section key={label} className="nf-board-card nf-board-live-card">
-    <div className="nf-board-live-head"><span className="nf-board-live-tag is-receive">{label ? `AI 原文 · ${label}` : "AI 原文"}</span><h3>{reply.text ? `${reply.text.length} 字` : "只有思考，没有回答"}</h3></div>
-    {reply.thinking && <LiveText className="is-thinking" text={reply.thinking} />}
-    {reply.text && <LiveText text={reply.text} />}
-  </section>);
+  if (!parts.length) return null;
+  return <details className="nf-board-raw">
+    <summary className="nf-board-link">查看 AI 原文</summary>
+    {parts.map(([label, reply]) => <section key={label} className="nf-board-card nf-board-live-card">
+      <div className="nf-board-live-head"><span className="nf-board-live-tag is-receive">{label ? `AI 原文 · ${label}` : "AI 原文"}</span><h3>{reply.text ? `${reply.text.length} 字` : "只有思考，没有回答"}</h3></div>
+      {reply.thinking && <LiveText className="is-thinking" text={reply.thinking} />}
+      {reply.text && <LiveText text={reply.text} />}
+    </section>)}
+  </details>;
 }
 
-function caption(state, stream) {
-  if (state.status === "loading" || state.updating) {
-    const batch = stream ? `${stream.stage === "merge" ? "汇总" : "分析"} ${stream.batchIndex || 1}/${stream.batchCount || 1} 批 · ` : "";
-    const phase = !stream ? "正在读取今日全部未读文章" : `${batch}${stream.text ? `${stream.text.length} 字 · AI 正在输出` : stream.first ? "回答被截断，正在精简重试" : stream.thinking ? "AI 正在思考" : "等待 AI 回应"}`;
-    return state.updating && state.at ? `${phase}，下面是 ${clock(state.at)} 的版本，进度在卡片下方` : phase;
-  }
-  if (state.status === "done") return `今日 ${state.total} 篇 · 收录 ${boardArticleIds(state.topics, state.articles).length} 篇 · ${clock(state.at)} 更新`;
-  return "";
+// Keep rapid token updates out of the page, the topic cards and the reader.
+// The collapsed control only changes when a batch or its phase changes.
+const progressLabel = computed(boardStream, stream => {
+  if (!stream) return "正在读取今日未读文章…";
+  const stage = stream.stage === "merge" ? "汇总" : "分析";
+  const phase = stream.text ? "正在输出" : stream.first ? "正在精简重试" : stream.thinking ? "正在思考" : "等待回应";
+  return stream.batchCount > 1 ? `${stage} ${stream.batchIndex || 1}/${stream.batchCount} 批 · ${phase}` : `${stage} · ${phase}`;
+});
+
+function StreamDetails() {
+  const stream = useStore(boardStream);
+  return <LiveRun stream={stream} />;
+}
+
+function RunProgress() {
+  const label = useStore(progressLabel);
+  const [expanded, setExpanded] = useState(false);
+  const id = useId();
+  return <section className="nf-board-progress" aria-label="今日报告进度">
+    <button type="button" className="nf-board-progress-toggle" aria-expanded={expanded} aria-controls={id}
+      onClick={() => setExpanded(value => !value)}>
+      <Spinner /><span role="status">{label}</span>
+      <span>{expanded ? "收起" : "详情"}</span>
+      <ChevronDown size={16} className={expanded ? "rotate-180" : ""} aria-hidden="true" />
+    </button>
+    <div id={id} hidden={!expanded}>{expanded && <StreamDetails />}</div>
+  </section>;
 }
 
 export default function BoardPage() {
   const state = useStore(board);
-  const stream = useStore(boardStream);
   const history = useStore(reportHistory);
   const foreground = useStore(runtimeForeground);
   const { articleListStyle, aiApiKey, autoBoardEnabled } = useStore(settingsState);
   const { articleId } = useParams();
   const navigate = useNavigate();
-  const [scope, setScope] = useState(() => state.historical || state.kind === "interval" ? "reports" : "today");
+  const location = useLocation();
+  const navigationType = useNavigationType();
+  const [scope, setScope] = useState("today");
   const [now, setNow] = useState(Date.now);
   const [choosing, setChoosing] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -368,10 +401,10 @@ export default function BoardPage() {
   const selectedReport = reports.find((report) => report.id === state.reportId);
   const reportExpired = Number.isFinite(epoch(state.expiresAt)) && epoch(state.expiresAt) <= now;
   const isHistory = scope === "reports";
-  const visible = !isHistory || (Boolean(selectedReport) && !reportExpired);
+  const visible = isHistory ? state.historical && Boolean(selectedReport) && !reportExpired : !state.historical;
   const working = visible && (state.status === "loading" || state.updating);
   const done = visible && state.status === "done" && (isHistory || state.kind !== "interval");
-  const includedCount = boardArticleIds(state.topics, state.articles).length;
+  const includedCount = useMemo(() => boardArticleIds(state.topics, state.articles).length, [state.topics, state.articles]);
   const unseenCount = reports.filter((report) => report.unseen).length;
 
   const visibleUnreadId = foreground && !articleId && !choosing && done && selectedReport?.unseen
@@ -385,16 +418,13 @@ export default function BoardPage() {
     return () => { current = false; };
   }, [visibleUnreadId]);
 
-  // Reopening the board reuses its current report. Saved reports never start
-  // another AI request, including when returning from their source articles.
+  // A fresh board visit opens today. Source navigation keeps this page mounted.
   useEffect(() => {
     const request = ++reportRequest.current;
-    Promise.resolve(openBoard(true)).then((openedScope) => {
-      if (request === reportRequest.current && openedScope === "reports") setScope("reports");
-    }).catch((error) => {
+    Promise.resolve(openBoard(true)).catch((error) => {
       if (request === reportRequest.current) setActionError(error.message || "看板暂时无法打开。");
     });
-    initializeBoardHistory().catch((error) => setActionError(error.message || "报告历史暂时无法读取。"));
+    initializeBoardHistory({ refresh: false }).catch((error) => setActionError(error.message || "报告历史暂时无法读取。"));
     return () => {
       sourceRequest.current += 1;
       reportRequest.current += 1;
@@ -416,11 +446,11 @@ export default function BoardPage() {
     sourceRequest.current += 1;
     setSourcePreview(null);
   }, [state.at, state.reportId, scope, reportExpired]);
-  // The first visit can restore the latest saved report asynchronously. New
-  // reports only update the history index; this follows an explicit selection.
-  useEffect(() => {
-    if (state.historical) setScope("reports");
-  }, [state.historical, state.reportId]);
+  // Separate reading positions from tab changes, not from opening a source.
+  const scrollRef = useRef(null);
+  useLayoutEffect(() => {
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [scope, isHistory ? state.reportId : null]);
   // Back from the board goes to the article list (an open article handles
   // Back itself first).
   useEffect(() => (articleId ? undefined : registerBackHandler(() => navigate("/"))), [articleId, navigate]);
@@ -471,20 +501,26 @@ export default function BoardPage() {
     if (value === "today") {
       setChoosing(false);
       Promise.resolve(showTodayBoard()).catch((error) => setActionError(error.message || "今日总览暂时无法更新。"));
-    } else if (reports.length && (!selectedReport || !state.historical)) chooseReport(selectedReport?.id || reports[0].id);
+    } else if (reports.length) chooseReport(reports[0].id);
   };
+  // Selecting the sidebar link while already on /board reuses the route.
+  // Returning from a source (POP) should keep the selected historical report.
+  useLayoutEffect(() => {
+    if (navigationType !== "POP" && location.state?.openToday) chooseScope("today");
+  }, [location.key]);
+
   const runPending = (retry = false) => {
     setActionError("");
     Promise.resolve(retry ? retryPendingReport() : generatePendingReport())
       .catch((error) => setActionError(error.message || "时段报告暂时无法生成。"));
   };
   const title = isHistory ? "历史报告" : "今日看板";
-  const subheading = isHistory
-    ? done ? `分析 ${state.total} 篇 · 收录 ${includedCount} 篇` : "查看最近 48 小时生成的报告"
-    : caption(state, stream);
-  const automatic = (isHistory || history.job || history.pendingCount > 0) && <AutomaticReport
+  const subheading = isHistory ? "最近 48 小时"
+    : !done ? "" : working ? `当前版本 ${clock(state.at)}`
+    : state.newAvailableCount > 0 ? `新增 ${state.newAvailableCount} 篇未读 · 可刷新` : `${clock(state.at)} 更新`;
+  const automatic = isHistory && <AutomaticReport
     history={history} enabled={autoBoardEnabled !== false} aiReady={Boolean(aiApiKey?.trim())}
-    detailed={isHistory} busy={choosing} onGenerate={() => runPending()} onRetry={() => runPending(true)}
+    busy={choosing} onGenerate={() => runPending()} onRetry={() => runPending(true)}
   />;
 
   return (
@@ -504,7 +540,7 @@ export default function BoardPage() {
               <h1 className="truncate">{title}</h1>
               {subheading && <span className={cn("article-list-caption ds-tnum truncate", working && "is-working")} role="status">{subheading}</span>}
             </div>
-            {!isHistory && <div className="article-list-actions ml-auto flex shrink-0">
+            {!isHistory && !["ready", "idle", "error"].includes(state.status) && <div className="article-list-actions ml-auto flex shrink-0">
               <Button
                 isIconOnly
                 className="nextflux-toolbar-button"
@@ -515,7 +551,7 @@ export default function BoardPage() {
                 isDisabled={working}
                 onPress={() => refreshBoard()}
               >
-                {working ? <Spinner /> : <RefreshCw className="size-5" />}
+                <RefreshCw className="size-5" />
               </Button>
             </div>}
           </div>
@@ -524,7 +560,7 @@ export default function BoardPage() {
               <Tabs selectedKey={scope} onSelectionChange={(key) => chooseScope(String(key))} aria-label="看板范围" variant="primary">
                 <Tabs.ListContainer>
                   <Tabs.List aria-label="看板范围">
-                    <Tabs.Tab id="today"><Tabs.Indicator className="bg-accent" /><span>今日</span></Tabs.Tab>
+                    <Tabs.Tab id="today"><Tabs.Indicator className="bg-accent" /><span>今日报告</span></Tabs.Tab>
                     <Tabs.Tab id="reports" aria-label={unseenCount ? `历史报告，${unseenCount} 份未读` : "历史报告"}>
                       <Tabs.Indicator className="bg-accent" /><span>历史报告</span>
                       {unseenCount > 0 && <span className="nf-board-unread ds-tone-info" aria-hidden="true">{unseenCount}</span>}
@@ -535,9 +571,9 @@ export default function BoardPage() {
             </div>
           </div>
         </div>
-        <div className="nf-board-scroll">
+        <div ref={scrollRef} className="nf-board-scroll">
           {isHistory && <ReportPicker reports={reports} selected={selectedReport?.id || ""} busy={choosing} onChoose={chooseReport} />}
-          {history.job && automatic}
+          {automatic}
           {actionError && actionError !== history.job?.error && <p className="nf-board-inline-error" role="alert">{actionError}</p>}
           {isHistory && history.error && history.error !== actionError && history.error !== history.job?.error && <p className="nf-board-inline-error" role="alert">{history.error}</p>}
           {isHistory && history.status === "loading" && <p className="nf-board-status" role="status"><Spinner />正在读取报告历史…</p>}
@@ -545,11 +581,21 @@ export default function BoardPage() {
           {isHistory && !choosing && !visible && history.status !== "loading" && <p className="nf-board-status" role="status">
             {reportExpired ? "这份报告已超过 48 小时。请选择其他报告，或返回今日。" : reports.length ? "选择一份报告，查看这个时段的重点。" : "还没有已生成的报告，新增未读会在这里累计。"}
           </p>}
-          {!isHistory && (state.status === "idle" || state.status === "loading") ? <LiveRun stream={stream} /> : null}
-          {!isHistory && state.newAvailableCount > 0 && <section className="nf-board-auto" aria-label="今日总览更新">
-            <p className="nf-board-auto-count">又有 {state.newAvailableCount} 篇新增未读，可更新今日总览。</p>
-            <Button size="sm" variant="secondary" isDisabled={working} onPress={() => refreshBoard()}>更新今日总览</Button>
+          {!isHistory && state.status === "idle" && <p className="nf-board-status" role="status">正在读取今日报告…</p>}
+          {!isHistory && state.status === "ready" && <section className="nf-board-start">
+            <h2>今日报告尚未生成</h2>
+            <p>分析今天的未读文章，按主题整理阅读重点。</p>
+            <Button variant="secondary" onPress={() => refreshBoard()}>生成今日报告</Button>
+            {(history.job || reports.length > 0) && <button className="nf-board-link" type="button" onClick={() => chooseScope("reports")}>
+              {history.job ? "查看时段报告进度" : "查看历史报告"}
+            </button>}
           </section>}
+          {!isHistory && working && <RunProgress />}
+          {!isHistory && state.status === "empty" && state.newAvailableCount > 0 &&
+            <section className="nf-board-update" aria-label="今日总览更新">
+              <span>又有 {state.newAvailableCount} 篇新增未读</span>
+              <button className="nf-board-link" type="button" aria-label="更新今日总览" onClick={() => refreshBoard()}>更新报告</button>
+            </section>}
           {!isHistory && state.status === "empty" && !state.newAvailableCount && <p className="nf-board-status" role="status">今天还没有未读文章。</p>}
           {!isHistory && state.status === "error" && <div className="nf-board-error" role="alert">
             <p>{state.error}</p>
@@ -560,22 +606,15 @@ export default function BoardPage() {
             {isHistory && <div className="nf-board-period">
               <p>{reportDate(selectedReport.completedAt)} 生成 · {reportDate(state.expiresAt || selectedReport.expiresAt)} 到期</p>
             </div>}
-            <p className="nf-board-summary">
-              {`${isHistory && state.kind === "interval" ? "本时段" : "今日"} ${state.total} 篇未读已全部参与分析，${state.cut ? "AI 回答中途断开，先展示完整收到的" : "选出"} ${state.topics.length} 个主题，收录 ${includedCount} 篇文章`}
-              {!isHistory && state.newCount > 0 && !state.updating ? `，比上一版多 ${state.newCount} 篇新文章` : ""}
-            </p>
+            {!isHistory && state.newCount > 0 && !working && <p className="nf-board-read-result">本次新增 {state.newCount} 篇文章</p>}
             <ReadAction state={state} working={working} count={includedCount} />
             {state.error && <p className="nf-board-inline-error" role="alert">更新失败：{state.error}</p>}
             {state.error && <RawOutput raw={state.raw} />}
-            <div className={state.updating ? "nf-board-cards is-stale" : "nf-board-cards"}>
+            <div className="nf-board-cards">
               <Topics state={state} onOpen={openArticle} />
               <CompleteReport key={state.reportId || state.at} state={state} onOpen={openArticle} />
             </div>
-            {/* Under the cards: above them, its growing text pushed the board
-                being read down by up to 600px. */}
-            {state.updating && <LiveRun stream={stream} />}
           </>}
-          {!history.job && automatic}
         </div>
       </div>
       <ArticleView />

@@ -64,7 +64,7 @@ const ArticlesGroup = () => {
         </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" isActive={onBoard}>
-            <Link to="/board" onClick={() => isMobile && setOpenMobile(false)}>
+            <Link to="/board" state={{ openToday: true }} onClick={() => isMobile && setOpenMobile(false)}>
               <SidebarBadge kind="board" />
               <span className="font-semibold">今日看板</span>
             </Link>

@@ -99,6 +99,13 @@ async function seedReport(page, { id = "saved-overview", remaining = 48 * 60 * 6
 
 const reportPicker = (page) => page.getByRole("region", { name: "报告历史" }).getByRole("button");
 
+async function visitHistory(page) {
+  await expect(page.getByRole("tab", { name: "今日报告", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".nf-board-history, .nf-board-auto")).toHaveCount(0);
+  await page.getByRole("tab", { name: /历史报告/ }).click();
+  await expect(reportPicker(page)).toBeVisible();
+}
+
 async function chooseSavedReport(page, name) {
   await reportPicker(page).click();
   await page.getByRole("option", { name }).click();
@@ -121,10 +128,11 @@ test("151 new unread items start a silent report, with later arrivals kept for t
   expect(await page.evaluate(() => window.__intervalTest.reads)).toEqual([]);
   await commitArticles(page, 152, 10);
   await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/board/historyStore.js")).reportHistory.get().pendingCount)).toBe(10);
-  // Opening the board during the automatic run shows that run, without
-  // starting a second, overlapping full-day AI request.
+  // Today must not start a second AI request or take over interval work.
   const callsWhileRunning = await page.evaluate(() => window.__intervalTest.messages.length);
   await page.evaluate(() => { location.hash = "#/board"; });
+  await expect(page.getByRole("button", { name: "生成今日报告", exact: true })).toBeVisible();
+  await visitHistory(page);
   await expect(page.getByRole("tab", { name: /历史报告/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-board-auto-status")).toBeVisible();
   expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(callsWhileRunning);
@@ -144,7 +152,7 @@ test("151 new unread items start a silent report, with later arrivals kept for t
   // Completion adds a report to the picker. Choosing it and reading its
   // written form both use storage, without resubmitting it to the provider.
   await chooseSavedReport(page, /151 篇/);
-  await expect(page.locator(".nf-board-summary")).toContainText("本时段 151 篇未读已全部参与分析");
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 151 篇");
   await expect(page.getByRole("tab", { name: /历史报告/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-board-auto-count")).toContainText("已累计新增未读 10 篇");
   await page.getByRole("button", { name: "完整报告", exact: true }).click();
@@ -166,6 +174,23 @@ test("151 new unread items start a silent report, with later arrivals kept for t
   expect(pageErrors).toEqual([]);
 });
 
+test("reopening from the sidebar leaves an interval report without spending another AI request", async ({ page }) => {
+  await prepareIntervals(page);
+  await commitArticles(page, 1, 4);
+  await seedReport(page, { kind: "interval" });
+  await page.evaluate(() => { location.hash = "#/board"; });
+  await visitHistory(page);
+  await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
+  await page.locator('.nf-board-page [data-sidebar="trigger"]').click();
+  await page.locator('a[href="#/board"]').click();
+  await expect(page.getByRole("tab", { name: "今日报告" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".nf-board-history,.nf-board-auto,.nf-board-card")).toHaveCount(0);
+  expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(0);
+  await page.getByRole("button", { name: "生成今日报告", exact: true }).click();
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 4 篇");
+  expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(1);
+});
+
 test("an empty daily overview announces new unread articles and waits for an explicit update", async ({ page }) => {
   await prepareIntervals(page);
   await page.evaluate(() => { location.hash = "#/board"; });
@@ -176,7 +201,7 @@ test("an empty daily overview announces new unread articles and waits for an exp
   await expect(page.getByText("今天还没有未读文章。", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(0);
   await update.getByRole("button", { name: "更新今日总览" }).click();
-  await expect(page.locator(".nf-board-summary")).toContainText("今日 1 篇未读已全部参与分析");
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 1 篇");
   expect(await page.evaluate(() => window.__intervalTest.messages.filter((message) => message.kind === "articles").length)).toBe(1);
   expect(await page.evaluate(() => window.__intervalTest.reads)).toEqual([]);
 });
@@ -185,6 +210,7 @@ test("automatic reports can be disabled, and a failed manual report retries with
   await prepareIntervals(page);
   await seedReport(page);
   await page.evaluate(() => { location.hash = "#/board"; });
+  await visitHistory(page);
   await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
   await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
   const dialog = page.getByRole("dialog");
@@ -219,7 +245,7 @@ test("automatic reports can be disabled, and a failed manual report retries with
   expect(completed.report).toMatchObject({ total: 12, includedCount: 1 });
   expect(completed.reads).toEqual([]);
   await chooseSavedReport(page, /12 篇/);
-  await expect(page.locator(".nf-board-summary")).toContainText("本时段 12 篇未读已全部参与分析");
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 12 篇");
   await page.getByRole("button", { name: "完整报告", exact: true }).click();
   await expect(page.locator(".nf-board-digest h4 > span:last-child")).toHaveText("本期重点");
   expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(completed.calls);
@@ -239,6 +265,8 @@ test("history badges count unread reports and remember only those actually displ
   const tab = page.getByRole("tab", { name: /历史报告/ });
   const picker = reportPicker(page);
   const menu = page.getByRole("listbox", { name: "历史报告" });
+  await expect(tab).toHaveAccessibleName("历史报告，3 份未读");
+  await visitHistory(page);
   await expect(picker).toContainText("4 篇");
   await expect(tab).toHaveAccessibleName("历史报告，2 份未读");
   await picker.click();
@@ -249,6 +277,7 @@ test("history badges count unread reports and remember only those actually displ
   await chooseSavedReport(page, /3 篇/);
   await expect(tab).toHaveAccessibleName("历史报告，1 份未读");
   await page.reload();
+  await visitHistory(page);
   await expect(picker).toContainText("4 篇");
   await expect(tab).toHaveAccessibleName("历史报告，1 份未读");
   await picker.click();
@@ -267,6 +296,7 @@ test("saved daily reports survive reload, preview a cleaned source, and disappea
   await page.goto(`${PRODUCTION_URL}#/board`);
   await page.reload();
   expect(await page.evaluate(() => typeof window.__intervalTest)).toBe("undefined");
+  await visitHistory(page);
   await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
   await expect(page.getByRole("tab", { name: /历史报告/ })).toHaveAttribute("aria-selected", "true");
   await page.evaluate(() => {
@@ -310,7 +340,7 @@ test("saved daily reports survive reload, preview a cleaned source, and disappea
   await expect(page.getByRole("button", { name: "看板文章一键已读", exact: true })).toHaveCount(0);
   await expect(reportPicker(page)).toBeDisabled();
   await expect(reportPicker(page)).toHaveText("还没有已生成的报告");
-  await expect(page.getByRole("tab", { name: "今日", exact: true })).toBeVisible();
+  await expect(page.getByRole("tab", { name: "今日报告", exact: true })).toBeVisible();
 });
 
 test("saved report menus follow the theme, fit large phone text, and keep reading free of AI or read updates", async ({ page }, testInfo) => {
@@ -332,6 +362,7 @@ test("saved report menus follow the theme, fit large phone text, and keep readin
   await expect(page).toHaveURL(`${PRODUCTION_URL}#/board`);
   await expect(page).toHaveTitle(/NextFlux/i);
   await expect(page.locator("vite-error-overlay")).toHaveCount(0);
+  await visitHistory(page);
   await expect(page.getByRole("heading", { name: "历史报告", exact: true })).toBeVisible();
   await expect(page.getByRole("tablist", { name: "看板范围" })).toHaveCount(1);
   await expect(page.getByRole("tablist", { name: "看板范围" }).getByRole("tab")).toHaveCount(2);
@@ -453,7 +484,7 @@ test("board scope tabs keep one pill without overlap while touching, switching, 
     await manager.saveReport({ ...report, unseen: true });
   });
   const navigation = page.locator(".nf-board-navigation");
-  const today = navigation.getByRole("tab", { name: "今日", exact: true });
+  const today = navigation.getByRole("tab", { name: "今日报告", exact: true });
   const reports = navigation.getByRole("tab", { name: /历史报告/ });
   await expect(reports.getByText("1", { exact: true })).toBeVisible();
   const calls = await page.evaluate(() => window.__intervalTest.messages.length);
@@ -571,6 +602,7 @@ for (const [layout, width, height] of [["landscape", 920, 420], ["portrait inner
     const board = page.locator(".nf-board-page");
     const reader = page.locator(".nextflux-article-page");
     const picker = reportPicker(page);
+    await visitHistory(page);
     await chooseSavedReport(page, /3 篇/);
     const tab = page.getByRole("tab", { name: /历史报告/ });
     await expect(tab).toHaveAccessibleName("历史报告，1 份未读");

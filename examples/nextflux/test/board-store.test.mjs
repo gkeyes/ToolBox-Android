@@ -794,6 +794,7 @@ test("opening saved reports reuses frozen topics and digest while syncs and filt
   globalThis.__board.reports.set(report.id, report);
   let generated = 0;
   globalThis.__board.stream = async () => { generated++; throw new Error("should not call AI"); };
+  await openBoard(true);
   await showBoardReport(report.id);
   assert.equal(board.get().historical, true);
   assert.equal(board.get().reportId, report.id);
@@ -801,7 +802,6 @@ test("opening saved reports reuses frozen topics and digest while syncs and filt
   const marked = await markBoardAsRead();
   assert.equal(marked, 2);
   assert.equal(rows.filter((row) => row.status === "unread").length, 2);
-  await openBoard(true);
   rows = [...rows, article(5)]; await sync();
   const originalSettings = settingsState.get();
   settingsState.set({ ...originalSettings, duplicateMatch: "url" });
@@ -817,7 +817,7 @@ test("opening saved reports reuses frozen topics and digest while syncs and filt
   openBoard(false);
 });
 
-test("the first opening selects saved history without another AI request", async (t) => {
+test("a fresh visit stays on today with interval history and waits for explicit generation", async (t) => {
   boardFixture(t, 2, async () => { throw new Error("must use saved history"); });
   const { reportHistory } = await import("./historyStore.js");
   const report = {
@@ -831,9 +831,18 @@ test("the first opening selects saved history without another AI request", async
   reportHistory.set({ reports: [report] });
   t.after(() => reportHistory.set({ reports: [] }));
   await openBoard(true);
+  assert.equal(board.get().status, "ready");
+  assert.equal(board.get().historical, false);
+  assert.equal(board.get().reportId, null);
+  await showBoardReport(report.id);
   assert.equal(board.get().reportId, report.id);
   assert.equal(digest.get().status, "done");
   assert.equal(digest.get().text, report.digest);
+  openBoard(false);
+  await openBoard(true);
+  assert.equal(board.get().historical, false);
+  assert.equal(board.get().status, "ready");
+  assert.equal(digest.get().text, "");
   openBoard(false);
 });
 
@@ -897,15 +906,15 @@ test("digest persistence waits for the initial report snapshot and keeps its ori
   assert.equal(report.expiresAt, state.at + 172800000);
 });
 
-test("opening while an automatic report runs shows its progress without starting today's AI", async (t) => {
+test("opening during an automatic report stays on today without starting another AI request", async (t) => {
   let requested = 0;
   boardFixture(t, 151, async () => { requested++; throw new Error("must use running report"); });
   const { reportHistory } = await import("./historyStore.js");
   reportHistory.set({ reports: [], pendingCount: 0, job: { id: "running-report", status: "running" } });
   t.after(() => reportHistory.set({ reports: [] }));
-  assert.equal(await openBoard(true), "reports");
+  await openBoard(true);
   assert.equal(requested, 0);
-  assert.equal(board.get().status, "idle");
+  assert.equal(board.get().status, "ready");
   openBoard(false);
 });
 
@@ -1124,11 +1133,8 @@ test("cold today navigation restores the newest compatible persisted day, includ
   for (const report of reports) globalThis.__board.reports.set(report.id, report);
   reportHistory.set({ reports });
   t.after(() => reportHistory.set({ reports: [] }));
-  // The app first shows its latest historical interval. Choosing today
-  // must recover today's own saved snapshot rather than analyze it again.
-  await openBoard(true);
-  assert.equal(board.get().reportId, "newer-interval");
-  await showTodayBoard(); await tick(); await tick();
+  // A newer interval and an incompatible report must not win over today.
+  await openBoard(true); await tick(); await tick();
   assert.equal(board.get().historical, false);
   assert.equal(board.get().reportId, saved.id);
   assert.equal(board.get().filter, filter);

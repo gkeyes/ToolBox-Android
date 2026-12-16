@@ -13,7 +13,7 @@ import { runtimeClosing } from "../foreground.js";
 import { initializeBoardHistory, readBoardReport, reportHistory, saveBoardDigest, saveBoardSnapshot } from "./historyStore.js";
 
 // The board for today, kept while the app runs.
-// status: idle | loading | done | empty | error. While a newer board is being
+// status: idle | ready (awaiting explicit generation) | loading | done | empty | error. While a newer board is being
 // made, the previous one stays on screen with updating = true.
 const EMPTY = {
   status: "idle", topics: [], articles: [], skipped: 0, total: 0, at: null, day: 0,
@@ -300,7 +300,18 @@ export async function showTodayBoard() {
   const stale = state.day !== startOfDay().getTime() || state.filter !== articleFilter();
   // Navigating back to a failed attempt is not consent to retry it. Keep
   // the error and let the explicit refresh/retry action start another call.
-  if (!run && (state.status === "idle" || stale)) return refreshBoard();
+  if (!run && (state.status === "idle" || stale)) {
+    const history = reportHistory.get();
+    // A visit that previously only opened an archive or checked a background
+    // task must not spend another AI request just to show the Today tab.
+    if (history.reports.length || history.job ||
+        (history.pendingCount > 150 && settingsState.get().autoBoardEnabled !== false && aiReady())) {
+      clearTodayDigest();
+      publishToday({ ...EMPTY, status: "ready", day: startOfDay().getTime(), filter: articleFilter() });
+      return;
+    }
+    return refreshBoard();
+  }
   catchUp();
 }
 
@@ -314,24 +325,7 @@ export async function openBoard(open = !boardOpen.get()) {
     return;
   }
   board.set({ ...board.get(), unseen: false });
-  if (board.get().historical) return "reports";
-  if (board.get().status === "idle" && !run) {
-    const token = ++selection;
-    const account = accountKey();
-    try { await initializeBoardHistory(); } catch { /* history shows its own storage error */ }
-    if (!boardOpen.get() || selection !== token || accountKey() !== account) return;
-    const history = reportHistory.get();
-    const latest = history.reports[0];
-    if (latest) {
-      const expected = selection + 1;
-      try { return await showBoardReport(latest.id) ? "reports" : undefined; }
-      catch { /* an expired report can disappear during opening */ }
-      if (!boardOpen.get() || accountKey() !== account || selection !== expected) return;
-    }
-    // Opening to check an automatic report's progress must not launch a
-    // second analysis of today's articles before that report is ready.
-    if (history.job || (history.pendingCount > 150 && settingsState.get().autoBoardEnabled !== false && aiReady())) return "reports";
-  }
+  // Only a deliberate visit to History should select or acknowledge an archive.
   return showTodayBoard();
 }
 
@@ -341,7 +335,7 @@ let hintRun = null;
 function catchUp() {
   if (!unsynced || run || settle || hintRun || !authState.get().userId) return;
   const state = board.get();
-  if (state.status === "idle" || state.historical) return;
+  if (state.status === "idle" || state.status === "ready" || state.historical) return;
   const account = accountKey();
   unsynced = false;
   const pending = loadBoardArticles(settingsState.get(), { today: true }).then((articles) => {
@@ -503,7 +497,7 @@ settingsState.listen(() => {
     settle = null;
     const visible = board.get();
     const state = visible.historical ? todaySnapshot : visible;
-    if (!state || (!run && (state.status === "idle" || visible.historical)) || !authState.get().userId) return;
+    if (!state || (!run && (state.status === "idle" || state.status === "ready" || visible.historical)) || !authState.get().userId) return;
     const made = run ? runFilter : state.filter;
     // An open board follows at once; a closed one waits to be opened.
     if ((made !== articleFilter() || state.day !== startOfDay().getTime()) && boardOpen.get()) refreshBoard();

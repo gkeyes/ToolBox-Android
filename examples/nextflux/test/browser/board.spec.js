@@ -73,8 +73,8 @@ async function prepareBoard(page, { count = 181, holdRead = false, failRead = fa
     network.cancelStream = async (streamId) => { state.streams.delete(streamId); };
     location.hash = "#/board";
   }, { count, holdRead, failRead, rejectAbove, topicSourceCount });
-  await expect(page.locator(".nf-board-summary")).toContainText(`今日 ${count} 篇未读已全部参与分析`);
-  await expect(page.locator(".nf-board-summary")).toContainText(`收录 ${topicSourceCount} 篇文章`);
+  await expect(page.locator(".nf-board-summary")).toContainText(`分析 ${count} 篇`);
+  await expect(page.locator(".nf-board-summary")).toContainText(`收录 ${topicSourceCount} 篇`);
 }
 
 test("GPT-6.2 auto context and all AI entry points omit unsupported sampling fields", async ({ page }) => {
@@ -143,13 +143,14 @@ test("today's whole input is analyzed and one-click read changes only final boar
   expect(input.some((message) => message.kind === "merge")).toBe(false);
   for (const { messages } of input) expect(messages.reduce((sum, message) => sum + new TextEncoder().encode(message.content).length, 0)).toBeLessThanOrEqual(798_976);
   await expect(page.getByRole("tablist", { name: "看板范围" })).toHaveCount(1);
-  await expect(page.getByRole("tab", { name: "今日", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "今日报告", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-board-card h3")).toHaveText("全日重点");
   await expect(page.locator(".nf-board-card-head > .nf-board-rank")).toHaveText("1");
   // The last local reference must still resolve to the global oldest ID.
   await expect(page.locator('.nf-board-chip[href="#/board/article/1"]')).toHaveText("测试订阅 · 今日文章 1");
   await expect(page.locator(".nf-board-read-help")).toHaveText("仅处理看板收录的 1 篇，其余未读保留。");
   const mark = page.getByRole("button", { name: "看板文章一键已读", exact: true });
+  await expect(mark).toContainText("标记 1 篇已读");
   await mark.click();
   await expect(page.getByRole("button", { name: "正在标为已读…" })).toBeDisabled();
   await expect.poll(() => page.evaluate(() => window.__boardTest.reads.length)).toBe(1);
@@ -287,6 +288,10 @@ test("live board batch lists collapse and a new batch starts with the compact pr
       sent: Array.from({ length: 20 }, (_, n) => ({ title: `本批文章 ${n + 1}`, feedTitle: "测试订阅" })),
       thinking: "", text: "", skipped: 0 });
   });
+  const progress = page.locator(".nf-board-progress-toggle");
+  await expect(progress).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".nf-board-live")).toHaveCount(0);
+  await progress.click();
   const sent = page.locator(".nf-board-live-card").first();
   const rows = sent.locator(".nf-board-live-sent li");
   const more = sent.getByRole("button", { name: "展开本批 20 篇", exact: true });
@@ -315,6 +320,8 @@ test("live board batch lists collapse and a new batch starts with the compact pr
   await sent.getByRole("button", { name: "收起列表", exact: true }).click();
   await expect(more).toBeFocused();
   await expect(rows).toHaveCount(3);
+  await progress.click();
+  await expect(page.locator(".nf-board-live")).toHaveCount(0);
 });
 
 test("context capacity uses the settings menu, saves its draft, and does not regenerate a finished overview", async ({ page }, testInfo) => {
@@ -338,7 +345,7 @@ test("context capacity uses the settings menu, saves its draft, and does not reg
   await context.scrollIntoViewIfNeeded();
   await page.screenshot({ path: testInfo.outputPath("ai-context-settings-phone.png") });
   await dialog.getByRole("button", { name: /关闭|Close/ }).first().click();
-  await expect(page.locator(".nf-board-summary")).toContainText("今日 181 篇未读已全部参与分析");
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 181 篇");
   expect(await page.evaluate(() => window.__boardTest.messages.length)).toBe(before);
   expect(errors).toEqual([]);
 });
@@ -350,9 +357,10 @@ test("today restores its saved report after reload and does not regenerate while
   await page.reload();
   expect(await page.evaluate(() => typeof window.__boardTest)).toBe("undefined");
   await expect(page.locator(".nf-board-card h3")).toHaveText(heading);
-  const today = page.getByRole("tab", { name: "今日", exact: true });
+  const today = page.getByRole("tab", { name: "今日报告", exact: true });
   const history = page.getByRole("tab", { name: /历史报告/ });
-  await expect(history).toHaveAttribute("aria-selected", "true");
+  await expect(today).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".nf-board-history,.nf-board-auto")).toHaveCount(0);
   await page.evaluate(() => {
     window.__reloadedAiCalls = [];
     window.ToolBox.network.openStream = async (payload) => {
@@ -364,7 +372,7 @@ test("today restores its saved report after reload and does not regenerate while
     await today.click();
     await expect(today).toHaveAttribute("aria-selected", "true");
     await expect(page.locator(".nf-board-card h3")).toHaveText(heading);
-    await expect(page.locator(".nf-board-summary")).toContainText("今日 12 篇未读已全部参与分析");
+    await expect(page.locator(".nf-board-summary")).toContainText("分析 12 篇");
     await expect(page.locator(".nf-board-inline-error")).toHaveCount(0);
     expect(await page.evaluate(() => window.__reloadedAiCalls)).toEqual([]);
     if (visit === 0) {
@@ -401,20 +409,27 @@ test("board controls fit a narrow phone with enlarged text and show batch progre
   await expect(mark).toBeVisible();
   const layout = await page.evaluate(() => {
     const button = document.querySelector(".nf-board-read-action button").getBoundingClientRect();
-    const helper = document.querySelector(".nf-board-read-help").getBoundingClientRect();
-    return { width: innerWidth, button: { left: button.left, right: button.right, bottom: button.bottom }, helperTop: helper.top, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
+    const summary = document.querySelector(".nf-board-summary").getBoundingClientRect();
+    return { width: innerWidth, button: { left: button.left, right: button.right, bottom: button.bottom }, summaryBottom: summary.bottom, buttonTop: button.top, summaryRight: summary.right, overflow: document.documentElement.scrollWidth > innerWidth + 1 };
   });
   expect(layout.overflow).toBe(false);
   expect(layout.button.left).toBeGreaterThanOrEqual(0);
   expect(layout.button.right).toBeLessThanOrEqual(layout.width);
-  expect(layout.helperTop).toBeGreaterThanOrEqual(layout.button.bottom);
+  expect(layout.summaryBottom <= layout.buttonTop || layout.summaryRight <= layout.button.left).toBe(true);
+  await expect(mark).toHaveAccessibleDescription("仅处理看板收录的 1 篇，其余未读保留。");
   await page.evaluate(async () => {
     const { board, boardStream } = await import("/src/toolbox/board/boardStore.js");
-    board.set({ ...board.get(), updating: true });
+    const { reportHistory } = await import("/src/toolbox/board/historyStore.js");
+    reportHistory.set({ ...reportHistory.get(), pendingCount: 614, job: { status: "paused" } });
+    board.set({ ...board.get(), updating: true, newAvailableCount: 24 });
     boardStream.set({ stage: "articles", batchIndex: 2, batchCount: 3, processed: 150, total: 400,
       sent: [{ title: "下一批文章", feedTitle: "测试订阅" }], thinking: "", text: "", skipped: 0 });
   });
   await expect(mark).toBeDisabled();
+  await expect(page.locator(".nf-board-progress-toggle")).toContainText("分析 2/3 批");
+  await expect(page.locator(".nf-board-auto,.nf-board-update,.nf-board-live")).toHaveCount(0);
+  await expect(page.locator(".nf-board-cards")).toHaveCSS("opacity", "1");
+  await page.locator(".nf-board-progress-toggle").click();
   await expect(page.locator(".nf-board-live-head h3").first()).toHaveText("第 2 / 3 批 · 1 篇未读");
   await expect(page.locator(".nf-board-live-progress")).toHaveText("今日共 400 篇未读，已分析 150 篇。");
   await page.evaluate(async () => {
