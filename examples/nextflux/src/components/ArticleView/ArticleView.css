@@ -245,9 +245,10 @@ div.force-dark-code-theme .shiki span {
   .nextflux-list-transition-cover { opacity: 0 !important; }
 }
 .nextflux-article-feed { min-height: 24px; }
-.nextflux-article-feed-button { color: inherit; font: inherit; }
+.nextflux-article-feed-button { color: inherit; font: inherit; text-align: inherit; min-inline-size: 0; overflow-wrap: anywhere; }
 .nextflux-article-title-link { display: inline; color: inherit; font-weight: 600; }
 .nextflux-article-date { min-height: 20px; }
+.nextflux-article-date time { word-break: keep-all; overflow-wrap: anywhere; }
 .nextflux-continuous-layer {
   position: fixed;
   inset: 0;

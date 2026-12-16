@@ -35,7 +35,7 @@ export default function MarkAllReadButton() {
 
       <Dropdown.Popover>
         <Dropdown.Menu
-          aria-label="markAllAsRead"
+          aria-label={t("articleList.markAllRead")}
           onAction={(key) => {
             if (key !== "markAsRead") return;
             if (feedId) {

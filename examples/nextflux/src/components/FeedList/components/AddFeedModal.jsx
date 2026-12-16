@@ -261,7 +261,7 @@ export default function AddFeedModal() {
                   <Select.Value />
                   <Select.Indicator />
                 </Select.Trigger>
-                <Select.Popover>
+                <Select.Popover className="nf-feed-picker">
                   <ListBox>
                     {Object.entries(sources).map(([id, type]) => (
                       <ListBoxItem
@@ -273,6 +273,7 @@ export default function AddFeedModal() {
                           {type.icon}
                           <span>{t(type.label)}</span>
                         </div>
+                        <ListBox.ItemIndicator />
                       </ListBoxItem>
                     ))}
                   </ListBox>

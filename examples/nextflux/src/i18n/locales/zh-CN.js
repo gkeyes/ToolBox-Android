@@ -162,6 +162,8 @@ export default {
     failed: "未能开启更新通知，请重试。",
   },
   articleList: {
+    feedActions: "订阅操作",
+    categoryActions: "分类操作",
     emptyListTitle: "这里还没有文章",
     emptyListText: "同步后，新文章会出现在这里。",
     selectHint: "从列表中选择一篇文章开始阅读。",

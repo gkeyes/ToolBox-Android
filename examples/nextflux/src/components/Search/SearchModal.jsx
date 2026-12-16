@@ -151,7 +151,7 @@ export default function SearchModal() {
       <Tabs.ListContainer>
         <Tabs.List
           aria-label="searchType"
-          className="ds-segmented search-scope w-full gap-0 *:h-9 *:flex-1 *:text-sm *:font-medium"
+          className="ds-segmented search-scope w-full gap-0 *:min-h-[44px] *:h-auto *:flex-1 *:text-sm *:font-medium"
         >
           <Tabs.Tab id="articles">
             {t("common.article")}

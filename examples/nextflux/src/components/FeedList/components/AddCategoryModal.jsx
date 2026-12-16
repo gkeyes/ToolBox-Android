@@ -1,9 +1,6 @@
 import SaveFormButtons from "@/components/ui/SaveFormButtons.jsx";
 import {
-  Separator,
   Input,
-  Fieldset,
-  FieldGroup,
   TextField,
   Label,
   FieldError,
@@ -12,9 +9,8 @@ import {
 import { useState } from "react";
 import { addCategoryModalOpen } from "@/stores/modalStore";
 import { useStore } from "@nanostores/react";
-import { categories } from "@/stores/feedsStore";
 import { toast } from "sonner";
-import CategoryChip from "./CategoryChip.jsx";
+import CategoryList from "./CategoryList.jsx";
 import { useTranslation } from "react-i18next";
 import CustomModal from "@/components/ui/CustomModal.jsx";
 import { createCachedCategory } from "@/stores/syncStore.js";
@@ -22,7 +18,6 @@ import { createCachedCategory } from "@/stores/syncStore.js";
 export default function AddCategoryModal() {
   const { t } = useTranslation();
   const $addCategoryModalOpen = useStore(addCategoryModalOpen);
-  const $categories = useStore(categories);
   const [loading, setLoading] = useState(false);
   const [title, setTitle] = useState("");
 
@@ -57,26 +52,17 @@ export default function AddCategoryModal() {
         className="w-full px-4 pb-4"
         onSubmit={handleSubmit}
       >
-        <Fieldset>
-          <FieldGroup>
-            <TextField isRequired name="title" variant="secondary">
-              <Label>{t("sidebar.categoryName")}</Label>
-              <Input
-                placeholder={t("sidebar.categoryNamePlaceholder")}
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-              <FieldError>{t("sidebar.categoryNameRequired")}</FieldError>
-            </TextField>
-          </FieldGroup>
-          <div className="h-2" aria-hidden="true" />
-          <div className="flex flex-wrap gap-2 p-4 w-full rounded-[var(--ds-radius-card)] bg-[color-mix(in_srgb,var(--ds-on-surface)_4%,var(--ds-raised))]">
-            {$categories.map((category) => (
-              <CategoryChip key={category.id} category={category} />
-            ))}
-          </div>
-        </Fieldset>
+        <TextField isRequired name="title" variant="secondary">
+          <Label>{t("sidebar.categoryName")}</Label>
+          <Input
+            placeholder={t("sidebar.categoryNamePlaceholder")}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+          <FieldError>{t("sidebar.categoryNameRequired")}</FieldError>
+        </TextField>
       </Form>
+      <CategoryList />
     </CustomModal>
   );
 }

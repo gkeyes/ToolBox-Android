@@ -1183,9 +1183,22 @@ for (const reduced of [false, true]) {
     if (reduced) await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, 393);
 
+    if (reduced) {
+      await page.evaluate(() => {
+        window.__scrimExits = [];
+        new MutationObserver(records => {
+          for (const { target } of records) {
+            if (target.matches('.drawer__backdrop[data-exiting="true"]') && target.isConnected) {
+              window.__scrimExits.push(getComputedStyle(target).transitionDuration);
+            }
+          }
+        }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-exiting"] });
+      });
+    }
     // The full-text adapter fails fast in this fixture (no server), so its
     // sheet is closable; the title filter path is covered in title-filter.spec.
     await openFromMore(page, "全文适配", "AI 全文适配");
+    if (reduced) expect(await page.evaluate(() => window.__scrimExits)).toContain("0.001s");
     await page.getByRole("dialog").locator(".nextflux-close-button").dispatchEvent("click");
     await page.mouse.move(0, 0); // the dock under a closed sheet must not keep a hover tooltip
     await expectUncovered(page);

@@ -7,6 +7,7 @@ import { formatDate } from "@/lib/format.js";
 import { useEffect, useRef, useState } from "react";
 import { Virtuoso } from "react-virtuoso";
 import { useTranslation } from "react-i18next";
+import { feedTitleIndex } from "@/stores/feedsStore.js";
 import { searching } from "@/stores/searchStore.js";
 import { useStore } from "@nanostores/react";
 
@@ -27,15 +28,17 @@ export default function SearchResults({
   const { t } = useTranslation();
   // A failed search must render as "no results", never crash on .length.
   const results = Array.isArray(resultsProp) ? resultsProp : EMPTY;
-  const [selectedIndex, setSelectedIndex] = useState(-1);
+  const feedTitles = useStore(feedTitleIndex);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [hoverEffect, setHoverEffect] = useState(true);
   const listRef = useRef(null);
   const $searching = useStore(searching);
 
   // 处理键盘事件
   useEffect(() => {
+    if (!results.length || isComposing) return;
     const handleKeyDown = (e) => {
-      if (results.length === 0 || e.isComposing || isComposing) return;
+      if (e.defaultPrevented || e.isComposing || e.target.closest?.("button, [role=tab]")) return;
 
       switch (e.key) {
         case "ArrowDown":
@@ -76,7 +79,7 @@ export default function SearchResults({
   // 重置搜索时重置选中项
   useEffect(() => {
     setSelectedIndex(0);
-  }, [keyword]);
+  }, [keyword, type]);
 
   if (!keyword) {
     return (
@@ -112,22 +115,23 @@ export default function SearchResults({
       data={results}
       endReached={onEndReached}
       components={listComponents}
-      defaultItemHeight={56}
+      defaultItemHeight={type === "articles" ? 72 : 56}
       itemContent={(index, item) => (
         <div
           key={item.id}
-          className={`search-result-row ds-state ds-press-row flex min-h-14 items-center justify-between gap-3 px-3 rounded-[var(--ds-radius-row)] cursor-pointer ${
+          className={`search-result-row ds-state ds-press-row flex min-h-14 items-center gap-3 px-3 py-2 rounded-[var(--ds-radius-row)] cursor-pointer ${
             index === selectedIndex ? "is-selected" : ""
           } ${hoverEffect ? "" : "no-hover"}`}
           onClick={() => onSelect(item)}
           onMouseMove={() => setHoverEffect(true)}
         >
-          <div className="flex min-w-0 items-center gap-3">
-            <FeedIcon feedId={type === "articles" ? item.feedId : item.id} />
-            <div className="ds-body flex-1 line-clamp-1">{item.title}</div>
-          </div>
-          <div className="shrink-0 line-clamp-1 ds-caption ds-text-tertiary ds-tnum">
-            {type === "articles" && formatDate(item.published_at)}
+          <FeedIcon feedId={type === "articles" ? item.feedId : item.id} />
+          <div className="min-w-0 flex-1">
+            <div className="ds-body line-clamp-2 [overflow-wrap:anywhere]">{item.title}</div>
+            {type === "articles" && <div className="ds-caption mt-1 flex items-center gap-2">
+              <span className="truncate">{feedTitles.get(item.feedId)}</span>
+              {item.published_at && <span className="ds-tnum ml-auto shrink-0">{formatDate(item.published_at)}</span>}
+            </div>}
           </div>
         </div>
       )}

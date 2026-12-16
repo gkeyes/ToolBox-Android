@@ -109,7 +109,12 @@ html [data-sonner-toaster] [data-sonner-toast].nextflux-toast[data-visible="fals
 html .nf-title-filter-toast { animation-name: nf-title-filter-toast-pop; }
 @keyframes nf-title-filter-toast-pop { from { scale: 0.94; } }
 /* Sheets: the backdrop transitions its colour, never its opacity. */
-html .drawer__backdrop.nextflux-modal-backdrop { transition-property: background-color; }
+/* HeroUI assigns a fixed 200ms exit to the scrim, even when the sheet
+   itself has reduced motion. Both layers must finish together. */
+html .drawer__backdrop.nextflux-modal-backdrop {
+  transition-property: background-color;
+  transition-duration: var(--ds-dur-scrim);
+}
 html .drawer__backdrop.nextflux-modal-backdrop:is([data-entering="true"], [data-exiting="true"]) {
   opacity: 1;
   background-color: transparent;
@@ -180,3 +185,62 @@ html :is(.dropdown__popover, .select__popover, .popover) {
     backdrop-filter: none;
   }
 }
+
+/* Menu items share a touch target and selection treatment. Constrain the
+   portal itself so an unusually long feed name cannot displace its anchor. */
+html .dropdown__popover:not(.nf-set-menu) {
+  min-inline-size: min(11rem, calc(100vw - 32px));
+  max-inline-size: calc(100vw - 32px);
+}
+.dropdown__popover .menu-item, .nf-feed-picker [role="option"] {
+  min-block-size: 44px;
+  block-size: auto;
+  padding-block: 9px;
+  border-radius: 14px;
+  line-height: 1.4;
+  font-size: .9375rem;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.dropdown__popover [role="menuitem"] > svg { flex: none; inline-size: 18px; block-size: 18px; }
+.dropdown__popover [role="menuitem"] .label { min-inline-size: 0; white-space: normal; }
+.nf-set-menu .menu-item[aria-checked="true"],
+.nf-feed-picker [aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+html .nf-feed-picker {
+  inline-size: min(var(--trigger-width), calc(100vw - 32px));
+  min-inline-size: 0;
+  padding: 5px;
+}
+.nf-feed-picker [role="option"] { padding-inline: 12px; gap: 8px; }
+.nf-feed-picker .list-box-item__indicator { position: static; translate: none; flex: none; margin-inline-start: auto; color: var(--accent); }
+.nf-feed-picker [role="option"] > :first-child { min-inline-size: 0; }
+.nf-feed-picker [role="option"] svg { flex: none; }
+.nf-feed-picker [role="option"] > div > span { text-wrap: balance; }
+:is(.nextflux-floating-sheet, .nextflux-modal-surface) :is(.select__trigger, .input, .nf-advanced-toggle) { min-block-size: 44px; }
+:is(.nextflux-floating-sheet, .nextflux-modal-surface) .select__trigger {
+  block-size: auto;
+  padding-block: 10px;
+  text-align: start;
+}
+:is(.nextflux-floating-sheet, .nextflux-modal-surface) .select__value {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.vlist-footer .button { min-block-size: 44px; }
+
+.nf-category-list { margin: 0 1rem 1rem; }
+.nf-category-list .ds-section-header { margin: 0 0 6px; }
+.nf-category-list li {
+  display: flex;
+  align-items: center;
+  min-block-size: 48px;
+  padding-inline: 14px 6px;
+  gap: 10px;
+}
+.nf-category-list li + li { border-block-start: 1px solid var(--ds-hairline); }
+.nf-category-list li > svg { flex: none; color: var(--accent); }
+.nf-category-list li > span { flex: 1; min-inline-size: 0; padding-block: 10px; overflow-wrap: anywhere; }
+.nf-category-list li > button { display: grid; place-items: center; flex: none; inline-size: 44px; block-size: 44px; color: var(--danger); }
+.nf-category-list li > button:active { background: var(--ds-state-layer); border-radius: 14px; }

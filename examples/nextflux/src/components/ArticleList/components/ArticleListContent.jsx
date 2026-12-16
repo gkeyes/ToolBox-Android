@@ -23,7 +23,7 @@ import {
   EmptyIcon as Inbox,
 } from "@/components/ui/icons.jsx";
 import { handleMarkAllRead, handleMarkRead } from "@/handlers/articleHandlers";
-import { feeds } from "@/stores/feedsStore.js";
+import { feedTitleIndex } from "@/stores/feedsStore.js";
 import { createReadObserver } from "@/lib/readObserver.mjs";
 import { dayField } from "@/lib/format.js";
 import { isSyncing } from "@/stores/syncStore.js";
@@ -176,9 +176,7 @@ export default function ArticleListContent({
   const $loading = useStore(loading);
   const $loadingMore = useStore(loadingMore);
   const { reduceMotion, sortField } = useStore(settingsState);
-  const $feeds = useStore(feeds);
-  // One lookup for all rows; cards do not subscribe to the feed catalog.
-  const feedTitles = useMemo(() => new Map($feeds.map((feed) => [feed.id, feed.title])), [$feeds]);
+  const feedTitles = useStore(feedTitleIndex);
   const dateField = dayField(sortField);
   const navigateRef = useRef(navigate);
   useLayoutEffect(() => {

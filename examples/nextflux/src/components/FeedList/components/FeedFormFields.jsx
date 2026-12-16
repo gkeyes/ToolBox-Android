@@ -22,11 +22,11 @@ export function FeedCategorySelect({ categories, value, onChange }) {
       value={value} onChange={(key) => onChange(key == null ? "" : Number(key))}>
       <Label>{t("feed.feedCategory")}</Label>
       <Select.Trigger><Select.Value /><Select.Indicator /></Select.Trigger>
-      <Select.Popover>
+      <Select.Popover className="nf-feed-picker">
         <ListBox>
           {categories.map(({ id, title }) => (
             <ListBox.Item key={id} id={id} textValue={title}>
-              {title}<ListBox.ItemIndicator />
+              <span>{title}</span><ListBox.ItemIndicator />
             </ListBox.Item>
           ))}
         </ListBox>

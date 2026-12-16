@@ -101,7 +101,7 @@
   .nf-collapse-hairline[data-collapsed="true"] { opacity: 1; }
 
   /* ---------- SectionHeader + GroupCard ---------- */
-  .nf-set-group { display: flex; flex-direction: column; min-inline-size: 0; }
+  .nf-set-group { display: flex; flex-direction: column; min-inline-size: 0; container-type: inline-size; }
   .nf-set-group > .ds-section-header { margin: 0; }
   .nf-set-group > .ds-group-card { display: flex; flex-direction: column; }
   .nf-set-group > .ds-group-card > * + * { box-shadow: inset 0 0.5px 0 var(--ds-hairline); }
@@ -582,3 +582,25 @@ html .dropdown__popover.nf-set-menu {
   color: var(--nf-panel-secondary);
 }
 .nf-set-menu .menu-item[data-selected="true"] .menu-item__indicator { color: var(--ds-accent); }
+
+/* A short settings pane can be the narrow half of a wide screen. Keep each
+   title on its own line above the value instead of squeezing it vertically. */
+@container (width < 18rem) {
+  .settings-content .nf-set-group .nf-set-row:has(> :is(.nf-segmented, .nf-set-row-value)) {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    padding-block: 10px;
+  }
+  .settings-content .nf-set-group .nf-set-row > :is(.nf-segmented, .nf-set-row-value) {
+    flex-basis: 100%;
+    max-inline-size: 100%;
+    justify-content: space-between;
+  }
+  .settings-content .nf-set-row:has(> .nf-tile) > .nf-set-row-value {
+    padding-inline-start: calc(30px + var(--ds-space-sm));
+    font-size: var(--ds-text-subhead);
+  }
+  .settings-content .nf-set-row-value > span { white-space: normal; overflow-wrap: anywhere; text-align: start; }
+  .settings-content .nf-ai-profiles .nf-set-row-value > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .nf-set-row .nf-segmented .tabs__tab { flex: 1; min-block-size: 44px; }
+}

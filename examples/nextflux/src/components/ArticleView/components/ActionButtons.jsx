@@ -85,14 +85,21 @@ function ActionButtons() {
   // The title filter applies to the article's own feed.
   const hasTitleFilter = Boolean($activeArticle?.feedId);
 
-  // Close the sheet first, then press the real control so only one dialog is
-  // ever open and the control keeps its own dialog/notice state.
+  // Wait for the outgoing portal to detach, including reduced-motion
+  // exits. Do not let a delayed press apply to a different article.
+  const [moreGrid, setMoreGrid] = useState(null);
+  const nextAction = useRef(null);
   const pressAfterSheet = (selector) => {
+    nextAction.current = { selector, articleId };
     setMoreOpen(false);
-    setTimeout(() => {
-      rootRef.current?.querySelector(`.reader-secondary ${selector}`)?.click();
-    }, 260);
   };
+  useEffect(() => {
+    const action = nextAction.current;
+    if (!action || moreGrid || moreOpen) return;
+    nextAction.current = null;
+    if (articleId !== action.articleId) return;
+    rootRef.current?.querySelector(`.reader-secondary ${action.selector}`)?.click();
+  }, [moreGrid, moreOpen, articleId]);
 
   // Loading, tooltip and summary updates do not change the article order.
   const currentIndex = useMemo(() => $articles.findIndex(article => article.id === articleId),
@@ -350,7 +357,7 @@ function ActionButtons() {
             variant="ghost"
             isIconOnly
             size="sm"
-            onPress={() => setMoreOpen(true)}
+            onPress={() => { nextAction.current = null; setMoreOpen(true); }}
           >
             <Ellipsis className="size-4 text-muted" />
           </Button>
@@ -375,7 +382,7 @@ function ActionButtons() {
         closeLabel={t("common.close")}
         hideHeader
       >
-        <div className="reader-more-grid">
+        <div className="reader-more-grid" ref={setMoreGrid}>
           <MoreItem
             label={$activeArticle?.status === "read" ? t("common.unread") : t("common.read")}
             icon={$activeArticle?.status === "unread" ? <CircleDot /> : <Circle />}

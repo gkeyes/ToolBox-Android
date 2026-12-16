@@ -37,15 +37,18 @@ function MenuButton() {
     </Button>;
   }
 
+  const menuLabel = hasFeedMenu
+    ? t("articleList.feedActions", { defaultValue: "Feed actions" })
+    : t("articleList.categoryActions", { defaultValue: "Category actions" });
   return (
     <Dropdown>
-      <Button className="nextflux-toolbar-button" aria-label={t("common.more", { defaultValue: "More" })} size="sm" variant="ghost" isIconOnly>
+      <Button className="nextflux-toolbar-button" aria-label={menuLabel} size="sm" variant="ghost" isIconOnly>
         <EllipsisVertical className="size-4 text-muted" />
       </Button>
 
       <Dropdown.Popover>
         <Dropdown.Menu
-          aria-label={hasFeedMenu ? "Feed Actions" : "Category Actions"}
+          aria-label={menuLabel}
           onAction={(key) => {
             if (key === "search") searchDialogOpen.set(true);
             if (hasFeedMenu) {

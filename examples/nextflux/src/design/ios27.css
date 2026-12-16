@@ -458,11 +458,25 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
     box-shadow: var(--nf-glass-rim);
   }
 }
-/* "More" sheet: a plain row of small icons over labels, like the dock — no
-   cards or coloured tiles. As many per row as fit (five on a phone). */
-.reader-more-grid { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 4px; padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+/* Size the actions against the reader pane. Keep previous and next together
+   on narrow panes and centre a short last row. */
+.reader-more-grid {
+  display: flex;
+  container-type: inline-size;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 12px calc(12px + env(safe-area-inset-bottom, 0px));
+}
+@container (width < max(296px, 17rem)) {
+  .reader-more-grid:has(> :nth-child(5)) > .reader-more-item { flex: 0 0 calc((100% - 8px) / 3); }
+}
+@container (width < max(356px, 21rem)) {
+  .reader-more-grid:has(> :nth-child(6)) > .reader-more-item { flex: 0 0 calc((100% - 8px) / 3); }
+}
 .button.reader-more-item {
-  inline-size: 100%;
+  flex: 1 1 0;
+  justify-content: flex-start;
   min-inline-size: 0;
   min-block-size: 56px;
   gap: 5px;
@@ -475,7 +489,7 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 .reader-more-icon.nf-tile,
 .reader-more-icon.nf-tile[data-tone] { inline-size: 24px; block-size: 24px; border-radius: 0; background: none; color: var(--ds-on-surface); }
 .reader-more-icon.nf-tile svg { inline-size: 22px; block-size: 22px; color: var(--ds-on-surface); stroke-width: 1.9; }
-.reader-more-label { font-size: 0.6875rem; font-weight: 500; line-height: 1.2; color: var(--ds-on-surface); }
+.reader-more-label { overflow-wrap: anywhere; text-wrap: balance; font-size: 0.6875rem; font-weight: 500; line-height: 1.2; color: var(--ds-on-surface); }
 
 /* ---------------------------------------------------------------- menus & sheets */
 .nextflux-context-menu {

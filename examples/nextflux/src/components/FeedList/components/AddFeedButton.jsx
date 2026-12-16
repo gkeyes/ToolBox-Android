@@ -40,7 +40,7 @@ export default function AddFeedButton() {
           <CirclePlus className="size-5 text-muted" />
         </Button>
         <Dropdown.Popover>
-          <Dropdown.Menu
+          <Dropdown.Menu aria-label="添加订阅"
             onAction={(key) => {
               if (key === "newFeed") {
                 addFeedModalOpen.set(true);

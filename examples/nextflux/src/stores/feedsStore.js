@@ -9,6 +9,8 @@ import { filter } from "./articleFilter.js";
 import { settingsState } from "@/stores/settingsStore.js";
 
 export const feeds = atom([]);
+// The article list and the search overlay share one title index per catalog.
+export const feedTitleIndex = computed(feeds, items => new Map(items.map(feed => [feed.id, feed.title])));
 export const categories = atom([]);
 export const error = atom(null);
 export const unreadCounts = atom({});

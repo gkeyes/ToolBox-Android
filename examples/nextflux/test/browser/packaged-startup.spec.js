@@ -473,6 +473,22 @@ touchReaderTest("packed touch reader keeps six glass controls in its pane across
     const bar = await dock.boundingBox();
     return Math.round(sheet.y + sheet.height - bar.y);
   }).toBeLessThanOrEqual(1);
+  const actions = more.locator(".reader-more-item");
+  await expect.poll(() => actions.evaluateAll(items => {
+    const grid = items[0].parentElement.getBoundingClientRect();
+    return Math.abs((items[0].getBoundingClientRect().left - grid.left) -
+      (grid.right - items.at(-1).getBoundingClientRect().right));
+  })).toBeLessThan(2);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "24px"; });
+  await expect.poll(() => actions.evaluateAll(items => {
+    const labels = items.map(item => item.querySelector(".reader-more-label"));
+    return items.at(-1).offsetTop === items.at(-2).offsetTop &&
+      labels.every(label => label.offsetHeight <= parseFloat(getComputedStyle(label).lineHeight) + 1);
+  })).toBe(true);
+  await page.evaluate(() => { document.documentElement.style.removeProperty("font-size"); });
+  await page.setViewportSize({ width: 769, height: 420 });
+  await withinReader(more);
   await tapEdge(page, more.getByRole("button", { name: "下一篇" }), "left");
   await expect(more).toHaveCount(0);
   await expect(page.locator(".nextflux-continuous-current-surface .article-title")).toHaveText("双栏文章 3");

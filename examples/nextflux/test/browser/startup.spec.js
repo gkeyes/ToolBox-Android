@@ -858,6 +858,24 @@ test("Chinese article search waits for composition, pages results, and replaces 
   await openSearch(true);
   await input.fill("测试文章 84");
   await expect(page.locator(".search-result-row")).toHaveText(/测试文章 84/);
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "24px";
+    (await import("/src/stores/feedsStore.js")).feeds.set([{ id: 1, title: "测试文章订阅" }]);
+  });
+  await input.fill("测试文章");
+  await expect.poll(count).toBe(40);
+  await expect(page.locator(".search-result-row").first()).toContainText("测试文章订阅");
+  expect((await page.locator(".search-result-row .ds-body").first().boundingBox()).width).toBeGreaterThan(150);
+  const tabs = page.locator(".search-scope [role=tab]");
+  await expect(tabs).toHaveCount(2);
+  expect(await tabs.evaluateAll(nodes => nodes.every(node => node.offsetHeight >= 44))).toBe(true);
+  await input.press("ArrowDown");
+  await expect(page.locator(".search-result-row").nth(1)).toHaveClass(/is-selected/);
+  await tabs.filter({ hasText: "订阅" }).click();
+  await expect(page.locator(".search-result-row.is-selected")).toHaveText("测试文章订阅");
+  await input.press("Enter");
+  await expect(page).toHaveURL(/#\/feed\/1$/);
 });
 
 test("full text starts after an article switch and stopped requests cannot replace a newer result", async ({ page }) => {
@@ -1010,6 +1028,46 @@ for (const [layout, width, height] of [["outer portrait", 393, 852], ["inner por
   });
 }
 
+test("large text keeps subscription actions, long categories and theme controls usable", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+  });
+  await page.goto(PRODUCTION_URL);
+  await page.locator('[data-sidebar="trigger"]').first().tap();
+  await page.getByRole("button", { name: "添加订阅" }).tap();
+  const menu = page.getByRole("menuitem");
+  await expect(menu).toHaveCount(3);
+  expect(await menu.evaluateAll(items => items.every(item => item.offsetHeight >= 44))).toBe(true);
+  await page.evaluate(async () => {
+    const { feeds, categories } = await import("/src/stores/feedsStore.js");
+    categories.set([{ id: 5, title: "行业资讯 / 国际经济与金融动态跟踪（精选长名称测试）" }, { id: 6, title: "空分类" }]);
+    feeds.set([{ id: 1, title: "订阅", categoryId: 5 }]);
+  });
+  await menu.filter({ hasText: "新增分类" }).tap();
+  const list = page.locator(".nf-category-list");
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await page.evaluate(() => { document.documentElement.style.fontSize = "24px"; });
+  expect(await list.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth)).toBe(true);
+  await expect(list.getByRole("button")).toHaveCount(1);
+  await list.getByRole("button", { name: "删除 空分类" }).tap();
+  const alert = page.getByRole("alertdialog");
+  await expect(alert).toContainText("空分类");
+  await alert.getByRole("button", { name: "取消" }).tap();
+  await expect(alert).toHaveCount(0);
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("button", { name: "取消" }).tap();
+  await expect(list).toHaveCount(0);
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  await page.getByRole("button", { name: "外观" }).tap();
+  const title = page.getByText("主题模式", { exact: true });
+  await expect(title).toBeVisible();
+  expect(await title.evaluate(el => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1)).toBe(true);
+  const modes = page.locator(".nf-segmented [role=tab]").first();
+  expect((await modes.boundingBox()).height).toBeGreaterThanOrEqual(44);
+});
+
 for (const mode of ["add", "edit"]) {
   test(mode + " feed submits its category and advanced rules through the native network", async ({ page }) => {
     await installNativeBoundary(page, {
@@ -1022,7 +1080,7 @@ for (const mode of ["add", "edit"]) {
     await page.evaluate(async (mode) => {
       const { feeds, categories } = await import("/src/stores/feedsStore.js");
       const modals = await import("/src/stores/modalStore.js");
-      categories.set([{ id: 5, title: "Fixture category" }]);
+      categories.set([{ id: 5, title: "Fixture category" }, { id: 6, title: "长分类名称".repeat(12) }]);
       const url = "https://example.test/feed.xml";
       const rules = { scraper_rules: ".old", keeplist_rules: "", blocklist_rules: "", rewrite_rules: "" };
       feeds.set([{ id: 12, title: "Fixture", url, categoryId: 5, crawler: false, hide_globally: false, ...rules }]);
@@ -1044,9 +1102,16 @@ for (const mode of ["add", "edit"]) {
     }, mode);
     const dialog = page.getByRole("dialog");
     if (mode === "add") {
+      await dialog.getByRole("button", { name: /类型/ }).click();
+      await expect(page.locator('.nf-feed-picker [aria-selected="true"] .list-box-item__indicator')).toBeVisible();
+      await page.keyboard.press("Escape");
       await dialog.getByRole("textbox").fill("https://example.test");
       await dialog.getByRole("button", { name: "搜索" }).click();
       await dialog.getByRole("button", { name: /分类/ }).click();
+      const options = page.getByRole("option");
+      await expect(options).toHaveCount(2);
+      expect(await options.evaluateAll(nodes => nodes.every(node => node.offsetHeight >= 44 &&
+        node.scrollWidth <= node.clientWidth && node.getBoundingClientRect().right <= innerWidth))).toBe(true);
       await page.getByRole("option", { name: "Fixture category" }).click();
     }
     await dialog.getByRole("button", { name: "高级选项" }).click();
