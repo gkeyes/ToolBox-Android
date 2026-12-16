@@ -949,6 +949,8 @@ for (const mode of ["token", "basic"]) {
       await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
     }
     await expect.poll(inReach).toBe(true);
+    // Let the touch-scroll gesture settle before tapping the submit button.
+    await page.waitForTimeout(150);
     const box = await submit.boundingBox();
     await submit.evaluate((button) => button.addEventListener("click", () => { window.__loginSubmitTapped = true; }, { once: true }));
     await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);

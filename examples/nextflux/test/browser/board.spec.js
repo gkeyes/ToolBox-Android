@@ -323,7 +323,7 @@ test("context capacity uses the settings menu, saves its draft, and does not reg
   await prepareBoard(page, { contextWindow: "auto" });
   const before = await page.evaluate(() => window.__boardTest.messages.length);
   await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(".nf-settings-sheet");
   await dialog.getByRole("button", { name: /AI/ }).first().click();
   const context = dialog.getByRole("button").filter({ hasText: "模型上下文" });
   await expect(context).toContainText("未识别模型");
@@ -445,7 +445,9 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
 
   const openAI = async () => {
     await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
-    const dialog = page.getByRole("dialog");
+    // Scope to the settings sheet: a closing dropdown still has role="dialog"
+    // for a frame and must not turn an assertion into a strict-mode failure.
+    const dialog = page.locator(".nf-settings-sheet");
     await dialog.getByRole("button", { name: /AI/ }).first().click();
     return dialog;
   };
@@ -544,7 +546,7 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
     window.ToolBox.network.cancelStream = async id => { state.streams.delete(id); state.release?.(); };
   });
   await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
-  const dialog = page.getByRole("dialog");
+  const dialog = page.locator(".nf-settings-sheet");
   await dialog.getByRole("button", { name: /AI/ }).first().click();
   const actions = dialog.locator(".nf-ai-actions .nf-ai-action-row");
   const assertLayout = async () => {
@@ -615,5 +617,6 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
   await page.reload();
   await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
+  await expect(page.locator(".nf-board-page")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
 });

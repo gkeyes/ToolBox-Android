@@ -391,6 +391,33 @@ test("HTTP 200 JSON gateway errors still provide a safe diagnostic instead of re
   assert.equal(f.state.cancels.length, 1);
 });
 
+test("unknown typed gateway errors keep only a bounded provider type", async t => {
+  for (const [label, bytes] of [
+    ["JSON body", encode(JSON.stringify({ type: "error", error: { type: "UpstreamGatewayError", message: "private-provider-message synthetic-secret-key" } }))],
+    ["SSE event", encode(`data: ${JSON.stringify({ type: "error", error: { type: "UpstreamGatewayError", message: "private-provider-message" } })}\n\n`)],
+  ]) {
+    await t.test(label, async (t) => {
+      const f = fixture(t, { status: 200, bytes });
+      await assert.rejects(f.run(), error => {
+        assert.equal(error.code, "PROVIDER_ERROR");
+        assert.match(error.message, /UpstreamGatewayError/);
+        assertPrivate(error);
+        return true;
+      });
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("a plain JSON completion body is accepted when a gateway ignores stream:true", async t => {
+  const f = fixture(t, { status: 200, bytes: encode(JSON.stringify({
+    choices: [{ message: { role: "assistant", content: "完成" }, finish_reason: "stop" }],
+  })) });
+  assert.deepEqual(await f.run(), { finishReason: "stop" });
+  assert.deepEqual(f.state.content, ["完成"]);
+  assert.equal(f.state.cancels.length, 1);
+});
+
 test("OpenCode Go typed gateway errors identify the access requirement without exposing provider text", async t => {
   for (const [status, value, expected] of [
     [400, { type: "MissingSessionID", message: "private-provider-message synthetic-secret-key" }, "MISSING_PROVIDER_SESSION"],

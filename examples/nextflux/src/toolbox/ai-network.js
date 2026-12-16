@@ -25,7 +25,7 @@ const SAFE_PARAMETERS = new Set([
   "input", "max_output_tokens", "store", "instructions", "reasoning",
 ]);
 
-function safeError(code, status, parameter) {
+function safeError(code, status, parameter, detail) {
   const param = SAFE_PARAMETERS.has(parameter) ? parameter : "请求";
   const messages = {
     CANCELLED: "AI 请求已停止。",
@@ -49,9 +49,10 @@ function safeError(code, status, parameter) {
     SERVICE_UNAVAILABLE: "AI 服务暂不可用，请稍后重试。",
     MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。NextFlux 只对 OpenCode 官方接口自动发送会话标识；请检查服务地址后重试。",
     SUBSCRIPTION_REQUIRED: "此 API Key 没有所请求的订阅权限，请确认服务方案与密钥归属。",
+    PROVIDER_ERROR: "AI 服务返回错误。",
   };
   const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
-    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED"].includes(code);
+    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED", "PROVIDER_ERROR"].includes(code);
   const httpMessage = status === 401 ? "AI API Key 无效或鉴权失败（HTTP 401），请检查设置。"
     : status === 403 ? "AI 服务拒绝访问（HTTP 403），请检查模型权限及账户状态。"
     : status === 402 ? "AI 服务要求付款（HTTP 402），请检查余额和账单。"
@@ -60,9 +61,10 @@ function safeError(code, status, parameter) {
     : status === 429 ? "AI 服务限流或可用额度不足（HTTP 429），请检查额度或稍后重试。"
     : status >= 500 ? `AI 服务端异常（HTTP ${status}），请稍后重试。`
     : `AI 服务请求失败（HTTP ${status}），请稍后重试。`;
+  const safeDetail = typeof detail === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(detail) ? detail : "";
   const error = new Error(status && !classified ? httpMessage :
     (messages[code] || "无法连接 AI 服务，请检查网络和设置后重试。") +
-    (classified ? `（${status ? `HTTP ${status} · ` : ""}${code}）` : ""));
+    (classified ? `（${status ? `HTTP ${status} · ` : ""}${safeDetail ? `${safeDetail} · ` : ""}${code}）` : ""));
   error.code = status && !classified ? "HTTP_ERROR" : (Object.hasOwn(messages, code) ? code : "NETWORK_UNAVAILABLE");
   if (status) error.status = status;
   return error;
@@ -158,17 +160,29 @@ function providerError(value, status) {
   // Context retries are allowed only for input errors, never auth, quota or server failures.
   if ((!status || [400, 413, 422].includes(status)) && isContextLimit(value)) return safeError("CONTEXT_LENGTH_EXCEEDED", status);
   const tags = [error.code, error.type, error.status];
-  const has = (...codes) => tags.some(tag => codes.includes(tag));
-  if (has("invalid_api_key", "invalid_authentication", "authentication_error", "UNAUTHENTICATED")) return safeError("INVALID_API_KEY", status);
+  const has = (...codes) => tags.some(tag => typeof tag === "string" && codes.includes(tag.toLowerCase()));
+  if (has("invalid_api_key", "invalid_authentication", "authentication_error", "unauthenticated", "unauthorized")) return safeError("INVALID_API_KEY", status);
   if (has("insufficient_quota", "billing_hard_limit_reached", "insufficient_balance", "quota_exceeded", "payment_required")) return safeError("INSUFFICIENT_QUOTA", status);
-  if (has("rate_limit_exceeded", "rate_limit_error", "too_many_requests")) return safeError("RATE_LIMITED", status);
-  if (has("permission_denied", "PERMISSION_DENIED", "access_denied")) return safeError("API_ACCESS_DENIED", status);
-  if (has("model_not_found")) return safeError("MODEL_NOT_FOUND", status);
-  if (has("server_error", "service_unavailable", "overloaded_error", "UNAVAILABLE")) return safeError("SERVICE_UNAVAILABLE", status);
-  if (SAFE_PARAMETERS.has(error.param)) {
-    if (error.code === "unsupported_parameter") return safeError("UNSUPPORTED_PARAMETER", status, error.param);
-    if (error.code === "unsupported_value") return safeError("UNSUPPORTED_VALUE", status, error.param);
+  if (has("rate_limit_exceeded", "rate_limit_error", "too_many_requests", "rate_limited", "ratelimiterror")) return safeError("RATE_LIMITED", status);
+  if (has("permission_denied", "access_denied", "forbidden")) return safeError("API_ACCESS_DENIED", status);
+  if (has("model_not_found", "unknown_model")) return safeError("MODEL_NOT_FOUND", status);
+  if (has("server_error", "service_unavailable", "overloaded_error", "unavailable", "overloaded")) return safeError("SERVICE_UNAVAILABLE", status);
+  if (has("entitlementerror", "entitlement_error", "subscription_required")) return safeError("SUBSCRIPTION_REQUIRED", status);
+  if (error.code === "unsupported_parameter" || error.code === "unsupported_value" || error.type === "unsupported_parameter" || error.type === "unsupported_value") {
+    if (SAFE_PARAMETERS.has(error.param)) {
+      if (error.code === "unsupported_parameter" || error.type === "unsupported_parameter") return safeError("UNSUPPORTED_PARAMETER", status, error.param);
+      return safeError("UNSUPPORTED_VALUE", status, error.param);
+    }
+    return null;
   }
+  // Unknown typed provider failures still carry a useful, bounded type name.
+  // Never show the provider's message or any request value.
+  const label = [error.type, error.code].find(candidate =>
+    typeof candidate === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(candidate) && candidate.toLowerCase() !== "error");
+  // HTTP error codes keep their existing status-based local guidance. A typed
+  // error in a 2xx stream/body is the case where "invalid response" used to
+  // hide the provider's actual failure category.
+  if (label && (!status || status === 200)) return safeError("PROVIDER_ERROR", status, undefined, label);
   return null;
 }
 
@@ -230,6 +244,14 @@ function textFragments(value, depth = 0) {
   return [];
 }
 
+function plainResponsesText(result) {
+  if (typeof result?.output_text === "string" && result.output_text) return result.output_text;
+  if (!Array.isArray(result?.output)) return "";
+  return result.output.flatMap(item => item?.type === "message" && Array.isArray(item.content)
+    ? item.content.filter(part => part?.type === "output_text" && typeof part.text === "string").map(part => part.text)
+    : []).join("");
+}
+
 export function extractReasoningText(choice) {
   const delta = choice?.delta;
   const message = choice?.message;
@@ -285,6 +307,30 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
     let complete = false;
     let finishedChoice = false;
     let finishReason = null;
+
+    // Some compatible gateways ignore stream:true and answer with one JSON
+    // document. Accept the ordinary Chat Completions / Responses bodies, but
+    // only after the SSE path has seen no data lines at all.
+    const acceptPlainResponse = (result) => {
+      if (!result || typeof result !== "object" || Array.isArray(result)) return null;
+      if (responses) {
+        if (result.object !== "response" && !Array.isArray(result.output) && typeof result.output_text !== "string") return null;
+        if (result.status === "failed" || result.error) {
+          throw providerError({ error: result.error || result }) || safeError("INVALID_RESPONSE");
+        }
+        if (result.status && result.status !== "completed" && result.status !== "incomplete") return null;
+        const text = plainResponsesText(result);
+        if (text && typeof onDelta === "function") onDelta(text);
+        return { finishReason: result.status === "incomplete" ? "length" : "stop" };
+      }
+      const choice = result.choices?.[0];
+      if (!choice || (!choice.message && !choice.delta)) return null;
+      const reasoning = extractReasoningText(choice);
+      if (reasoning && typeof onReasoning === "function") onReasoning(reasoning);
+      const content = extractContentText(choice);
+      if (content && typeof onDelta === "function") onDelta(content);
+      return { finishReason: choice.finish_reason || "stop" };
+    };
 
     const dispatch = () => {
       if (!eventLines.length) return;
@@ -381,9 +427,14 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
         if (!complete) dispatch();
         if (!complete && !finishedChoice) {
           if (!sawData && (jsonErrorBody || jsonErrorOverflow)) {
-            let errorBody;
-            try { errorBody = JSON.parse(jsonErrorBody); } catch { /* malformed response */ }
-            throw providerError(errorBody) || safeError("INVALID_RESPONSE");
+            let body;
+            try { body = JSON.parse(jsonErrorBody); } catch { /* malformed response */ }
+            if (body) {
+              if (body.error) throw providerError(body) || safeError("INVALID_RESPONSE");
+              const plain = acceptPlainResponse(body);
+              if (plain) return plain;
+            }
+            throw safeError("INVALID_RESPONSE");
           }
           throw safeError("INCOMPLETE_STREAM");
         }
