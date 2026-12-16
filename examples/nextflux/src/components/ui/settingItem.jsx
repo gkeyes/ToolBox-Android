@@ -65,18 +65,20 @@ export function MenuRow({
   onSelectionChange,
   disallowEmptySelection,
   popoverClassName,
+  trigger,
+  chevron: Chevron = ChevronsUpDown,
   children,
 }) {
   return (
     <Dropdown>
-      <Button variant="ghost" className="nf-set-row is-pressable">
+      {trigger ?? <Button variant="ghost" className="nf-set-row is-pressable">
         {icon}
         <RowText label={label} description={description} />
         <span className="nf-set-row-value">
           <span style={valueStyle}>{value}</span>
-          <ChevronsUpDown className="nf-set-row-chevron" aria-hidden="true" />
+          <Chevron className="nf-set-row-chevron" aria-hidden="true" />
         </span>
-      </Button>
+      </Button>}
       <Dropdown.Popover placement="bottom end" maxHeight={320} className={cn("nf-set-menu", popoverClassName)}>
         <Dropdown.Menu
           aria-label={ariaLabel || (typeof label === "string" ? label : undefined)}

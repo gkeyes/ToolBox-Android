@@ -53,7 +53,10 @@ const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
     {models.length > 20 && <TextField className="nf-field"><Label>搜索模型</Label>
       <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入模型名称筛选" />
     </TextField>}
-    {matches.length ? <MenuRow label="选择模型" value={selected || "请选择"} ariaLabel="选择服务模型"
+    {matches.length ? <MenuRow ariaLabel="选择服务模型"
+      trigger={<Button variant="ghost" isIconOnly className="nf-ai-picker" aria-label="选择模型">
+        <ChevronDown size={17} aria-hidden="true" />
+      </Button>}
       selectedKeys={new Set(selected ? [selected] : [])} onSelectionChange={keys => onChoose(selectedId(keys))}
       disallowEmptySelection>
       {items}
@@ -76,6 +79,7 @@ const ProfileChooser = memo(function ProfileChooser({ record, active, saving, di
       <div className="nf-ai-profiles">
         <MenuRow
           label="当前启用"
+          chevron={ChevronDown}
           description={dirty ? "保存或放弃修改后可切换" : undefined}
           value={active.name || active.aiModel}
           ariaLabel="切换模型配置"
@@ -90,10 +94,10 @@ const ProfileChooser = memo(function ProfileChooser({ record, active, saving, di
             <Description>{profile.aiModel} · {protocolLabel(profile.aiApiProtocol)}</Description>
           </Dropdown.Item>)}
         </MenuRow>
-        <Button variant="ghost" aria-label="新增配置" className="nf-ai-add" data-tone="accent"
+        <Button variant="secondary" aria-label="新增配置" className="nf-ai-shortcut"
           isDisabled={saving || dirty || record.profiles.length >= MAX_AI_PROFILES}
           onPress={addProfile}>
-          <Plus size={17} aria-hidden="true" /> 新增
+          <Plus size={17} aria-hidden="true" /><span>新增</span>
         </Button>
       </div>
     </ItemWrapper>
@@ -264,7 +268,6 @@ export default function AI({ visible = true }) {
     setRunning(kind);
     const resultSetter = kind === "test" ? setTestResult : setListResult;
     resultSetter(null);
-    if (kind === "models") { setModels([]); }
     const configuration = { ...draft, aiApiKey: draft.aiApiKey.trim(), aiBaseUrl: draft.aiBaseUrl.trim(), aiModel: draft.aiModel.trim() };
     try {
       if (kind === "test") {
@@ -276,7 +279,7 @@ export default function AI({ visible = true }) {
       } else {
         const fetched = await listAiModels(configuration, { signal: controller.signal });
         if (operation.current === request) {
-          setModels(fetched);
+          if (fetched.length) setModels(fetched);
           resultSetter({ ok: fetched.length > 0, message: fetched.length ? `已拉取 ${fetched.length} 个模型，请选择一个模型。` : "服务未返回模型清单，可手动填写模型名称。" });
         }
       }
@@ -289,6 +292,7 @@ export default function AI({ visible = true }) {
     }
   };
 
+  const fetching = running === "models";
   if (settings.aiProfileUnavailable) return <ItemWrapper title="模型配置">
     <div className="nf-field-row"><Result result={{ ok: false, message: "AI 配置记录无法读取，原始记录已保留。请使用兼容版本或从备份恢复。" }} /></div>
   </ItemWrapper>;
@@ -313,14 +317,16 @@ export default function AI({ visible = true }) {
           <div className="nf-ai-model-field">
             <ProfileField field="aiModel" label={t("settings.ai.model")} value={draft.aiModel} onChange={change}
               placeholder="gpt-4o-mini" isDisabled={saving} />
-            <Button variant="ghost" className="nf-ai-fetch" isDisabled={saving || running === "test"}
-              onPress={() => running === "models" ? stop() : check("models")}>
-              {running === "models" ? <Spinner size="sm" color="current" /> : <RefreshCw size={16} aria-hidden="true" />}
-              {running === "models" ? "停止拉取" : "刷新模型列表"}
+            {models.length > 0 && <ModelPicker models={models} selected={modelIndex.get(draft.aiModel)?.id} onChoose={chooseModel} />}
+            <Button variant="secondary" className="nf-ai-shortcut" isDisabled={saving || running === "test"}
+              aria-label={fetching ? "停止拉取" : "刷新模型列表"}
+              onPress={() => fetching ? stop() : check("models")}>
+              {fetching ? <Spinner size="sm" color="current" /> : <RefreshCw size={17} aria-hidden="true" />}
+              <span>{fetching ? "停止" : "刷新"}</span>
             </Button>
           </div>
           <Result result={listResult} />
-          {models.length > 0 && <ModelPicker models={models} selected={modelIndex.get(draft.aiModel)?.id} onChoose={chooseModel} />}
+          {models.length > 0 && listResult?.ok === false && <p className="nf-ai-caption">仍可选择上次拉取的模型。</p>}
         </div>
         <ContextRow capacity={draft.aiContextWindow} contextDescription={contextDescription} change={change} />
         <PromptEditor prompt={draft.aiPrompt} saving={saving} change={change} />

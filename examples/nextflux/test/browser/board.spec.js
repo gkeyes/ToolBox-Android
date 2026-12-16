@@ -553,7 +553,7 @@ test("settings pickers open at stable bounds, keep long details readable and res
   await expect(dialog.getByRole("button", { name: /选择模型/ })).toBeVisible();
   for (const [label, reduced] of [["API 协议", false], ["选择模型", false], ["模型上下文", true]]) {
     await page.emulateMedia({ reducedMotion: reduced ? "reduce" : "no-preference" });
-    const trigger = dialog.getByRole("button").filter({ hasText: label }).first();
+    const trigger = dialog.getByRole("button", { name: new RegExp(label) }).first();
     await trigger.tap();
     const menu = page.locator(".dropdown__popover");
     await expect(menu).toHaveCount(1);
@@ -717,4 +717,49 @@ test("AI editor keeps prompt drafts and search selection across disclosure and n
   await expect(prompt).toHaveValue(initial);
   await expect(search).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "新增配置" })).toBeEnabled();
+});
+
+test("AI shortcuts align and retain the catalog only for the same connection", async ({ page }) => {
+  await page.setViewportSize({ width: 540, height: 1000 });
+  await prepareBoard(page, { count: 12, aiModel: "deepseek-v4.1-flash" });
+  await page.evaluate(async () => {
+    const replies = [[{ id: "example-model" }], []];
+    window.ToolBox.network.openStream = async () => ({ status: 200, streamId: "catalog" });
+    window.ToolBox.network.readStream = async () => ({
+      done: true, data: new TextEncoder().encode(JSON.stringify({ data: replies.shift() })),
+    });
+    window.ToolBox.network.cancelStream = async () => {};
+    (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true);
+  });
+  const dialog = page.locator(".nf-settings-sheet");
+  await dialog.getByRole("button", { name: "AI", exact: true }).click();
+  const refresh = dialog.getByRole("button", { name: "刷新模型列表" });
+  const picker = dialog.getByRole("button", { name: "选择模型" });
+  const model = dialog.getByRole("textbox", { name: "模型", exact: true });
+  await refresh.click();
+  await expect(picker).toBeVisible();
+  for (const width of [540, 320]) {
+    await page.setViewportSize({ width, height: 1000 });
+    const [add, fetch] = await dialog.locator(".nf-ai-shortcut").evaluateAll(nodes => nodes.map(node => {
+      const { right, width, height } = node.getBoundingClientRect();
+      return { right, width, height, shadow: getComputedStyle(node).boxShadow };
+    }));
+    expect(add).toEqual(fetch);
+    expect(add.height).toBeGreaterThanOrEqual(44);
+    expect(add.shadow).toBe("none");
+    if (width === 320) expect(add.width).toBe(44);
+    else expect(add.width).toBeGreaterThan(44);
+    const input = await model.boundingBox();
+    const arrow = await picker.boundingBox();
+    expect(arrow.x + arrow.width).toBeCloseTo(input.x + input.width, 0);
+    expect(arrow.y + arrow.height / 2).toBeCloseTo(input.y + input.height / 2, 0);
+  }
+  await refresh.click();
+  await expect(dialog).toContainText("仍可选择上次拉取的模型");
+  await expect(model).toHaveValue("deepseek-v4.1-flash");
+  await picker.click();
+  await page.getByRole("menuitemradio", { name: "example-model" }).click();
+  await expect(model).toHaveValue("example-model");
+  await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://example.test/v1");
+  await expect(picker).toHaveCount(0);
 });

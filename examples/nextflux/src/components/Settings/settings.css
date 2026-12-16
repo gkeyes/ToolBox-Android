@@ -500,7 +500,7 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 .nf-ai-profiles {
   display: flex;
   align-items: center;
-  padding-inline-end: 8px;
+  padding-inline-end: var(--ds-space-md);
 }
 .nf-ai-profiles .button.nf-set-row {
   flex: 1 1 0;
@@ -510,15 +510,15 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 .nf-ai-profiles .nf-set-row-text { flex-basis: 100%; }
 .nf-ai-profiles .nf-set-row-title { color: var(--ds-text-secondary); font-size: var(--ds-text-caption); }
-.settings-content .nf-ai-profiles .nf-set-row-value {
+.settings-content .nf-set-group .nf-ai-profiles .button.nf-set-row > .nf-set-row-value {
   inline-size: 100%;
   max-inline-size: 100%;
-  justify-content: space-between;
+  justify-content: flex-start;
   color: var(--ds-text-primary);
   font-weight: 600;
 }
 .nf-ai-profiles .nf-set-row-value > span { text-align: start; }
-.settings-content .button:is(.nf-ai-add, .nf-ai-fetch, .nf-ai-reset) {
+.settings-content .button.nf-ai-reset {
   min-block-size: 44px;
   min-inline-size: 44px;
   padding-inline: 8px;
@@ -528,17 +528,69 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   background: transparent;
   box-shadow: none;
 }
-.settings-content .button.nf-ai-add { flex: none; }
 .nf-ai-fields { gap: 12px; padding-block: 14px; }
-.nf-ai-model-field { position: relative; }
-.nf-ai-model-field .nf-field .label {
-  display: flex;
-  align-items: center;
-  min-block-size: 44px;
-  padding-inline-end: 9em;
+/* Share the sheet's glass and the standard press sheen. The card already
+   sits on a frosted surface, so neither shortcut needs another filter. */
+.settings-content .nf-set-group .button.nf-ai-shortcut {
+  --nf-btn-glass: color-mix(in srgb, var(--ds-accent) 10%, transparent);
+  --nf-ai-sheen: linear-gradient(160deg, rgb(255 255 255 / 15%), transparent 55%, color-mix(in srgb, var(--ds-accent) 5%, transparent));
+  --nf-btn-drop: none;
+  --nf-btn-inset: none;
+  --nf-btn-rim: none;
+  flex: none;
+  inline-size: max(80px, 5.3em);
+  min-inline-size: 44px;
+  block-size: 44px;
+  padding-inline: 0;
+  gap: 5px;
+  border-radius: 22px;
+  color: var(--ds-accent);
+  font-size: var(--ds-text-subhead);
+  font-weight: 600;
 }
-.nf-ai-model-field .nf-ai-fetch { position: absolute; inset-block-start: 0; inset-inline-end: -8px; }
-.nf-ai-model-field .nf-ai-fetch svg, .nf-ai-profiles .nf-ai-add svg { margin: 0; }
+.settings-content .nf-set-group .button.nf-ai-shortcut::before {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--nf-btn-sheen, var(--nf-ai-sheen)), var(--nf-btn-glass);
+  border: 1px solid color-mix(in srgb, var(--ds-accent) 12%, transparent);
+  border-block-start-color: color-mix(in srgb, white 38%, transparent);
+}
+/* Use the CJK face for the label's metrics too, not just fallback glyphs. */
+.nf-ai-shortcut > span:last-child, .nf-ai-profiles .nf-set-row-value > span {
+  font-family: -apple-system, "PingFang SC", "MiSans", "Noto Sans CJK SC", var(--nf-sans);
+}
+.nf-ai-shortcut svg { margin: 0; }
+@media (prefers-reduced-transparency: reduce) {
+  .settings-content .nf-set-group .button.nf-ai-shortcut {
+    --nf-btn-glass: color-mix(in srgb, var(--ds-accent) 10%, var(--surface));
+    --nf-ai-sheen: none;
+  }
+}
+.nf-ai-model-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.nf-ai-model-field > :first-child { grid-area: 1 / 1; min-inline-size: 0; }
+.nf-ai-model-field > .nf-ai-shortcut { grid-area: 1 / 2; }
+.nf-ai-model-field > :is(.nf-field:not(:first-child), .nf-ai-caption) { grid-column: 1 / -1; }
+.nf-ai-model-field:has(.nf-ai-picker) > :first-child .input { padding-inline-end: 44px; }
+.settings-content .nf-ai-model-field .button.nf-ai-picker {
+  grid-area: 1 / 1;
+  justify-self: end;
+  z-index: 1;
+  inline-size: 44px;
+  block-size: 44px;
+  color: var(--ds-text-secondary);
+  scale: none;
+  transform: none;
+}
+@container (width < 23rem) {
+  .nf-ai-profiles .nf-set-row-value > span { font-size: 0.9375rem; }
+  .settings-content .nf-set-group .button.nf-ai-shortcut { inline-size: 44px; }
+  .nf-ai-shortcut > span:last-child { display: none; }
+}
 .nf-ai-prompt summary { list-style: none; }
 .nf-ai-prompt summary::-webkit-details-marker { display: none; }
 .nf-ai-prompt[open] .nf-set-row-chevron { transform: rotate(180deg); }
