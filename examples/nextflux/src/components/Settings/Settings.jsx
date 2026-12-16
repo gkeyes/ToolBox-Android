@@ -1,4 +1,4 @@
-import { cn, Button, Modal } from "@heroui/react";
+import { Button, Modal } from "@heroui/react";
 import MobileSheet from "@/components/ui/MobileSheet.jsx";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { settingsModalOpen } from "@/stores/modalStore.js";
@@ -13,7 +13,6 @@ import Shortcuts from "@/components/Settings/Shortcuts.jsx";
 import SettingIcon from "@/components/ui/SettingIcon.jsx";
 import { useTranslation } from "react-i18next";
 import { useIsMobile } from "@/hooks/use-mobile.jsx";
-import { claimStagger } from "@/design/motion.js";
 import "@/components/Settings/settings.css";
 import {
   Paintbrush,
@@ -123,14 +122,13 @@ function NavRow({ item, active, onSelect, trailing }) {
 function MenuList({ onSelect, onCollapsedChange }) {
   const { t } = useTranslation();
   const { scrollerRef, titleRef } = useCollapsingTitle(onCollapsedChange);
-  const [stagger] = useState(() => claimStagger("settings:menu"));
 
   return (
     <div ref={scrollerRef} className="nf-set-scroller">
       <div ref={titleRef} className="nf-set-large-title" aria-hidden="true">
         {t("common.settings")}
       </div>
-      <nav className={cn("nf-set-stack", stagger && "ds-stagger")}>
+      <nav className="nf-set-stack">
         {menuGroups.map((group) => (
           <div key={group[0].id} className="ds-group-card">
             {group.map((item) => (
@@ -287,7 +285,7 @@ export default function SettingsModal() {
       <Button className="hidden" />
       <Modal.Backdrop className="nextflux-modal-backdrop" isOpen={isOpen} onOpenChange={(open) => settingsModalOpen.set(open)} variant="transparent">
         <Modal.Container>
-          <Modal.Dialog className="nextflux-modal-surface w-[760px] max-w-[90vw] h-[600px] p-0 relative" aria-label={t("common.settings")}>
+          <Modal.Dialog className="nextflux-modal-surface nf-settings-dialog w-[760px] max-w-[90vw] h-[600px] p-0 relative" aria-label={t("common.settings")}>
             <Modal.CloseTrigger className="nextflux-close-button" aria-label={t("common.close")} />
             {compact && <div className="nextflux-close-header flex items-center px-4">{back}<h2>{currentTitle}</h2></div>}
             {layout}

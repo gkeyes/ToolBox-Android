@@ -750,6 +750,21 @@ test("touch settings draft and search composition survive portrait and landscape
   await page.locator(".sidebar-profile").tap();
   await page.getByRole("menuitem").filter({ hasText: "设置" }).tap();
   const dialog = page.locator(".nextflux-modal-surface[role=dialog]");
+  // Keep the moving settings sheet on one frost layer without an SVG map.
+  await expect(dialog.locator("nav.ds-stagger")).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  const glass = await dialog.evaluate(async el => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      filter: getComputedStyle(el, "::before").backdropFilter,
+      core: getComputedStyle(el, "::after").content,
+      lens: el.style.getPropertyValue("--nf-lens"),
+    };
+  });
+  expect(glass.filter).toContain("blur(");
+  expect(glass.filter).not.toContain("url(");
+  expect(glass.core).toBe("none");
+  expect(glass.lens).toBe("");
   await dialog.getByRole("button", { name: "AI", exact: true }).tap();
   const model = dialog.getByPlaceholder("gpt-4o-mini");
   await model.fill("draft-for-rotation");

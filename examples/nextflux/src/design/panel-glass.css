@@ -83,7 +83,18 @@ html .nextflux-modal-surface::after {
   mask: var(--nf-feather), linear-gradient(to bottom, transparent 6px, #000 28px, #000 calc(100% - 28px), transparent calc(100% - 6px));
   mask-composite: intersect;
 }
+/* Keep one translucent layer for the full settings session. Swapping the
+   displacement filter back in after the slide causes a visible second paint. */
+html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::before {
+  background: var(--nf-menu);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+}
+html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::after {
+  content: none;
+}
 @media (prefers-reduced-transparency: reduce) {
+  html .nextflux-modal-surface:is(.nf-settings-sheet, .nf-settings-dialog)::before,
   html .nextflux-modal-surface::before {
     background: var(--nf-sheet-bg);
     -webkit-backdrop-filter: none;
