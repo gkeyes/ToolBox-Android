@@ -1,5 +1,7 @@
 /* The read-aloud glass surface; Modal supplies the portal, focus and dismissal. */
 .nextflux-summary-container.action-buttons {
+  /* Empty space belongs to the dismissible backdrop, not the full-height layout box. */
+  pointer-events: none;
   inline-size: 100%;
   max-inline-size: none;
   block-size: var(--visual-viewport-height, 100dvh);
@@ -7,6 +9,7 @@
   padding: 12px 12px calc(78px + env(safe-area-inset-bottom, 0px));
 }
 .nextflux-summary-container.action-buttons .nextflux-summary-dialog.reader-speech-slot {
+  pointer-events: auto;
   position: relative;
   inset: auto;
   flex: 0 1 auto;

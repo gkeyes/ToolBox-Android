@@ -395,3 +395,57 @@ base("retry after a disconnected batch preserves acknowledged progress and resca
   expect(afterRetry.scans.some(({ before_entry_id }) => Boolean(before_entry_id))).toBe(true);
   expect(afterRetry.unread).toBe(0);
 });
+
+base("title cleanup preserves a deep unread viewport across page boundaries", async ({ page }) => {
+  const entries = Array.from({ length: 130 }, (_, i) => entry(i + 1, "新闻 " + (i + 1)));
+  const dialog = await openBackfill(page, { entries, cached: entries.map(e => e.id), rules: "EntryTitle=推广" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(async () => (await import("/src/stores/articlesStore.js")).filter.set("unread"));
+  const list = page.locator(".v-list").first();
+  await expect(list.locator("[data-article-id]").first()).toBeVisible();
+  await page.evaluate(async () => {
+    const s = await import("/src/stores/articlesStore.js");
+    while (s.currentPage.get() < 3) {
+      if (!await s.loadArticles(42, "feed", s.currentPage.get() + 1, true)) throw Error("paging failed");
+    }
+  });
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight * 0.55; });
+  await expect.poll(() => list.locator("[data-item-index]").first().getAttribute("data-item-index").then(Number)).toBeGreaterThan(30);
+  await expect(page.locator(".nextflux-article-list-page")).toHaveAttribute("data-chrome", "hidden");
+  // Scroll slightly up to reveal the auto-hiding list toolbar.
+  await list.evaluate(el => { el.scrollTop -= 60; });
+  await expect(page.locator(".nextflux-article-list-page")).toHaveAttribute("data-chrome", "shown");
+  const anchor = await list.evaluate(el => {
+    const cards = [...el.querySelectorAll("[data-article-id]")];
+    const first = cards.find(card => card.getBoundingClientRect().top >= el.getBoundingClientRect().top);
+    return { id: first.dataset.articleId, top: first.getBoundingClientRect().top };
+  });
+  await page.evaluate(async () => {
+    const s = await import("/src/stores/articlesStore.js");
+    const ids = new Set(s.filteredArticles.get().slice(0, 20).map(a => a.id));
+    for (const entry of window.__titleBackfill.entries) if (ids.has(entry.id)) entry.title = "推广 " + entry.id;
+  });
+  await editor(page);
+  await dialog.getByRole("button", { name: "扫描现有未读" }).click();
+  await dialog.getByRole("button", { name: "将 20 篇标为已读" }).click();
+  await dialog.getByRole("button", { name: "完成" }).click();
+  const card = list.locator('[data-article-id="' + anchor.id + '"]');
+  await expect.poll(async () => Math.abs((await card.boundingBox())?.y - anchor.top)).toBeLessThan(2);
+  const nextId = await page.evaluate(async id => {
+    const s = await import("/src/stores/articlesStore.js");
+    const rows = s.filteredArticles.get();
+    const next = rows[rows.findIndex(row => row.id === id) + 1].id;
+    await s.markScannedUnreadAsRead([id], async () => [id]);
+    return next;
+  }, Number(anchor.id));
+  const next = list.locator('[data-article-id="' + nextId + '"]');
+  await expect.poll(async () => Math.abs((await next.boundingBox())?.y - anchor.top)).toBeLessThan(2);
+  const ids = await page.evaluate(async () => {
+    const s = await import("/src/stores/articlesStore.js");
+    if (s.hasMore.get()) await s.loadArticles(42, "feed", s.currentPage.get() + 1, true);
+    return s.filteredArticles.get().map(row => row.id);
+  });
+  expect(new Set(ids).size).toBe(109);
+  expect(ids).toHaveLength(109);
+});

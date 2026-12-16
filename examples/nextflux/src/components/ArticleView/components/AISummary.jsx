@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import { useStore } from "@nanostores/react";
 import { computed } from "nanostores";
 import { Button, Modal, Spinner, Tooltip } from "@heroui/react";
@@ -14,6 +14,21 @@ import "./AISummary.css";
 // Its portal keeps summaries out of article layouts and passive previews.
 export default function AISummary({ article, onClose, onGenerate, onStop }) {
   const overlayRef = useReaderOverlayRef();
+  // WebView can retarget a tap just outside a rounded edge to the dialog
+  // and even move the synthetic click coordinates inside it. Check the
+  // original touch, but only dismiss on a click (never during a drag).
+  const edgeTap = useRef(false);
+  const rememberTouch = event => {
+    edgeTap.current = event.pointerType === "touch" &&
+      !event.currentTarget.contains(document.elementFromPoint(event.clientX, event.clientY));
+  };
+  const dismissEdgeTap = event => {
+    if (!edgeTap.current || !event.detail) return;
+    edgeTap.current = false;
+    event.preventDefault();
+    event.stopPropagation();
+    onClose();
+  };
   const articleId = article?.id;
   const state = useStore(useMemo(() => computed(aiSummaries, states => states[articleId]), [articleId]));
   const fullText = state?.summary || "";
@@ -29,7 +44,8 @@ export default function AISummary({ article, onClose, onGenerate, onStop }) {
       onOpenChange={(next) => { if (!next) onClose(); }}
     >
       <Modal.Container ref={overlayRef} placement="bottom" scroll="inside" className="action-buttons nextflux-summary-container">
-        <Modal.Dialog className="reader-speech-slot nextflux-summary-dialog" aria-label="AI 摘要">
+        <Modal.Dialog className="reader-speech-slot nextflux-summary-dialog" aria-label="AI 摘要"
+          onPointerDownCapture={rememberTouch} onClickCapture={dismissEdgeTap}>
           <div className="nextflux-speech-bar ai-summary">
             <Modal.Header className="nextflux-summary-header">
               <Tooltip delay={0}>

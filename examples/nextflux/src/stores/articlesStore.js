@@ -16,6 +16,9 @@ import { clearAllSummaries } from "./aiStore.js";
 import { toggleStarAcknowledged } from "../toolbox/star-toggle.mjs";
 
 export const filteredArticles = atom([]);
+// Notify mounted lists immediately before a same-source replacement, while
+// their old cards are still measurable. Do not retain article data here.
+export const unreadRebuild = atom(0);
 export const activeArticle = atom(null);
 export const articleContentRevision = map({});
 export const loading = atom(false);
@@ -118,7 +121,10 @@ export async function loadArticles(sourceId = null, type = "feed", page = 1, app
   const operation = (async () => {
     try {
       if (!(await session.opening) || !isCurrent(session, sourceId, type)) return null;
-      const result = await readArticleQueryPage(session.queryId, page);
+      // Publish the whole loaded prefix once. Publishing page one first would
+      // clamp a deep viewport before the virtual list can restore its anchor.
+      const pages = keepVisible && !append ? currentPage.get() : 1;
+      const result = await readArticleQueryPage(session.queryId, page, pages);
       if (!isCurrent(session, sourceId, type)) return null;
       const articles = result.items.map((article) => {
         const state = stateOverrides.get(article.id);
@@ -129,12 +135,14 @@ export async function loadArticles(sourceId = null, type = "feed", page = 1, app
         const seen = new Set(existing.map((article) => article.id));
         filteredArticles.set([...existing, ...articles.filter((article) => !seen.has(article.id))]);
       } else {
+        if (keepVisible) unreadRebuild.set(session.generation);
         filteredArticles.set(articles);
         queryTotal.set(Number.isFinite(result.total) ? result.total : null);
       }
       hasMore.set(result.hasMore);
-      currentPage.set(page);
-      session.nextPage = page + 1;
+      const lastPage = pages === 1 ? page : Math.max(1, Math.ceil(result.items.length / options.pageSize));
+      currentPage.set(lastPage);
+      session.nextPage = lastPage + 1;
       return { articles, total: result.total, isMore: result.hasMore };
     } catch (failure) {
       if (!isCurrent(session, sourceId, type) || failure.code === "ACCOUNT_CHANGED") return null;

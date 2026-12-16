@@ -113,7 +113,7 @@ export function createWorkerArticleCache(storage) {
     selectMetadata: (criteria) => request("selectMetadata", [criteria]),
     counts: (feedIds, view) => request("counts", [feedIds, view]),
     openQuery: (query) => request("openQuery", [query]),
-    readQueryPage: (queryId, page = 1) => request("readQueryPage", [queryId, page]),
+    readQueryPage: (queryId, page = 1, pages = 1) => request("readQueryPage", [queryId, page, pages]),
     closeQuery: (queryId) => request("closeQuery", [queryId]),
     patchState: (patches, view) => request("patchState", [patches, view]),
     prepareSync: (options) => request("prepareSync", [options]),

@@ -10,6 +10,8 @@ import {
   loadingMore,
   loading,
   getArticleQueryGeneration,
+  unreadRebuild,
+  filteredArticles,
 } from "@/stores/articlesStore.js";
 import { useStore } from "@nanostores/react";
 import { Virtuoso } from "react-virtuoso";
@@ -261,8 +263,69 @@ export default function ArticleListContent({
     }
   }, [$loading, reportCollapsed]);
 
+  const pendingAnchor = useRef(null);
+  const restoredIndex = useRef(null);
+  useLayoutEffect(() => unreadRebuild.listen(generation => {
+    const list = listScroller.current;
+    if (!list?.scrollTop) return;
+    const top = list.getBoundingClientRect().top;
+    for (const card of list.querySelectorAll("[data-article-id]")) {
+      const offset = card.getBoundingClientRect().top - top;
+      if (offset < 0) continue;
+      const rows = filteredArticles.get();
+      const id = Number(card.dataset.articleId);
+      const start = rows.findIndex(item => item.id === id);
+      if (start >= 0) pendingAnchor.current = { generation, offset, start, rows };
+      break;
+    }
+  }), []);
+
+  useLayoutEffect(() => {
+    restoredIndex.current = null;
+    const anchor = pendingAnchor.current;
+    pendingAnchor.current = null;
+    const list = listScroller.current;
+    if (!list || !anchor || anchor.generation !== getArticleQueryGeneration() || !articles.length) return;
+    let target = articles.findIndex(row => row.id === anchor.rows[anchor.start].id);
+    if (target < 0) {
+      // The anchor itself was removed. Prefer its next surviving neighbour.
+      const positions = new Map();
+      articles.forEach((row, i) => positions.set(row.id, i));
+      target = articles.length - 1;
+      for (let i = anchor.start + 1; i < anchor.rows.length; i++) {
+        const position = positions.get(anchor.rows[i].id);
+        if (position !== undefined) { target = position; break; }
+      }
+    }
+    restoredIndex.current = index;
+    readObserver.current.reset();
+    const id = articles[target].id;
+    const selector = '[data-article-id="' + id + '"]';
+    // Virtuoso positions by estimated row height. Correct after measurement
+    // for variable-height cards and date headers, without smooth scrolling.
+    virtuosoRef.current?.scrollToIndex({ index: target, align: "start", offset: -anchor.offset });
+    let frame;
+    let remaining = 6;
+    let stable = 0;
+    const settle = () => {
+      if (anchor.generation !== getArticleQueryGeneration()) return;
+      const card = list.querySelector(selector);
+      if (card) {
+        const delta = card.getBoundingClientRect().top - list.getBoundingClientRect().top - anchor.offset;
+        if (Math.abs(delta) > 0.5) {
+          stable = 0;
+          list.scrollTop += delta;
+        } else if (++stable === 2) return;
+      }
+      chromeAnchor.current = list.scrollTop;
+      if (--remaining) frame = requestAnimationFrame(settle);
+    };
+    frame = requestAnimationFrame(settle);
+    return () => cancelAnimationFrame(frame);
+  }, [articles, index, virtuosoRef]);
+
   useEffect(() => {
-    if (index >= 0) {
+    if (index >= 0 && restoredIndex.current !== index) {
       virtuosoRef.current?.scrollIntoView({
         index: index,
         behavior: reduceMotion ? "auto" : "smooth",

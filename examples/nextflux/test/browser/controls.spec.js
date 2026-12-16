@@ -1577,3 +1577,21 @@ test("glass presses coalesce duplicate touch samples and cancel pending paint on
   });
   expect(result).toEqual({ initial: 1, painted: "26px", moved: 2, released: true, fallback: "true" });
 });
+
+test("summary keeps inside taps and dismisses across the entire outside area", async ({ page }) => {
+  await open(page);
+  for (const width of [393, 960]) {
+    await page.setViewportSize({ width, height: 850 });
+    for (const side of ["above", "beside", "below"]) {
+      const dialog = await openSummary(page);
+      await dialog.locator(".nextflux-summary-text").tap();
+      await expect(dialog).toBeVisible();
+      const box = await dialog.boundingBox();
+      const x = side === "beside" ? 4 : width / 2;
+      const y = side === "above" ? box.y / 2 : side === "below" ? 845 : box.y + box.height / 2;
+      await page.touchscreen.tap(x, y);
+      await expect(dialog, side).toHaveCount(0, { timeout: 2000 });
+      await expect(page.getByTestId("route")).toHaveText("/feed/1/article/42");
+    }
+  }
+});

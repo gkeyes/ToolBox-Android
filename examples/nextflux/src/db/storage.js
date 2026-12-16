@@ -57,7 +57,7 @@ export const getArticleCounts = (feedIds, view) => read((client) => client.count
 export const patchArticleState = (patches, view) => getCache().patchState(patches, view);
 
 export const openArticleQuery = (options) => read((client) => client.openQuery(options));
-export const readArticleQueryPage = (queryId, page = 1) => read((client) => client.readQueryPage(queryId, page));
+export const readArticleQueryPage = (queryId, page = 1, pages = 1) => read((client) => client.readQueryPage(queryId, page, pages));
 export const closeArticleQuery = (queryId) => getCache().closeQuery(queryId);
 
 export const prepareArticleSync = (options) => getCache().prepareSync(options);

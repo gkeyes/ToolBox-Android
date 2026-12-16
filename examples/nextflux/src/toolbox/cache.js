@@ -1210,12 +1210,12 @@ export function createArticleCache(storage, options = {}) {
       queries.set(queryId, { revision: current.root.revision, ids: shown.map((row) => row.id), pageSize, epoch });
       return { queryId, revision: current.root.revision, total: shown.length };
     },
-    async readQueryPage(queryId, page = 1) {
+    async readQueryPage(queryId, page = 1, pages = 1) {
       const query = queries.get(queryId);
       if (!query || query.epoch !== epoch) throw cancelled();
-      if (!Number.isSafeInteger(page) || page < 1) throw invalid();
+      if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pages) || pages < 1) throw invalid();
       const offset = (page - 1) * query.pageSize;
-      const ids = query.ids.slice(offset, offset + query.pageSize);
+      const ids = query.ids.slice(offset, offset + pages * query.pageSize);
       await ensureArticleMetadata(ids);
       checkEpoch(query.epoch);
       return { items: ids.map((id) => publicRow(snapshot.maps.articles.get(id))).filter(Boolean), total: query.ids.length,
