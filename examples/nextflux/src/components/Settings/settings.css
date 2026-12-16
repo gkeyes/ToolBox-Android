@@ -468,7 +468,13 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   background: var(--ds-tone-success-bg);
   color: var(--ds-tone-success-fg);
 }
-.nf-ai-result svg { flex: none; inline-size: 17px; block-size: 17px; margin-block-start: 2px; }
+/* Keep the SVG viewport on the first line even when a diagnostic wraps. */
+.nf-ai-result svg {
+  flex: none;
+  inline-size: 17px;
+  block-size: 1.5em;
+  block-size: 1lh;
+}
 .nf-ai-caption { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); margin: 0; }
 
 /* Keep the same insets in sheets and panes, even with long values or large type. */
@@ -556,7 +562,7 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   border-block-start-color: color-mix(in srgb, white 38%, transparent);
 }
 /* Use the CJK face for the label's metrics too, not just fallback glyphs. */
-.nf-ai-shortcut > span:last-child, .nf-ai-profiles .nf-set-row-value > span {
+.nf-ai-result, .nf-ai-shortcut > span:last-child, .nf-ai-profiles .nf-set-row-value > span {
   font-family: -apple-system, "PingFang SC", "MiSans", "Noto Sans CJK SC", var(--nf-sans);
 }
 .nf-ai-shortcut svg { margin: 0; }

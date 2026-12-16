@@ -280,7 +280,7 @@ export default function AI({ visible = true }) {
         const fetched = await listAiModels(configuration, { signal: controller.signal });
         if (operation.current === request) {
           if (fetched.length) setModels(fetched);
-          resultSetter({ ok: fetched.length > 0, message: fetched.length ? `已拉取 ${fetched.length} 个模型，请选择一个模型。` : "服务未返回模型清单，可手动填写模型名称。" });
+          resultSetter({ ok: fetched.length > 0, message: fetched.length ? `已拉取 ${fetched.length} 个模型。` : "服务未返回模型清单，可手动填写模型名称。" });
         }
       }
     } catch (error) {

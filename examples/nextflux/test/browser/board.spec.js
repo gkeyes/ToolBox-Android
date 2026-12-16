@@ -441,6 +441,16 @@ test("board controls fit a narrow phone with enlarged text and show batch progre
   await expect(page.locator(".nf-board-live-progress")).toHaveText("今日 400 篇未读已分析，正在合并主题（第 2 轮）。");
 });
 
+async function expectFirstLineIcon(result) {
+  const offset = await result.evaluate(row => {
+    const icon = row.querySelector("svg").getBoundingClientRect();
+    const text = row.querySelector("span");
+    const firstCenter = text.getBoundingClientRect().top + parseFloat(getComputedStyle(text).lineHeight) / 2;
+    return Math.abs(icon.top + icon.height / 2 - firstCenter);
+  });
+  expect(offset).toBeLessThanOrEqual(0.5);
+}
+
 test("AI profiles save encrypted parameters, refresh and choose a model, test drafts, switch and restore", async ({ page }) => {
   await prepareBoard(page, { count: 12, persistStorage: true });
   await page.evaluate(() => {
@@ -473,6 +483,7 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://backup.example.test/v1");
   await dialog.getByRole("button", { name: "刷新模型列表" }).click();
   await expect(dialog).toContainText("已拉取 2 个模型");
+  await expectFirstLineIcon(dialog.locator(".nf-ai-result").filter({ hasText: "已拉取 2 个模型" }));
   await dialog.getByRole("button", { name: /选择模型/ }).click();
   await page.getByRole("menuitemradio", { name: "model-two" }).click();
   await expect(dialog.getByRole("textbox", { name: "模型", exact: true })).toHaveValue("model-two");
@@ -480,10 +491,12 @@ test("AI profiles save encrypted parameters, refresh and choose a model, test dr
   await page.evaluate(() => { window.__aiProfileTest.status = 429; });
   await dialog.getByRole("button", { name: "测试连接" }).click();
   await expect(dialog).toContainText("INSUFFICIENT_QUOTA");
+  await expectFirstLineIcon(dialog.locator(".nf-ai-result").filter({ hasText: "INSUFFICIENT_QUOTA" }));
   await expect(dialog).not.toContainText("private-provider-key");
   await page.evaluate(() => { window.__aiProfileTest.status = 200; });
   await dialog.getByRole("button", { name: "测试连接" }).click();
   await expect(dialog).toContainText("测试成功");
+  await expectFirstLineIcon(dialog.locator(".nf-ai-result").filter({ hasText: "测试成功" }));
   const before = await page.evaluate(async () => ({
     model: (await import("/src/stores/settingsStore.js")).settingsState.get().aiModel,
     requests: window.__aiProfileTest.requests,
@@ -738,6 +751,7 @@ test("AI shortcuts align and retain the catalog only for the same connection", a
   const model = dialog.getByRole("textbox", { name: "模型", exact: true });
   await refresh.click();
   await expect(picker).toBeVisible();
+  await expect(dialog.locator(".nf-ai-result")).toHaveText("已拉取 1 个模型。");
   for (const width of [540, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     const [add, fetch] = await dialog.locator(".nf-ai-shortcut").evaluateAll(nodes => nodes.map(node => {
@@ -756,6 +770,9 @@ test("AI shortcuts align and retain the catalog only for the same connection", a
   }
   await refresh.click();
   await expect(dialog).toContainText("仍可选择上次拉取的模型");
+  const error = dialog.locator('.nf-ai-result[data-ok="false"]');
+  await error.evaluate(el => { el.style.fontSize = "20px"; });
+  await expectFirstLineIcon(error);
   await expect(model).toHaveValue("deepseek-v4.1-flash");
   await picker.click();
   await page.getByRole("menuitemradio", { name: "example-model" }).click();
