@@ -22,10 +22,8 @@ import "@/toolbox/board/board.css";
 // articles open over it at #/board/article/:id and Back returns here.
 const clock = (at) => new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
 const epoch = (value) => typeof value === "number" ? value : Date.parse(value || "");
-const reportDate = (value) => Number.isFinite(epoch(value))
-  ? new Date(epoch(value)).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false })
-  : "--";
-const periodLabel = (report) => `${reportDate(report.periodStart)} — ${reportDate(report.periodEnd)}`;
+const dateFormat = new Intl.DateTimeFormat("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false });
+const reportDate = (value) => Number.isFinite(epoch(value)) ? dateFormat.format(epoch(value)) : "--";
 // Presentation only: saved titles, source references and speech stay intact.
 const titleWithoutOrdinal = (title) => String(title || "")
   .replace(/^\s*(?:(?:\d\uFE0F?\u20E3)+|🔟)\s*/u, "")
@@ -184,7 +182,7 @@ function ReadAction({ state, working, count }) {
   return <div className="nf-board-read-action">
     <div className="nf-board-overview">
       <p className="nf-board-summary ds-tnum">
-        <span>分析 {state.total} 篇</span><span>{state.topics.length} 个主题</span><span>收录 {count} 篇</span>
+        {!state.historical && <span>分析 {state.total} 篇</span>}<span>{state.topics.length} 个主题</span><span>收录 {count} 篇</span>
       </p>
       <Button variant="ghost" size="sm" aria-label={saving ? "正在标为已读…" : "看板文章一键已读"} aria-describedby={help} isDisabled={working || saving || count === 0} onPress={() => markBoardAsRead()}>
         {saving ? <Spinner /> : <CheckCheck size={16} aria-hidden="true" />}{saving ? "处理中" : `标记 ${count} 篇已读`}
@@ -205,7 +203,7 @@ function automaticProgress(job) {
   const progress = job?.progress || {};
   const stage = progress.stage || job?.stage;
   if (job?.status === "error") return "这期报告尚未完成，已保存进度。";
-  if (job?.status === "paused") return "这期报告已暂停，已保存进度。";
+  if (job?.status === "paused") return "时段报告已暂停，进度已保存";
   if (stage === "digest") return "主题已整理，正在写成本期报告…";
   if (stage === "merge") return `正在汇总主题 · 第 ${progress.batchIndex || 1} / ${progress.batchCount || 1} 批`;
   if (stage === "articles") return `已分析 ${progress.processed || 0} / ${progress.total || 0} 篇 · 第 ${progress.batchIndex || 1} / ${progress.batchCount || 1} 批`;
@@ -216,45 +214,71 @@ function AutomaticReport({ history, enabled, aiReady, busy, onGenerate, onRetry 
   const job = history.job;
   const running = job?.status === "running";
   return <section className="nf-board-auto" aria-label="自动时段报告">
-    <h2>时段报告</h2>
-    {job && <p className="nf-board-auto-status" role="status">{running && <Spinner />}{automaticProgress(job)}</p>}
-    <p className="nf-board-auto-count">
-      {job ? "下一期待分析" : "已累计新增未读"} {history.pendingCount || 0} 篇
-      {enabled ? " · 超过 150 篇自动生成" : " · 自动生成已关闭"}
-    </p>
+    <div>
+      {job && <p className="nf-board-auto-status" role="status">{running && <Spinner />}{automaticProgress(job)}</p>}
+      <p className="nf-board-auto-count">
+        <span>{job ? "下期待分析" : "已累计新增未读"} {history.pendingCount || 0} 篇</span>
+        <span>{enabled ? "超过 150 篇自动生成" : "自动生成已关闭"}</span>
+      </p>
+    </div>
+    {!running && <Button size="sm" variant="ghost"
+      isDisabled={busy || !aiReady || (!job && (history.status !== "ready" || !history.pendingCount))}
+      onPress={job ? onRetry : onGenerate}>
+      {!job ? "生成时段报告" : job.status === "error" ? "重试生成" : "继续生成"}
+    </Button>}
     {!aiReady && <p className="nf-board-auto-help">在 AI 设置中配置服务后可生成报告。</p>}
     {job?.error && <p className="nf-board-inline-error" role="alert">{job.error}</p>}
-    {job && !running && <Button size="sm" variant="secondary" isDisabled={busy || !aiReady} onPress={onRetry}>
-      {job.status === "error" ? "重试生成" : "继续生成"}
-    </Button>}
-    {!job && <Button size="sm" variant="secondary" isDisabled={busy || !aiReady || history.status !== "ready" || !history.pendingCount} onPress={onGenerate}>
-      立即生成本时段
-    </Button>}
   </section>;
+}
+
+const reportType = (report) => report.kind === "today" ? "每日总览" : "时段报告";
+const digits = (value) => String(value).padStart(2, "0");
+const reportTime = (date) => `${digits(date.getHours())}:${digits(date.getMinutes())}`;
+
+// Keep the date and time together across midnight, including month boundaries.
+function ReportLabel({ report }) {
+  const start = new Date(epoch(report.periodStart));
+  const end = new Date(epoch(report.periodEnd));
+  const endLabel = start.toDateString() === end.toDateString() ? reportTime(end) : dateFormat.format(end);
+  return <span className="nf-board-report-option ds-tnum">
+    <span className="nf-board-calendar">
+      <span>{start.getMonth() + 1}月</span><strong>{start.getDate()}</strong>
+    </span>
+    <span className="nf-board-report-text">
+      <span className="nf-board-report-title">
+        <strong>{reportType(report)}</strong>
+        <span>分析 {report.total || 0} 篇</span>
+        {report.unseen && <span className="nf-board-unread ds-tone-info">未读</span>}
+      </span>
+      <span className="nf-board-report-range">
+        <span>{reportTime(start)} –</span>
+        <span>{endLabel}</span>
+      </span>
+    </span>
+  </span>;
 }
 
 function ReportPicker({ reports, selected, busy, onChoose }) {
   return <section className="nf-board-history" aria-label="报告历史">
-    <Select fullWidth variant="secondary" value={selected || null} isDisabled={busy || !reports.length}
+    <Select fullWidth value={selected?.id || null} isDisabled={busy || !reports.length}
       placeholder={reports.length ? "选择一份报告" : "还没有已生成的报告"}
       onChange={(value) => { if (value) onChoose(String(value)); }}>
-      <Label>报告时间</Label>
-      <Select.Trigger id="nf-board-report-picker"><Select.Value /><Select.Indicator /></Select.Trigger>
+      <Label className="sr-only">报告时间</Label>
+      <Select.Trigger id="nf-board-report-picker">
+        <Select.Value>{selected ? () => <ReportLabel report={selected} /> : undefined}</Select.Value>
+        {reports.length > 0 && <span className="nf-board-switch" aria-hidden="true">
+          <span>切换</span><Select.Indicator />
+        </span>}
+      </Select.Trigger>
       <Select.Popover className="nf-board-report-popover">
-        <ListBox aria-label="历史报告">
-          {reports.map((report) => {
-            const label = `${report.kind === "today" ? "今日总览 · " : ""}${periodLabel(report)} · ${report.total || 0} 篇`;
-            return <ListBox.Item key={report.id} id={report.id} textValue={report.unseen ? `未读 · ${label}` : label}>
-              <span className="nf-board-report-option">
-                {report.unseen && <span className="nf-board-unread ds-tone-info">未读</span>}
-                {label}
-              </span><ListBox.ItemIndicator />
-            </ListBox.Item>;
-          })}
+        <ListBox aria-label="历史报告" items={reports}>
+          {(report) => <ListBox.Item id={report.id}
+            textValue={`${reportType(report)} ${reportDate(report.periodStart)} – ${reportDate(report.periodEnd)} · ${report.total || 0} 篇`}>
+            <ReportLabel report={report} /><ListBox.ItemIndicator />
+          </ListBox.Item>}
         </ListBox>
       </Select.Popover>
     </Select>
-    <p>报告自生成完成起保留 48 小时。</p>
   </section>;
 }
 
@@ -397,7 +421,7 @@ export default function BoardPage() {
   const headRef = useRef(null);
   const sourceRequest = useRef(0);
   const reportRequest = useRef(0);
-  const reports = history.reports.filter((report) => epoch(report.expiresAt) > now);
+  const reports = useMemo(() => history.reports.filter((report) => epoch(report.expiresAt) > now), [history.reports, now]);
   const selectedReport = reports.find((report) => report.id === state.reportId);
   const reportExpired = Number.isFinite(epoch(state.expiresAt)) && epoch(state.expiresAt) <= now;
   const isHistory = scope === "reports";
@@ -515,13 +539,9 @@ export default function BoardPage() {
       .catch((error) => setActionError(error.message || "时段报告暂时无法生成。"));
   };
   const title = isHistory ? "历史报告" : "今日看板";
-  const subheading = isHistory ? "最近 48 小时"
+  const subheading = isHistory ? `最近 48 小时 · ${reports.length} 份报告`
     : !done ? "" : working ? `当前版本 ${clock(state.at)}`
     : state.newAvailableCount > 0 ? `新增 ${state.newAvailableCount} 篇未读 · 可刷新` : `${clock(state.at)} 更新`;
-  const automatic = isHistory && <AutomaticReport
-    history={history} enabled={autoBoardEnabled !== false} aiReady={Boolean(aiApiKey?.trim())}
-    busy={choosing} onGenerate={() => runPending()} onRetry={() => runPending(true)}
-  />;
 
   return (
     <div className="main-content nf-board-layout flex">
@@ -572,14 +592,19 @@ export default function BoardPage() {
           </div>
         </div>
         <div ref={scrollRef} className="nf-board-scroll">
-          {isHistory && <ReportPicker reports={reports} selected={selectedReport?.id || ""} busy={choosing} onChoose={chooseReport} />}
-          {automatic}
+          {isHistory && <div className="nf-board-archive">
+            <ReportPicker reports={reports} selected={selectedReport} busy={choosing} onChoose={chooseReport} />
+            <AutomaticReport
+              history={history} enabled={autoBoardEnabled !== false} aiReady={Boolean(aiApiKey?.trim())}
+              busy={choosing} onGenerate={() => runPending()} onRetry={() => runPending(true)}
+            />
+          </div>}
           {actionError && actionError !== history.job?.error && <p className="nf-board-inline-error" role="alert">{actionError}</p>}
           {isHistory && history.error && history.error !== actionError && history.error !== history.job?.error && <p className="nf-board-inline-error" role="alert">{history.error}</p>}
           {isHistory && history.status === "loading" && <p className="nf-board-status" role="status"><Spinner />正在读取报告历史…</p>}
           {isHistory && choosing && <p className="nf-board-status" role="status"><Spinner />正在打开报告…</p>}
           {isHistory && !choosing && !visible && history.status !== "loading" && <p className="nf-board-status" role="status">
-            {reportExpired ? "这份报告已超过 48 小时。请选择其他报告，或返回今日。" : reports.length ? "选择一份报告，查看这个时段的重点。" : "还没有已生成的报告，新增未读会在这里累计。"}
+            {reportExpired ? "这份报告已超过 48 小时。请选择其他报告，或返回今日。" : reports.length ? "选择一份报告，查看这个时段的重点。" : "生成的报告会在这里保留 48 小时。"}
           </p>}
           {!isHistory && state.status === "idle" && <p className="nf-board-status" role="status">正在读取今日报告…</p>}
           {!isHistory && state.status === "ready" && <section className="nf-board-start">
@@ -603,9 +628,6 @@ export default function BoardPage() {
           </div>}
           {!isHistory && state.status === "error" && <RawOutput raw={state.raw} />}
           {done && <>
-            {isHistory && <div className="nf-board-period">
-              <p>{reportDate(selectedReport.completedAt)} 生成 · {reportDate(state.expiresAt || selectedReport.expiresAt)} 到期</p>
-            </div>}
             {!isHistory && state.newCount > 0 && !working && <p className="nf-board-read-result">本次新增 {state.newCount} 篇文章</p>}
             <ReadAction state={state} working={working} count={includedCount} />
             {state.error && <p className="nf-board-inline-error" role="alert">更新失败：{state.error}</p>}
@@ -614,6 +636,10 @@ export default function BoardPage() {
               <Topics state={state} onOpen={openArticle} />
               <CompleteReport key={state.reportId || state.at} state={state} onOpen={openArticle} />
             </div>
+            {isHistory && <p className="nf-board-period ds-tnum">
+              <span>{reportDate(selectedReport.completedAt)} 生成</span>
+              <span>{reportDate(state.expiresAt || selectedReport.expiresAt)} 到期</span>
+            </p>}
           </>}
         </div>
       </div>

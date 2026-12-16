@@ -74,9 +74,10 @@ async function commitArticles(page, first, count) {
   }, { first, count });
 }
 
-async function seedReport(page, { id = "saved-overview", remaining = 48 * 60 * 60 * 1000, kind = "today", topicCount = 1 } = {}) {
-  await page.evaluate(async ({ id, remaining, kind, topicCount }) => {
+async function seedReport(page, { id = "saved-overview", remaining = 48 * 60 * 60 * 1000, kind = "today", topicCount = 1, endAtMidnight = false } = {}) {
+  await page.evaluate(async ({ id, remaining, kind, topicCount, endAtMidnight }) => {
     const at = Date.now() - 48 * 60 * 60 * 1000 + remaining;
+    const end = endAtMidnight ? new Date(at).setHours(0, 0, 0, 0) : at;
     const { saveBoardSnapshot } = await import("/src/toolbox/board/historyStore.js");
     const articles = Array.from({ length: topicCount + 1 }, (_, index) => ({
       id: 9001 + index,
@@ -92,9 +93,9 @@ async function seedReport(page, { id = "saved-overview", remaining = 48 * 60 * 6
       : "这是无标题的导语。\n\n" + topics.map((_, index) => `## ${["1. ", "2️⃣ "][index] || ""}已保存的文章 ${index + 1}\n这段内容来自报告保存的来源。[${index + 1}]`).join("\n\n");
     await saveBoardSnapshot({
       status: "done", reportId: id, kind, at, day: at - 3_600_000,
-      periodStart: at - 3_600_000, periodEnd: at, total: articles.length, topics, articles,
+      periodStart: end - 3_600_000, periodEnd: end, total: articles.length, topics, articles,
     }, digest);
-  }, { id, remaining, kind, topicCount });
+  }, { id, remaining, kind, topicCount, endAtMidnight });
 }
 
 const reportPicker = (page) => page.getByRole("region", { name: "报告历史" }).getByRole("button");
@@ -152,7 +153,8 @@ test("151 new unread items start a silent report, with later arrivals kept for t
   // Completion adds a report to the picker. Choosing it and reading its
   // written form both use storage, without resubmitting it to the provider.
   await chooseSavedReport(page, /151 篇/);
-  await expect(page.locator(".nf-board-summary")).toContainText("分析 151 篇");
+  await expect(reportPicker(page)).toContainText("分析 151 篇");
+  await expect(page.locator(".nf-board-summary")).toContainText("收录 1 篇");
   await expect(page.getByRole("tab", { name: /历史报告/ })).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-board-auto-count")).toContainText("已累计新增未读 10 篇");
   await page.getByRole("button", { name: "完整报告", exact: true }).click();
@@ -228,14 +230,14 @@ test("automatic reports can be disabled, and a failed manual report retries with
   await expect(page.locator(".nf-board-auto-count")).toContainText("已累计新增未读 12 篇");
   await expect(page.locator(".nf-board-auto-count")).toContainText("自动生成已关闭");
   await page.evaluate(() => { window.__intervalTest.fail = true; });
-  await page.getByRole("button", { name: "立即生成本时段" }).click();
+  await page.getByRole("button", { name: "生成时段报告" }).click();
   await expect(page.getByRole("button", { name: "重试生成" })).toBeVisible();
   await expect(page.locator(".nf-board-auto-status")).toContainText("这期报告尚未完成");
   await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
   await page.evaluate(() => { window.__intervalTest.fail = false; });
   await page.getByRole("button", { name: "重试生成" }).click();
   await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/board/historyStore.js")).reportHistory.get().reports.length)).toBe(2);
-  await expect(reportPicker(page)).toContainText("今日总览");
+  await expect(reportPicker(page)).toContainText("每日总览");
   await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
   const completed = await page.evaluate(async () => ({
     report: (await import("/src/toolbox/board/historyStore.js")).reportHistory.get().reports.find((report) => report.kind === "interval"),
@@ -245,7 +247,8 @@ test("automatic reports can be disabled, and a failed manual report retries with
   expect(completed.report).toMatchObject({ total: 12, includedCount: 1 });
   expect(completed.reads).toEqual([]);
   await chooseSavedReport(page, /12 篇/);
-  await expect(page.locator(".nf-board-summary")).toContainText("分析 12 篇");
+  await expect(reportPicker(page)).toContainText("分析 12 篇");
+  await expect(page.locator(".nf-board-summary")).toContainText("收录 1 篇");
   await page.getByRole("button", { name: "完整报告", exact: true }).click();
   await expect(page.locator(".nf-board-digest h4 > span:last-child")).toHaveText("本期重点");
   expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(completed.calls);
@@ -357,7 +360,7 @@ test("saved report menus follow the theme, fit large phone text, and keep readin
   await prepareIntervals(page);
   await commitArticles(page, 9001, 4);
   await seedReport(page, { remaining: 47 * 60 * 60 * 1000 });
-  await seedReport(page, { id: "saved-period", kind: "interval", topicCount: 3 });
+  await seedReport(page, { id: "saved-period", kind: "interval", topicCount: 3, endAtMidnight: true });
   await page.evaluate(() => { location.hash = "#/board"; });
   await expect(page).toHaveURL(`${PRODUCTION_URL}#/board`);
   await expect(page).toHaveTitle(/NextFlux/i);
@@ -371,6 +374,16 @@ test("saved report menus follow the theme, fit large phone text, and keep readin
   const picker = reportPicker(page);
   const complete = page.getByRole("button", { name: "完整报告", exact: true });
   await expect(picker).toHaveAccessibleName(/报告时间/);
+  await expect(picker).toContainText("时段报告");
+  await expect(picker.locator(".nf-board-calendar")).toBeVisible();
+  await expect(picker.locator(".nf-board-report-range")).toHaveText(/23:00.*\d{2}\/\d{2} 00:00/);
+  expect(await picker.evaluate((trigger) => {
+    const label = trigger.querySelector(".nf-board-switch > span").getBoundingClientRect();
+    const icon = trigger.querySelector(".select__indicator").getBoundingClientRect();
+    return label.width > 0 && icon.left >= label.right;
+  })).toBe(true);
+  await expect(page.locator(".nf-board-period")).toContainText(/生成.*到期/);
+  await expect(page.locator(".nf-board-summary")).not.toContainText("分析");
   await expect(complete).toHaveAttribute("aria-expanded", "false");
   await expect(page.locator(".nf-board-digest")).toHaveCount(0);
   const initialCalls = await page.evaluate(() => window.__intervalTest.messages.length);
@@ -440,18 +453,22 @@ test("saved report menus follow the theme, fit large phone text, and keep readin
       const style = getComputedStyle(element.closest(".nf-board-report-popover"));
       return {
         viewport: innerWidth, overflow: document.documentElement.scrollWidth > innerWidth + 1,
+        checkClear: [...element.querySelectorAll('[role="option"]')].every((row) =>
+          bounds(row.querySelector(".nf-board-report-option")).right <= bounds(row.querySelector(".list-box-item__indicator")).left),
+        picker: bounds(document.querySelector("#nf-board-report-picker")),
         menu: bounds(element), options: [...element.querySelectorAll('[role="option"]')].map(bounds),
         tabs: [...document.querySelectorAll('.nf-board-navigation [role="tab"]')].map(bounds),
         background: style.backgroundColor, backdropFilter: style.backdropFilter, opacity: style.opacity,
       };
     });
     expect(layout.overflow).toBe(false);
-    for (const item of [layout.menu, ...layout.options, ...layout.tabs]) {
+    expect(layout.checkClear).toBe(true);
+    for (const item of [layout.picker, layout.menu, ...layout.options, ...layout.tabs]) {
       expect(item.left).toBeGreaterThanOrEqual(0);
       expect(item.right).toBeLessThanOrEqual(layout.viewport);
       expect(item.overflow).toBe(false);
     }
-    for (const tab of layout.tabs) expect(tab.height).toBeGreaterThanOrEqual(44);
+    for (const control of [layout.picker, ...layout.options, ...layout.tabs]) expect(control.height).toBeGreaterThanOrEqual(44);
     backgrounds[view.name] = layout.background;
     menuStyles[view.name] = { background: layout.background, backdropFilter: layout.backdropFilter, opacity: layout.opacity };
     await page.screenshot({ path: testInfo.outputPath(`history-${view.name}.png`), fullPage: false });
