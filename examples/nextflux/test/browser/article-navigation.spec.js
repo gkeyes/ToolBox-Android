@@ -174,6 +174,24 @@ test("article length appears beside the date and follows the displayed body", as
   await expect(badge).toHaveText(formatted);
 });
 
+test("mixed Chinese reader titles use the available line width", async ({ page }) => {
+  await openArticle(page);
+  const title = "大半夜睡觉的时候脑子灵光一闪，给 BoxJs 支持了一下 MCP，提示词如下";
+  await page.evaluate(value => window.navigationFixture.setTitle(value), title);
+  const header = page.locator(".article-scroll-area .article-title");
+  await expect(header).toHaveText(title);
+  const firstLineFits = await header.evaluate(el => {
+    // Reproduce the narrow reading column independently of device scale.
+    el.style.width = "10.9em";
+    const text = el.querySelector(".nextflux-article-title-link").firstChild;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 10);
+    return range.getClientRects().length === 1;
+  });
+  expect(firstLineFits).toBe(true);
+});
+
 test("a narrow reader shows the entire unique RSS title and only clamps a repeated title", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await openArticle(page);

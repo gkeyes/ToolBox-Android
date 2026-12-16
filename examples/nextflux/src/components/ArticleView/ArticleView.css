@@ -339,7 +339,8 @@ div.force-dark-code-theme .shiki span {
   font-weight: 500;
 }
 .nextflux-article-header .article-title {
-  text-wrap: balance;
+  /* Use the reading column without balancing every line of a long headline. */
+  text-wrap: pretty;
   margin-block: .5rem .4rem;
   line-height: 1.25;
   font-weight: 700;
