@@ -5,6 +5,7 @@ import { Button, Modal, Spinner, Tooltip } from "@heroui/react";
 import { RotateCcw, Square } from "lucide-react";
 import { AISummaryIcon as Sparkles } from "@/components/ui/icons.jsx";
 import { aiSummaries } from "@/stores/aiStore.js";
+import { settingsState } from "@/stores/settingsStore.js";
 import { renderSummaryMarkdown } from "@/toolbox/summary-markdown.mjs";
 import { useReaderOverlayRef } from "@/components/ui/ReaderPaneContext.jsx";
 import { ArticleSpeechBar } from "./ArticleSpeech.jsx";
@@ -12,7 +13,10 @@ import "./AISummary.css";
 
 // Reuse the speech surface inside the existing accessible Modal primitive.
 // Its portal keeps summaries out of article layouts and passive previews.
+const summarySize = computed(settingsState, (settings) => settings.summaryFontSize ?? 15);
+
 export default function AISummary({ article, onClose, onGenerate, onStop }) {
+  const fontSize = useStore(summarySize);
   const overlayRef = useReaderOverlayRef();
   // WebView can retarget a tap just outside a rounded edge to the dialog
   // and even move the synthetic click coordinates inside it. Check the
@@ -73,7 +77,7 @@ export default function AISummary({ article, onClose, onGenerate, onStop }) {
                 <Spinner size="sm" color="current" /><span>正在生成摘要…</span>
               </div>}
               {state?.error && <p className="ds-banner ds-tone-danger" role="alert">{state.error}</p>}
-              {fullText && <div className="nextflux-summary-text">{formatted}</div>}
+              {fullText && <div className="nextflux-summary-text" style={{ fontSize: `${fontSize / 16}rem` }}>{formatted}</div>}
               {!state?.loading && !state?.error && !fullText && <p className="nextflux-summary-empty">点击生成按钮，提炼这篇文章的要点。</p>}
             </Modal.Body>
           </div>

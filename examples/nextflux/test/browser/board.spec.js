@@ -786,3 +786,23 @@ test("AI shortcuts align and retain the catalog only for the same connection", a
   await dialog.getByRole("textbox", { name: "Base URL" }).fill("https://example.test/v1");
   await expect(picker).toHaveCount(0);
 });
+
+test("summary font slider persists separately from the model and article size", async ({ page }) => {
+  await prepareBoard(page, { persistStorage: true });
+  const size = () => page.evaluate(async () => {
+    const { summaryFontSize, fontSize } = (await import("/src/stores/settingsStore.js")).settingsState.get();
+    return [summaryFontSize, fontSize];
+  });
+  const [initial, articleSize] = await size();
+  expect(initial).toBe(15);
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  const dialog = page.locator(".nf-settings-sheet");
+  await dialog.getByRole("button", { name: /AI/ }).first().click();
+  const slider = dialog.getByRole("slider", { name: /摘要字号/ });
+  await slider.press("End");
+  await expect.poll(size).toEqual([24, articleSize]);
+  await expect.poll(() => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).summaryFontSize)).toBe(24);
+  await page.reload();
+  await expect(page.locator(".nf-board-card h3")).toBeVisible();
+  expect(await size()).toEqual([24, articleSize]);
+});

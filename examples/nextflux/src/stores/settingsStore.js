@@ -30,6 +30,7 @@ const defaultValue = {
   showFavicon: true,
   titleLines: 2,
   textPreviewLines: 2,
+  summaryFontSize: 15,
   listFontScale: 1, // 文章列表字号倍数（0.85–1.3）
   feedFontScale: 1, // 订阅源列表（侧边栏）字号倍数（0.5–1.5）
   showReadingTime: true,
@@ -79,6 +80,8 @@ export function decodeSettings(str) {
   if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return { ...defaultValue };
   return {
     ...defaultValue, ...storedValue,
+    summaryFontSize: Number.isInteger(storedValue.summaryFontSize) && storedValue.summaryFontSize >= 12 && storedValue.summaryFontSize <= 24
+      ? storedValue.summaryFontSize : defaultValue.summaryFontSize,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
     aiApiProtocol: normalizeAiApiProtocol(storedValue.aiApiProtocol),
     aiContextWindow: normalizeAiContextWindow(storedValue.aiContextWindow),
@@ -93,6 +96,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
       if (key in defaultValue) {
         // Missing means auto. Keep upgraded preferences byte-compatible and
         // avoid a native write just from mounting the new default field.
+        if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
         if (key === "aiContextWindow" && value[key] === "auto") return acc;
         if (key === "aiApiProtocol" && value[key] === "chat-completions") return acc;

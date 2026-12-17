@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { ItemWrapper, MenuRow, SwitchItem } from "@/components/ui/settingItem.jsx";
+import { ItemWrapper, MenuRow, SliderItem, SwitchItem } from "@/components/ui/settingItem.jsx";
 import { AI_CONTEXT_OPTIONS, normalizeAiContextWindow, resolveAiContextWindow } from "@/toolbox/ai-context.mjs";
 import { MAX_AI_PROFILES, newAiProfile, profilesFromSettings, removeProfile, saveProfile } from "@/toolbox/ai-profiles.mjs";
 import { assertAiUrl, listAiModels } from "@/toolbox/ai-network.js";
@@ -356,6 +356,10 @@ export default function AI({ visible = true }) {
         </div> : <Button variant="ghost" className="nf-set-row nf-set-action" data-tone="danger" isDisabled={saving}
           onPress={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> 删除当前配置</Button>}
       </ItemWrapper>}
+      <ItemWrapper title="AI 摘要">
+        <SliderItem label="摘要字号" settingName="summaryFontSize" settingValue={settings.summaryFontSize ?? 15}
+          min={12} max={24} step={1} description="仅调整摘要内容，默认 15，松手后自动保存" />
+      </ItemWrapper>
       <ReportSettings enabled={settings.autoBoardEnabled !== false} />
     </>
   );

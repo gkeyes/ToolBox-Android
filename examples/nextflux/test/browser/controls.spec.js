@@ -1595,3 +1595,16 @@ test("summary keeps inside taps and dismisses across the entire outside area", a
     }
   }
 });
+
+test("summary size updates an open result independently of the dialog heading", async ({ page }) => {
+  await open(page, 320);
+  const dialog = await openSummary(page);
+  const text = dialog.locator(".nextflux-summary-text");
+  await expect(text).toHaveCSS("font-size", "15px");
+  const heading = dialog.locator(".nextflux-summary-heading");
+  const before = await heading.evaluate((el) => getComputedStyle(el).fontSize);
+  await page.evaluate(() => window.controlsFixture.setSummarySize(24));
+  await expect(text).toHaveCSS("font-size", "24px");
+  await expect(heading).toHaveCSS("font-size", before);
+  await expect(dialog).toBeVisible();
+});

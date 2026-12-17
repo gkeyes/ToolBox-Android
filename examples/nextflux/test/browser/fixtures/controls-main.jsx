@@ -46,6 +46,7 @@ function ControlsFixture() {
 
   useEffect(() => {
     window.controlsFixture = {
+      setSummarySize: (summaryFontSize) => settingsState.set({ ...settingsState.get(), summaryFontSize }),
       // Real app settings/speech stores used by the production speech controller.
       speech: {
         configure: () => appSettings.set({ ...appSettings.get(), speechApiKey: "fixture-speech-key", speechRegion: "global", speechPrefetch: false }),
