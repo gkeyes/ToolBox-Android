@@ -3,7 +3,7 @@ import { computed } from "nanostores";
 import { useStore } from "@nanostores/react";
 import { useLocation, useNavigate, useNavigationType, useParams } from "react-router";
 import { Button, Label, ListBox, Select, Tabs, cn } from "@heroui/react";
-import { CheckCheck, ChevronDown, RefreshCw } from "lucide-react";
+import { BookOpen, CheckCheck, ChevronDown, Clock, LayoutGrid, List, RefreshCw, Sparkles } from "lucide-react";
 import { SidebarTrigger } from "@/components/ui/sidebar.jsx";
 import ArticleView from "@/components/ArticleView/ArticleView.jsx";
 import CustomModal from "@/components/ui/CustomModal.jsx";
@@ -15,6 +15,7 @@ import { generatePendingReport, initializeBoardHistory, markBoardReportSeen, rep
 import { boardArticleIds, digestArticleNumbers, parseDigest } from "@/toolbox/board/board.mjs";
 import { runtimeForeground } from "@/toolbox/foreground.js";
 import { openInBrowser } from "@/toolbox/actions.js";
+import { getPreference, setPreference } from "@/toolbox/preferences.js";
 import { registerBackHandler } from "@/toolbox/systemBack.js";
 import "@/toolbox/board/board.css";
 
@@ -90,20 +91,346 @@ function ArticleChips({ ids, articles, onOpen }) {
   );
 }
 
-function Topics({ state, onOpen }) {
-  const fresh = new Set(state.freshIds || []);
-  return state.topics.map((topic, index) => (
-    <section key={index} className="nf-board-card">
-      <div className="nf-board-card-head">
-        <span className="nf-board-rank" data-rank={index + 1}>{index + 1}</span>
-        <h3>{titleWithoutOrdinal(topic.title)}</h3>
-        {fresh.size > 0 && topic.articles.some((n) => fresh.has(state.articles[n - 1]?.id)) && <span className="nf-board-new" aria-label="有新文章">新</span>}
-        <span className="nf-board-row-count">{topic.articles.length} 篇</span>
+const SIGNAL_META = {
+  breaking: { label: "突发", tone: "breaking" },
+  milestone: { label: "里程碑", tone: "milestone" },
+  deep: { label: "深度", tone: "deep" },
+  trend: { label: "趋势", tone: "trend" },
+  watch: { label: "关注", tone: "watch" },
+};
+
+const IMPORTANCE_META = {
+  5: { label: "必读", tone: "critical" },
+  4: { label: "重要", tone: "high" },
+  3: { label: "关注", tone: "medium" },
+  2: { label: "一般", tone: "low" },
+  1: { label: "参考", tone: "low" },
+};
+
+const VIEW_MODES = [
+  { id: "editorial", label: "画报", Icon: LayoutGrid },
+  { id: "brief", label: "简报", Icon: List },
+  { id: "timeline", label: "脉络", Icon: Clock },
+];
+const VIEW_MODE_KEY = "boardViewMode";
+const VALID_VIEW_MODES = new Set(VIEW_MODES.map((mode) => mode.id));
+
+function readSavedViewMode() {
+  try {
+    const saved = getPreference(VIEW_MODE_KEY);
+    return saved && VALID_VIEW_MODES.has(saved) ? saved : "editorial";
+  } catch {
+    return "editorial";
+  }
+}
+
+function saveViewMode(mode) {
+  try {
+    setPreference(VIEW_MODE_KEY, mode);
+  } catch { /* ignore storage restrictions */ }
+}
+
+function topicTimestamp(topic, articles) {
+  let latest = 0;
+  for (const n of topic.articles || []) {
+    const article = articles[n - 1];
+    if (!article) continue;
+    const at = Math.max(epoch(article.published_at) || 0, epoch(article.created_at) || 0);
+    if (at > latest) latest = at;
+  }
+  return latest;
+}
+
+function ImportanceMeter({ importance }) {
+  const meta = IMPORTANCE_META[importance];
+  if (!meta) return null;
+  return (
+    <span className={cn("nf-board-importance", `is-${meta.tone}`)} aria-label={`重要度 ${importance} 级，${meta.label}`}>
+      <span className="nf-board-meter" aria-hidden="true">
+        {[1, 2, 3, 4, 5].map((bar) => (
+          <span key={bar} className={cn("nf-board-meter-bar", bar <= importance && "is-on")} />
+        ))}
+      </span>
+      <span>{meta.label}</span>
+    </span>
+  );
+}
+
+function TopicMetaBadges({ topic }) {
+  const signal = topic.signal ? SIGNAL_META[topic.signal] : null;
+  const singleSourceScoop = (topic.importance ?? 0) >= 4 && topic.articles.length <= 2;
+  if (!topic.importance && !signal && !topic.category && !singleSourceScoop) return null;
+  return (
+    <div className="nf-board-meta-row">
+      {topic.importance && <ImportanceMeter importance={topic.importance} />}
+      {signal && <span className={cn("nf-board-pill", `is-signal-${signal.tone}`)}>{signal.label}</span>}
+      {topic.category && <span className="nf-board-pill is-category">{topic.category}</span>}
+      {singleSourceScoop && <span className="nf-board-pill is-scoop" title="按事件重要度而非文章数量入选"><Sparkles size={11} aria-hidden="true" />精选信号</span>}
+    </div>
+  );
+}
+
+function BoardPresentationBar({ topics, viewMode, onViewMode, selectedCategory, onSelectCategory }) {
+  const categories = useMemo(() => {
+    const counts = new Map();
+    for (const topic of topics) {
+      if (topic.category) counts.set(topic.category, (counts.get(topic.category) || 0) + 1);
+    }
+    return [...counts.entries()];
+  }, [topics]);
+
+  const distribution = useMemo(() => {
+    let critical = 0;
+    let high = 0;
+    let other = 0;
+    for (const topic of topics) {
+      if (topic.importance === 5) critical += 1;
+      else if (topic.importance === 4) high += 1;
+      else if (topic.importance) other += 1;
+    }
+    return { critical, high, other, hasScores: critical + high + other > 0 };
+  }, [topics]);
+
+  return (
+    <div className="nf-board-presentation">
+      <div className="nf-board-toolbar-row">
+        <div className="nf-board-view-switch" role="group" aria-label="看板视图形式">
+          {VIEW_MODES.map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              className={cn("nf-board-view-btn", viewMode === id && "is-active")}
+              aria-pressed={viewMode === id}
+              onClick={() => onViewMode(id)}
+            >
+              <Icon size={14} aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+        </div>
+        {distribution.hasScores && (
+          <div className="nf-board-signal-stats ds-tnum" aria-label="重要度分布">
+            {distribution.critical > 0 && <span className="nf-board-stat-dot is-critical">必读 {distribution.critical}</span>}
+            {distribution.high > 0 && <span className="nf-board-stat-dot is-high">重要 {distribution.high}</span>}
+            {distribution.other > 0 && <span className="nf-board-stat-dot is-medium">关注 {distribution.other}</span>}
+          </div>
+        )}
       </div>
-      {(topic.summary || topic.gist) && <p>{topic.summary || topic.gist}</p>}
-      <ArticleChips key={state.reportId || state.at} ids={topic.articles} articles={state.articles} onOpen={onOpen} />
-    </section>
-  ));
+      {categories.length >= 2 && (
+        <div className="nf-board-category-bar" role="group" aria-label="按分类筛选主题">
+          <button
+            type="button"
+            className={cn("nf-board-cat-chip", !selectedCategory && "is-active")}
+            aria-pressed={!selectedCategory}
+            onClick={() => onSelectCategory("")}
+          >
+            全部 {topics.length}
+          </button>
+          {categories.map(([cat, count]) => (
+            <button
+              key={cat}
+              type="button"
+              className={cn("nf-board-cat-chip", selectedCategory === cat && "is-active")}
+              aria-pressed={selectedCategory === cat}
+              onClick={() => onSelectCategory(selectedCategory === cat ? "" : cat)}
+            >
+              {cat} {count}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Topics({ state, topics, onOpen }) {
+  const fresh = new Set(state.freshIds || []);
+  return topics.map(({ topic, rank }) => {
+    const isLead = rank === 1 && ((topic.importance ?? 0) >= 4 || Boolean(topic.keyPoints?.length || topic.importanceReason));
+    const showGistCallout = Boolean(topic.gist && topic.summary && topic.gist !== topic.summary);
+    return (
+      <section
+        key={rank}
+        className={cn("nf-board-card", isLead && "is-lead")}
+        data-importance={topic.importance || undefined}
+      >
+        <div className="nf-board-card-head">
+          <span className="nf-board-rank" data-rank={rank}>{rank}</span>
+          <h3>{titleWithoutOrdinal(topic.title)}</h3>
+          {fresh.size > 0 && topic.articles.some((n) => fresh.has(state.articles[n - 1]?.id)) && <span className="nf-board-new" aria-label="有新文章">新</span>}
+          <span className="nf-board-row-count">{topic.articles.length} 篇</span>
+        </div>
+        <TopicMetaBadges topic={topic} />
+        {showGistCallout && <p className="nf-board-gist">{topic.gist}</p>}
+        {(topic.summary || topic.gist) && <p>{topic.summary || topic.gist}</p>}
+        {topic.keyPoints?.length > 0 && (
+          <ul className="nf-board-keypoints">
+            {topic.keyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
+          </ul>
+        )}
+        {topic.importanceReason && (
+          <p className="nf-board-reason">入选理由：{topic.importanceReason}</p>
+        )}
+        <ArticleChips key={state.reportId || state.at} ids={topic.articles} articles={state.articles} onOpen={onOpen} />
+      </section>
+    );
+  });
+}
+
+function BriefTopicRow({ state, topic, rank, fresh, onOpen }) {
+  const [expanded, setExpanded] = useState(false);
+  const meta = IMPORTANCE_META[topic.importance];
+  return (
+    <article className="nf-board-brief-item" data-importance={topic.importance || undefined}>
+      <button
+        type="button"
+        className="nf-board-brief-trigger"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
+        <span className="nf-board-rank" data-rank={rank}>{rank}</span>
+        <span className="nf-board-brief-main">
+          <span className="nf-board-brief-title-row">
+            <strong>{titleWithoutOrdinal(topic.title)}</strong>
+            {meta && <span className={cn("nf-board-brief-level", `is-${meta.tone}`)}>{meta.label}</span>}
+            {topic.category && <span className="nf-board-pill is-category">{topic.category}</span>}
+            {fresh.size > 0 && topic.articles.some((n) => fresh.has(state.articles[n - 1]?.id)) && <span className="nf-board-new" aria-label="有新文章">新</span>}
+          </span>
+          {(topic.gist || topic.summary) && <span className="nf-board-brief-gist">{topic.gist || topic.summary}</span>}
+        </span>
+        <span className="nf-board-brief-right">
+          <span className="nf-board-row-count">{topic.articles.length} 篇</span>
+          <ChevronDown size={15} className={cn("shrink-0", expanded && "rotate-180")} aria-hidden="true" />
+        </span>
+      </button>
+      {expanded && (
+        <div className="nf-board-brief-detail">
+          <TopicMetaBadges topic={topic} />
+          {topic.summary && <p>{topic.summary}</p>}
+          {topic.keyPoints?.length > 0 && (
+            <ul className="nf-board-keypoints">
+              {topic.keyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
+            </ul>
+          )}
+          {topic.importanceReason && <p className="nf-board-reason">入选理由：{topic.importanceReason}</p>}
+          <ArticleChips key={state.reportId || state.at} ids={topic.articles} articles={state.articles} onOpen={onOpen} />
+        </div>
+      )}
+    </article>
+  );
+}
+
+function BriefTopics({ state, topics, onOpen }) {
+  const fresh = new Set(state.freshIds || []);
+  const scopeKey = state.reportId || state.at || "current";
+  return (
+    <div className="nf-board-brief-list">
+      {topics.map(({ topic, rank }) => (
+        <BriefTopicRow key={`${scopeKey}-${rank}`} state={state} topic={topic} rank={rank} fresh={fresh} onOpen={onOpen} />
+      ))}
+    </div>
+  );
+}
+
+function TimelineTopics({ state, topics, onOpen }) {
+  const fresh = new Set(state.freshIds || []);
+  const ordered = useMemo(() => [...topics]
+    .map((entry) => ({ ...entry, at: topicTimestamp(entry.topic, state.articles) }))
+    .sort((a, b) => b.at - a.at || a.rank - b.rank), [topics, state.articles]);
+  const multiDay = useMemo(() => {
+    if (state.historical || state.kind === "interval") return true;
+    const days = new Set(ordered.filter((e) => e.at > 0).map((e) => new Date(e.at).toDateString()));
+    return days.size > 1;
+  }, [ordered, state.historical, state.kind]);
+
+  return (
+    <ol className="nf-board-timeline">
+      {ordered.map(({ topic, rank, at }) => {
+        const meta = IMPORTANCE_META[topic.importance];
+        const timeLabel = at > 0
+          ? (multiDay ? reportDate(at) : clock(at))
+          : (state.historical ? "时间未知" : "今日");
+        return (
+          <li key={rank} className="nf-board-timeline-item" data-importance={topic.importance || undefined}>
+            <div className="nf-board-timeline-rail" aria-hidden="true">
+              <span className={cn("nf-board-timeline-dot", meta && `is-${meta.tone}`)} />
+              <span className="nf-board-timeline-line" />
+            </div>
+            <section className="nf-board-card nf-board-timeline-card">
+              <div className="nf-board-timeline-time ds-tnum">
+                <span>{timeLabel}</span>
+              </div>
+              <div className="nf-board-card-head">
+                <span className="nf-board-rank" data-rank={rank}>{rank}</span>
+                <h3>{titleWithoutOrdinal(topic.title)}</h3>
+                {fresh.size > 0 && topic.articles.some((n) => fresh.has(state.articles[n - 1]?.id)) && <span className="nf-board-new" aria-label="有新文章">新</span>}
+                <span className="nf-board-row-count">{topic.articles.length} 篇</span>
+              </div>
+              <TopicMetaBadges topic={topic} />
+              {(topic.summary || topic.gist) && <p>{topic.summary || topic.gist}</p>}
+              {topic.keyPoints?.length > 0 && (
+                <ul className="nf-board-keypoints">
+                  {topic.keyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
+                </ul>
+              )}
+              {topic.importanceReason && <p className="nf-board-reason">入选理由：{topic.importanceReason}</p>}
+              <ArticleChips key={state.reportId || state.at} ids={topic.articles} articles={state.articles} onOpen={onOpen} />
+            </section>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function DigestParts({ parts, articles, onOpen }) {
+  return parts.map((part, at) => {
+    if ("text" in part) return part.text;
+    const article = articles[part.cite - 1];
+    if (!article) return null;
+    return <a key={at} className="nf-board-cite" href={`#/board/article/${article.id}`} title={article.title} onClick={(event) => onOpen(event, article)}>
+      {article.feedTitle || article.title || `#${part.cite}`}
+    </a>;
+  });
+}
+
+function DigestBlocks({ section, articles, onOpen }) {
+  const blocks = section.blocks?.length ? section.blocks : [{ type: "paragraph", parts: section.parts }];
+  const nodes = [];
+  let bullets = [];
+  const flushBullets = (key) => {
+    if (!bullets.length) return;
+    nodes.push(
+      <ul key={`ul-${key}`} className="nf-board-digest-list">
+        {bullets.map((item, idx) => (
+          <li key={idx}><DigestParts parts={item.parts} articles={articles} onOpen={onOpen} /></li>
+        ))}
+      </ul>
+    );
+    bullets = [];
+  };
+  blocks.forEach((block, idx) => {
+    if (block.type === "bullet") {
+      bullets.push(block);
+      return;
+    }
+    flushBullets(idx);
+    if (block.type === "quote") {
+      nodes.push(
+        <blockquote key={`q-${idx}`} className="nf-board-digest-quote">
+          <DigestParts parts={block.parts} articles={articles} onOpen={onOpen} />
+        </blockquote>
+      );
+    } else {
+      nodes.push(
+        <p key={`p-${idx}`}>
+          <DigestParts parts={block.parts} articles={articles} onOpen={onOpen} />
+        </p>
+      );
+    }
+  });
+  flushBullets("end");
+  return nodes;
 }
 
 function Digest({ state, onOpen }) {
@@ -119,7 +446,12 @@ function Digest({ state, onOpen }) {
   const speak = () => {
     const synth = window.speechSynthesis;
     if (speaking) { synth.cancel(); setSpeaking(false); return; }
-    const text = sections.map((section) => [section.title, section.parts.map((part) => part.text || "").join("")].join("。")).join("\n");
+    const text = sections.map((section) => {
+      const body = section.blocks?.length
+        ? section.blocks.map((block) => block.parts.map((part) => part.text || "").join("")).join("。")
+        : section.parts.map((part) => part.text || "").join("");
+      return [section.title, body].filter(Boolean).join("。");
+    }).join("\n");
     const utterance = new window.SpeechSynthesisUtterance(text);
     utterance.lang = "zh-CN";
     utterance.onend = () => setSpeaking(false);
@@ -129,28 +461,33 @@ function Digest({ state, onOpen }) {
     setSpeaking(true);
   };
   const minutes = Math.max(1, Math.round(written.text.replace(/\s+/g, "").length / 400));
+  const ftProgress = written.fullTextProgress;
+  const ftStats = written.fullTextStats;
+  const statusLabel = written.phase === "fulltext" && ftProgress?.total
+    ? `正在自动获取全文（${ftProgress.completed}/${ftProgress.total} 篇${ftProgress.fetched ? `，已抓取 ${ftProgress.fetched} 篇` : ""}）…`
+    : ftStats?.total
+      ? `已精读 ${ftStats.total} 篇原文${ftStats.fetched ? `（自动抓取 ${ftStats.fetched} 篇）` : ""}，正在整理报告…`
+      : "正在自动获取全文并整理报告…";
   return <>
-    {writing && !sections.length && <p className="nf-board-status" role="status"><Spinner />正在精读重点文章并整理报告…</p>}
+    {writing && !sections.length && <p className="nf-board-status" role="status"><Spinner />{statusLabel}</p>}
     {sections.length > 0 && <article className="nf-board-card nf-board-digest">
-      <p className="nf-board-digest-meta">根据看板收录的 {boardArticleIds(state.topics, state.articles).length} 篇文章与主题摘要写成{written.status === "done" ? ` · 约 ${minutes} 分钟读完` : ""}</p>
+      <p className="nf-board-digest-meta">
+        根据看板收录的 {boardArticleIds(state.topics, state.articles).length} 篇文章与主题摘要写成
+        {ftStats?.total > 0 && ` · 精读 ${ftStats.total} 篇全文${ftStats.fetched ? `（自动抓取 ${ftStats.fetched} 篇）` : ""}`}
+        {written.status === "done" ? ` · 约 ${minutes} 分钟读完` : ""}
+      </p>
       {sections.map((section, index) => {
         const number = section.title ? ++ordinal : 0;
         return (
           <section key={index}>
             {section.title && <h4><span className="nf-board-rank" data-rank={number}>{number}</span><span>{titleWithoutOrdinal(section.title)}</span></h4>}
-            <p>{section.parts.map((part, at) => {
-              if ("text" in part) return part.text;
-              const article = state.articles[part.cite - 1];
-              return <a key={at} className="nf-board-cite" href={`#/board/article/${article.id}`} title={article.title} onClick={(event) => onOpen(event, article)}>
-                {article.feedTitle || article.title || `#${part.cite}`}
-              </a>;
-            })}</p>
+            <DigestBlocks section={section} articles={state.articles} onOpen={onOpen} />
           </section>
         );
       })}
     </article>}
     {written.error && <p className="nf-board-inline-error" role="alert">{written.error}</p>}
-    {!writing && !written.text && written.status !== "error" && <p className="nf-board-status">智能模式会将重点文章的缓存正文发给 AI 生成报告。长文按需节选，缺少正文时使用预览。</p>}
+    {!writing && !written.text && written.status !== "error" && <p className="nf-board-status"><BookOpen size={16} className="shrink-0" aria-hidden="true" />自动获取重点文章全文（缓存不足时自动抓取网页全文）并生成结构化深度报告。</p>}
     <div className="nf-board-actions">
       {speechAvailable() && written.status === "done" && <Button variant="secondary" fullWidth onPress={speak}>{speaking ? "停止朗读" : "朗读"}</Button>}
       {/* While it writes, the same button starts it over: a stream that never
@@ -413,6 +750,14 @@ export default function BoardPage() {
   const location = useLocation();
   const navigationType = useNavigationType();
   const [scope, setScope] = useState("today");
+  const [viewMode, setViewMode] = useState(readSavedViewMode);
+  const updateViewMode = (next) => {
+    const mode = VALID_VIEW_MODES.has(next) ? next : "editorial";
+    if (mode === viewMode) return;
+    setViewMode(mode);
+    saveViewMode(mode);
+  };
+  const [selectedCategory, setSelectedCategory] = useState("");
   const [now, setNow] = useState(Date.now);
   const [choosing, setChoosing] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -429,6 +774,12 @@ export default function BoardPage() {
   const working = visible && (state.status === "loading" || state.updating);
   const done = visible && state.status === "done" && (isHistory || state.kind !== "interval");
   const includedCount = useMemo(() => boardArticleIds(state.topics, state.articles).length, [state.topics, state.articles]);
+  const rankedTopics = useMemo(() => {
+    const all = state.topics.map((topic, index) => ({ topic, rank: index + 1 }));
+    if (!selectedCategory) return all;
+    const filtered = all.filter(({ topic }) => topic.category === selectedCategory);
+    return filtered.length ? filtered : all;
+  }, [state.topics, selectedCategory]);
   const unseenCount = reports.filter((report) => report.unseen).length;
 
   const visibleUnreadId = foreground && !articleId && !choosing && done && selectedReport?.unseen
@@ -469,6 +820,7 @@ export default function BoardPage() {
   useEffect(() => {
     sourceRequest.current += 1;
     setSourcePreview(null);
+    setSelectedCategory("");
   }, [state.at, state.reportId, scope, reportExpired]);
   // Separate reading positions from tab changes, not from opening a source.
   const scrollRef = useRef(null);
@@ -633,7 +985,18 @@ export default function BoardPage() {
             {state.error && <p className="nf-board-inline-error" role="alert">更新失败：{state.error}</p>}
             {state.error && <RawOutput raw={state.raw} />}
             <div className="nf-board-cards">
-              <Topics state={state} onOpen={openArticle} />
+              <BoardPresentationBar
+                topics={state.topics}
+                viewMode={viewMode}
+                onViewMode={updateViewMode}
+                selectedCategory={selectedCategory}
+                onSelectCategory={setSelectedCategory}
+              />
+              {viewMode === "brief"
+                ? <BriefTopics state={state} topics={rankedTopics} onOpen={openArticle} />
+                : viewMode === "timeline"
+                  ? <TimelineTopics state={state} topics={rankedTopics} onOpen={openArticle} />
+                  : <Topics state={state} topics={rankedTopics} onOpen={openArticle} />}
               <CompleteReport key={state.reportId || state.at} state={state} onOpen={openArticle} />
             </div>
             {isHistory && <p className="nf-board-period ds-tnum">

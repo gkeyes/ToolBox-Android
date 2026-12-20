@@ -1,4 +1,4 @@
-import { loadBoardArticles, readBoardBody } from "./board-selection.js";
+import { clearBoardFullTextCache, loadBoardArticles, readBoardBody } from "./board-selection.js";
 import { atom } from "nanostores";
 import { settingsState } from "@/stores/settingsStore.js";
 import { authState } from "@/stores/authStore.js";
@@ -23,7 +23,8 @@ const EMPTY = {
 };
 export const board = atom({ ...EMPTY });
 // The written digest of the current board. status: idle | streaming | done | error.
-export const digest = atom({ status: "idle", text: "", error: "", boardAt: null });
+const DIGEST_EMPTY = { status: "idle", text: "", error: "", boardAt: null, phase: "idle", fullTextProgress: null, fullTextStats: null };
+export const digest = atom({ ...DIGEST_EMPTY });
 export const boardOpen = atom(false);
 // What the board run sent and what the AI is sending back, live, for the
 // page to show while it waits: { sent: [{ title, feedTitle }], skipped,
@@ -76,7 +77,7 @@ function publishToday(state) {
 }
 
 function clearTodayDigest() {
-  todayDigest = { status: "idle", text: "", error: "", boardAt: null };
+  todayDigest = { ...DIGEST_EMPTY };
   if (!board.get().historical) {
     stopDigest();
     digest.set(todayDigest);
@@ -234,7 +235,7 @@ function reportSnapshot(saved, historical = true) {
 }
 
 function reportDigest(saved) {
-  return { status: saved.digest ? "done" : "idle", text: saved.digest || "", error: "",
+  return { ...DIGEST_EMPTY, status: saved.digest ? "done" : "idle", phase: saved.digest ? "done" : "idle", text: saved.digest || "",
     boardAt: saved.digest ? saved.completedAt : null };
 }
 
@@ -284,7 +285,7 @@ export async function showTodayBoard() {
     stopDigest();
     board.set(todaySnapshot || { ...EMPTY });
     const saved = todayDigest;
-    digest.set(saved && saved.status !== "streaming" ? saved : { status: "idle", text: "", error: "", boardAt: null });
+    digest.set(saved && saved.status !== "streaming" ? saved : { ...DIGEST_EMPTY });
     if (!readRun) boardReadState.set({ ...READ_EMPTY });
   }
   if (!run && board.get().status === "idle") {
@@ -398,7 +399,7 @@ export async function writeDigest({ again = false } = {}) {
   const account = accountKey();
   const live = () => digestRun === controller && !controller.signal.aborted && accountKey() === account
     && board.get().articles === state.articles && board.get().at === state.at;
-  digest.set({ status: "streaming", text: "", error: "", boardAt: state.at });
+  digest.set({ ...DIGEST_EMPTY, status: "streaming", phase: "fulltext", boardAt: state.at });
   try {
     let text = "";
     const configuration = { ...settingsState.get() };
@@ -407,11 +408,19 @@ export async function writeDigest({ again = false } = {}) {
       policy: boardInputPolicy(configuration), readBody: readBoardBody, live,
       stream: (messages, options) => streamChat(messages, { ...options, configuration, sessionContext }),
       signal: controller.signal,
-      onChunk: (chunk) => { text += chunk; if (live()) digest.set({ ...digest.get(), text }); },
+      onProgress: (info) => {
+        if (!live()) return;
+        if (info.stage === "fulltext") {
+          digest.set({ ...digest.get(), phase: "fulltext", fullTextProgress: { completed: info.completed, total: info.total, fetched: info.fetched, cached: info.cached } });
+        } else if (info.stage === "writing") {
+          digest.set({ ...digest.get(), phase: "writing", fullTextStats: { total: info.total, fetched: info.fetched, cached: info.cached } });
+        }
+      },
+      onChunk: (chunk) => { text += chunk; if (live()) digest.set({ ...digest.get(), phase: "writing", text }); },
     });
     if (!live()) return;
     if (!text.trim()) throw new Error("AI 没有返回内容，请重新生成。");
-    digest.set({ ...digest.get(), status: "done" });
+    digest.set({ ...digest.get(), status: "done", phase: "done" });
     if (!state.historical) todayDigest = digest.get();
     const initialSave = snapshotSave?.at === state.at ? snapshotSave.promise : null;
     // Once the text is complete, saving belongs to this report rather than
@@ -429,7 +438,7 @@ export async function writeDigest({ again = false } = {}) {
     }
   } catch (error) {
     if (!live()) return;
-    digest.set({ ...digest.get(), status: "error", error: error?.message || "生成文章失败。" });
+    digest.set({ ...digest.get(), status: "error", phase: "error", error: error?.message || "生成文章失败。" });
   } finally {
     if (digestRun === controller) digestRun = null;
   }
@@ -446,7 +455,7 @@ export async function flushBoardWork() {
   const state = board.get().historical ? todaySnapshot : board.get();
   if (state?.status === "loading") publishToday({ ...state, status: "error", error: "今日总览生成已暂停，请重新生成。" });
   else if (state?.updating) publishToday({ ...state, updating: false, error: "今日总览更新已暂停，请重试。" });
-  if (digest.get().status === "streaming") digest.set({ ...digest.get(), status: "error", error: "文章生成已暂停，请重试。" });
+  if (digest.get().status === "streaming") digest.set({ ...digest.get(), status: "error", phase: "error", error: "文章生成已暂停，请重试。" });
   const results = await Promise.allSettled([...reportWrites]);
   const failed = results.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
@@ -458,9 +467,10 @@ function reset() {
   runPromise = null;
   runDay = null;
   stopDigest();
+  clearBoardFullTextCache();
   board.set({ ...EMPTY });
   boardStream.set(null);
-  digest.set({ status: "idle", text: "", error: "", boardAt: null });
+  digest.set({ ...DIGEST_EMPTY });
   readRun = null;
   selection += 1;
   todaySnapshot = null; todayDigest = null;

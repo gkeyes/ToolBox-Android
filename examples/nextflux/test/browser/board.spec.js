@@ -806,3 +806,214 @@ test("summary font slider persists separately from the model and article size", 
   await expect(page.locator(".nf-board-card h3")).toBeVisible();
   expect(await size()).toEqual([24, articleSize]);
 });
+
+test("refactored board ranks by importance, switches editorial/brief/timeline views, filters categories, and auto-fetches full text for digest", async ({ page }) => {
+  // All five entries, including the oldest at -5h, must fall on the same local day.
+  await page.clock.setFixedTime(await page.evaluate(() => new Date().setHours(12, 0, 0, 0)));
+  await page.setViewportSize({ width: 320, height: 640 });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await installNativeBoundary(page, {
+    auth: {
+      serverUrl: "https://miniflux.xiaochen.win", username: "board-test-user", password: "", userId: 7,
+      token: "fixed-synthetic-test-token", authType: "token",
+    },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", hideDuplicateArticles: false, markAsReadOnScroll: false, aiContextWindow: "1000000" },
+    cacheRoot: {
+      version: 3, revision: 1, account: { serverUrl: "https://miniflux.xiaochen.win", userId: "7" },
+      transaction: null, lastSyncTime: null,
+      tables: { articles: null, feeds: null, categories: null, feedIcons: null },
+    },
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const now = Date.now();
+    await db.addFeeds([{ id: 1, title: "深度科技", categoryId: 1, hide_globally: false }]);
+    await db.addArticles([
+      {
+        id: 101, feedId: 1, title: "重大安全漏洞独家披露",
+        content: "<p>简短摘要，点击阅读全文...</p>",
+        url: "https://example.test/scoop-101", status: "unread", starred: false,
+        published_at: new Date(now - 60_000).toISOString(), created_at: new Date(now - 60_000).toISOString(),
+      },
+      ...Array.from({ length: 4 }, (_, i) => ({
+        id: 102 + i, feedId: 1, title: `例行促销快讯 ${i + 1}`,
+        content: `<p>日常促销信息 ${i + 1}</p>`,
+        url: `https://example.test/promo-${i + 1}`, status: "unread", starred: false,
+        published_at: new Date(now - (i + 2) * 3_600_000).toISOString(), created_at: new Date(now - (i + 2) * 3_600_000).toISOString(),
+      })),
+    ]);
+    const state = window.__refactorTest = { fullTextFetches: 0, digestMessages: null, streams: new Map() };
+    const network = window.ToolBox.network;
+    const origReq = network.request;
+    network.request = async (payload) => {
+      const url = new URL(payload.url);
+      if (url.pathname === "/v1/entries/101/fetch-content") {
+        state.fullTextFetches += 1;
+        return {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ content: `<article><p>自动抓取的完整漏洞分析正文：影响全球数百万服务端节点，官方已发布紧急补丁 CVE-2026-4242。${"详细修复步骤与影响评估。".repeat(25)}</p></article>` }),
+        };
+      }
+      return origReq(payload);
+    };
+    network.openStream = async (payload) => {
+      const body = JSON.parse(payload.body);
+      const writing = body.messages[1].content.startsWith("主题");
+      const id = `refactor-${Date.now()}-${Math.random()}`;
+      if (writing) {
+        state.digestMessages = body.messages;
+        const reply = [
+          "## 重大安全漏洞独家披露",
+          "根据全文核实，CVE-2026-4242 影响数百万服务端节点 [1]。",
+          "- 官方已发布紧急补丁 [1]",
+          "> 建议运维团队今日内完成升级 [1]",
+        ].join("\n");
+        state.streams.set(id, `data: ${JSON.stringify({ choices: [{ delta: { content: reply }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+      } else {
+        // Deliberately return the 4-article low-importance topic FIRST to verify
+        // importance-based re-ranking promotes the 1-article critical scoop to #1.
+        const reply = JSON.stringify({
+          topics: [
+            {
+              title: "日常促销汇总", gist: "多条常规促销", summary: "四篇例行商品打折资讯。",
+              importance: 2, importanceReason: "常规促销，影响有限", category: "商业", signal: "watch",
+              articles: [2, 3, 4, 5],
+            },
+            {
+              title: "重大安全漏洞独家披露", gist: "零日漏洞需紧急修复", summary: "一手信源披露高危漏洞。",
+              importance: 5, importanceReason: "影响面广且需立即行动", category: "安全", signal: "breaking",
+              keyPoints: ["影响服务端核心组件", "需今日内升级补丁"],
+              articles: [1],
+            },
+          ],
+        });
+        state.streams.set(id, `data: ${JSON.stringify({ choices: [{ delta: { content: reply }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`);
+      }
+      return { status: 200, streamId: id };
+    };
+    network.readStream = async (id) => {
+      const data = state.streams.get(id) || "";
+      state.streams.delete(id);
+      return { data: new TextEncoder().encode(data), done: true };
+    };
+    network.cancelStream = async (id) => { state.streams.delete(id); };
+    location.hash = "#/board";
+  });
+
+  // 1. Verify importance-first ranking: 1-article critical scoop is rank #1.
+  await expect(page.locator(".nf-board-card h3").first()).toHaveText("重大安全漏洞独家披露");
+  await expect(page.locator(".nf-board-card").first()).toHaveClass(/is-lead/);
+  await expect(page.locator(".nf-board-card").first()).toContainText("必读");
+  await expect(page.locator(".nf-board-card").first()).toContainText("精选信号");
+  await expect(page.locator(".nf-board-card").first()).toContainText("入选理由：影响面广且需立即行动");
+
+  // 2. Verify category filtering & view mode switching (画报 -> 简报 -> 脉络).
+  await page.getByRole("button", { name: "安全 1" }).click();
+  await expect(page.locator(".nf-board-card")).toHaveCount(1);
+  await page.getByRole("button", { name: "全部 2" }).click();
+  await expect(page.locator(".nf-board-card")).toHaveCount(2);
+
+  await page.getByRole("button", { name: "简报" }).click();
+  await expect(page.locator(".nf-board-brief-item")).toHaveCount(2);
+  await page.locator(".nf-board-brief-trigger").first().click();
+  await expect(page.locator(".nf-board-brief-detail")).toContainText("影响服务端核心组件");
+
+  await page.getByRole("button", { name: "脉络" }).click();
+  await expect(page.locator(".nf-board-timeline-item")).toHaveCount(2);
+  await expect(page.locator(".nf-board-timeline-item").first()).toContainText("入选理由：影响面广且需立即行动");
+
+  // Verify viewMode persists via host-backed preferences across leaving and returning to #/board.
+  await expect.poll(() => page.evaluate(() => window.__startupNative.persistedPreferences()?.boardViewMode)).toBe("timeline");
+  await page.evaluate(() => { location.hash = "#/"; });
+  await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
+  await page.evaluate(() => { location.hash = "#/board"; });
+  await expect(page.locator(".nf-board-timeline-item")).toHaveCount(2);
+  await page.getByRole("button", { name: "画报" }).click();
+  await expect(page.locator(".nf-board-card").first()).toHaveClass(/is-lead/);
+  await expect.poll(() => page.evaluate(() => window.__startupNative.persistedPreferences()?.boardViewMode)).toBe("editorial");
+
+  // Verify no horizontal overflow at 320px width.
+  const overflow = await page.locator(".nf-board-scroll").evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(1);
+
+  // 3. Verify automatic full-text fetching + structured digest blocks (list & quote).
+  await page.getByRole("button", { name: "完整报告", exact: true }).click();
+  await page.getByRole("button", { name: "生成完整报告", exact: true }).click();
+  await expect(page.locator(".nf-board-digest")).toBeVisible();
+  await expect(page.locator(".nf-board-digest-list li")).toHaveCount(1);
+  await expect(page.locator(".nf-board-digest-quote")).toContainText("建议运维团队今日内完成升级");
+  await expect(page.locator(".nf-board-digest-meta")).toContainText("自动抓取 1 篇");
+  const testData = await page.evaluate(() => ({
+    fetches: window.__refactorTest.fullTextFetches,
+    digestPrompt: window.__refactorTest.digestMessages?.[1]?.content || "",
+  }));
+  expect(testData.fetches).toBeGreaterThanOrEqual(1);
+  expect(testData.digestPrompt).toContain("CVE-2026-4242");
+  expect(errors).toEqual([]);
+});
+
+test("board viewMode survives full page reload via host preferences when localStorage is blocked", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      get() { throw new DOMException("localStorage is disabled in stateless isolation mode", "SecurityError"); },
+    });
+  });
+  await installNativeBoundary(page, {
+    persistStorage: true,
+    auth: {
+      serverUrl: "https://miniflux.xiaochen.win", username: "board-reload-user", password: "", userId: 7,
+      token: "fixed-synthetic-test-token", authType: "token",
+    },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", hideDuplicateArticles: false, markAsReadOnScroll: false, aiContextWindow: "1000000" },
+    cacheRoot: {
+      version: 3, revision: 1, account: { serverUrl: "https://miniflux.xiaochen.win", userId: "7" },
+      transaction: null, lastSyncTime: null,
+      tables: { articles: null, feeds: null, categories: null, feedIcons: null },
+    },
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
+  await page.evaluate(async () => {
+    const { saveBoardSnapshot } = await import("/src/toolbox/board/historyStore.js");
+    const now = Date.now();
+    await saveBoardSnapshot({
+      status: "done",
+      reportId: "reload-viewmode-test",
+      kind: "today",
+      at: now,
+      day: now - 3_600_000,
+      periodStart: now - 3_600_000,
+      periodEnd: now,
+      total: 1,
+      articles: [{ id: 501, title: "持久化测试来源", feedTitle: "测试订阅", url: "https://example.test/501", text: "正文摘要" }],
+      topics: [{ title: "持久化测试主题", gist: "测试", summary: "验证重载后保留视图模式。", importance: 5, signal: "breaking", articles: [1] }],
+    }, "");
+    location.hash = "#/board";
+  });
+
+  // Switch to 历史报告 so the saved report renders without requiring a live AI stream,
+  // then switch viewMode to 脉络 and verify it persists across a full browser reload.
+  await page.getByRole("tab", { name: /历史报告/ }).click();
+  await expect(page.locator(".nf-board-card h3")).toHaveText("持久化测试主题");
+  await page.getByRole("button", { name: "脉络" }).click();
+  await expect(page.locator(".nf-board-timeline-item")).toHaveCount(1);
+  await expect.poll(() => page.evaluate(() => window.__startupNative.persistedPreferences()?.boardViewMode)).toBe("timeline");
+  await page.evaluate(() => window.__startupNative.flush());
+
+  // Full page reload: host-backed preferences must restore "timeline" even with localStorage blocked.
+  await page.reload();
+  await expect(page.getByRole("tab", { name: /历史报告/ })).toBeVisible();
+  await page.getByRole("tab", { name: /历史报告/ }).click();
+  await expect(page.getByRole("button", { name: "脉络" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".nf-board-timeline-item")).toHaveCount(1);
+  expect(errors).toEqual([]);
+});

@@ -81,6 +81,8 @@ function contextLimitError(reason) {
   return error;
 }
 
+const VALID_SIGNALS = new Set(["breaking", "milestone", "deep", "trend", "watch"]);
+
 function validTopics(topics, allowed) {
   if (!Array.isArray(topics)) return false;
   const seen = new Set();
@@ -89,6 +91,12 @@ function validTopics(topics, allowed) {
       || typeof topic.gist !== "string" || topic.gist.length > 80
       || typeof topic.summary !== "string" || topic.summary.length > 400
       || !Array.isArray(topic.articles) || !topic.articles.length) return false;
+    if (topic.importance !== undefined && (!Number.isInteger(topic.importance) || topic.importance < 1 || topic.importance > 5)) return false;
+    if (topic.importanceReason !== undefined && (typeof topic.importanceReason !== "string" || topic.importanceReason.length > 60)) return false;
+    if (topic.category !== undefined && (typeof topic.category !== "string" || topic.category.length > 16)) return false;
+    if (topic.signal !== undefined && (typeof topic.signal !== "string" || !VALID_SIGNALS.has(topic.signal))) return false;
+    if (topic.keyPoints !== undefined && (!Array.isArray(topic.keyPoints) || topic.keyPoints.length > 3
+      || topic.keyPoints.some((point) => typeof point !== "string" || !point || point.length > 80))) return false;
     return topic.articles.every((number) => {
       if (!positive(number) || !allowed.has(number) || seen.has(number)) return false;
       seen.add(number);

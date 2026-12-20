@@ -5,7 +5,8 @@ const PREFS_KEY = "nextflux.preferences.v1";
 const AI_KEY = "nextflux.ai-key.v1";
 const AI_PROFILES_KEY = "nextflux.ai-profiles.v1";
 const SPEECH_KEY = "nextflux.speech-key.v1";
-const KEYS = new Set(["settings", "theme", "categoryExpanded", "language"]);
+const KEYS = new Set(["settings", "theme", "categoryExpanded", "language", "boardViewMode"]);
+const PLAIN_STRING_KEYS = new Set(["language", "boardViewMode"]);
 const values = Object.create(null);
 let storage;
 let initialized;
@@ -120,7 +121,7 @@ export function initializePreferences(api = globalThis.ToolBox) {
     if (stored && typeof stored === "object" && !Array.isArray(stored)) {
       for (const key of KEYS) {
         if (typeof stored[key] !== "string") continue;
-        if (key !== "language") {
+        if (!PLAIN_STRING_KEYS.has(key)) {
           try {
             const parsed = JSON.parse(stored[key]);
             if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
