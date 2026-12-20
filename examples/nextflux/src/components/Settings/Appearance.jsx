@@ -1,4 +1,4 @@
-import { sidebarIconStyle as iconStyleOf } from "@/stores/settingsStore";
+import { sidebarIconStyle as iconStyleOf, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX } from "@/stores/settingsStore";
 import {
   ItemWrapper,
   SelItem,
@@ -19,6 +19,7 @@ import {
   ALargeSmall,
   SquareArrowUp,
   PanelLeft,
+  MoveHorizontal,
   SquareRoundCorner,
   Shapes,
 } from "lucide-react";
@@ -59,6 +60,21 @@ export default function Appearance() {
         />
       </ItemWrapper>
       <ItemWrapper title={t("settings.appearance.sidebar")}>
+        <SliderItem
+          {...field("listWidthScale", "settings.appearance.listWidth", PanelLeft, "blue")}
+          description={t("settings.appearance.listWidthDescription")}
+          min={0.8}
+          max={1.4}
+          step={0.05}
+          formatOptions={{ style: "percent" }}
+        />
+        <SliderItem
+          {...field("sidebarWidth", "settings.appearance.sidebarWidth", MoveHorizontal, "blue")}
+          description={t("settings.appearance.sidebarWidthHint")}
+          min={SIDEBAR_WIDTH_MIN}
+          max={SIDEBAR_WIDTH_MAX}
+          step={0.5}
+        />
         <SwitchItem
           {...field("floatingSidebar", "settings.appearance.floatingSidebar", PanelLeft)}
         />

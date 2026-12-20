@@ -1295,6 +1295,73 @@ test("portrait sync status stays above the list without changing its inset", asy
 });
 
 
+test("pinned feed width resizes its gap without changing the split scale or phone drawer", async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 800 });
+  await installNativeBoundary(page, {
+    auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, listWidthScale: 0.95 },
+    persistStorage: true,
+  });
+  await page.goto(PRODUCTION_URL);
+  const sizes = () => page.locator(".sidebar-desktop").evaluate(el =>
+    [el, el.lastElementChild, document.querySelector("main")].map(node => node.getBoundingClientRect().width));
+  await expect.poll(sizes).toEqual([256, 256, 864]);
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  await page.getByRole("button", { name: "外观" }).click();
+  const slider = page.getByRole("slider", { name: "订阅栏宽度" });
+  await slider.press("ArrowRight");
+  await expect.poll(sizes).toEqual([264, 264, 856]);
+  await slider.press("End");
+  const stored = () => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings));
+  await expect.poll(stored).toMatchObject({ sidebarWidth: 24, listWidthScale: 0.95 });
+  await page.reload();
+  await expect.poll(sizes).toEqual([384, 384, 736]);
+  await page.setViewportSize({ width: 400, height: 900 });
+  await expect(page.locator(".sidebar-mobile-panel")).toHaveCSS("width", "288px");
+});
+
+test("split list width persists, reserves the reader and leaves single-column phones unchanged", async ({ page }) => {
+  await page.setViewportSize({ width: 696, height: 970 });
+  await installNativeBoundary(page, {
+    auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true },
+    persistStorage: true,
+  });
+  await page.goto(PRODUCTION_URL);
+  const list = page.locator(".nextflux-reader-list-pane");
+  const width = () => list.evaluate(el => el.getBoundingClientRect().width);
+  const storedScale = () => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).listWidthScale);
+  await expect(list).toBeVisible();
+  await expect.poll(width).toBe(288);
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  await page.getByRole("button", { name: "外观" }).tap();
+  const slider = page.getByRole("slider", { name: "分栏列表宽度" });
+  await slider.press("ArrowLeft");
+  await expect.poll(storedScale).toBe(0.95);
+  await expect.poll(width).toBeCloseTo(273.6, 1);
+  await page.reload();
+  await expect(list).toBeVisible();
+  await expect.poll(width).toBeCloseTo(273.6, 1);
+  const setScale = value => page.evaluate(async v => {
+    const { updateSettings } = await import("/src/stores/settingsStore.js");
+    await updateSettings({ listWidthScale: v });
+  }, value);
+  await setScale(0.8);
+  await expect.poll(width).toBeCloseTo(230.4, 1);
+  const tabs = list.locator(".article-list-inline-tabs .tabs__list");
+  await expect.poll(() => tabs.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await setScale(1.4);
+  await expect.poll(width).toBe(696 - 350);
+  await page.setViewportSize({ width: 400, height: 900 });
+  await expect.poll(width).toBe(400);
+  await page.setViewportSize({ width: 970, height: 696 });
+  await expect.poll(width).toBeGreaterThan(350);
+  await setScale(1);
+  await expect.poll(storedScale).toBeUndefined();
+  await page.setViewportSize({ width: 696, height: 970 });
+  await expect.poll(width).toBe(288);
+});
+
 for (const width of [600, 696, 767]) {
   test(`inner portrait ${width}px keeps all filter labels visible`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

@@ -7,6 +7,9 @@ import { normalizeAiContextWindow } from "../toolbox/ai-context.mjs";
 import { projectAiProfiles, profilesFromSettings } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
 
+export const SIDEBAR_WIDTH_MIN = 12;
+export const SIDEBAR_WIDTH_MAX = 24;
+
 const defaultValue = {
   lineHeight: 1.8,
   fontSize: 16,
@@ -31,6 +34,7 @@ const defaultValue = {
   titleLines: 2,
   textPreviewLines: 2,
   summaryFontSize: 15,
+  listWidthScale: 1,
   listFontScale: 1, // 文章列表字号倍数（0.85–1.3）
   feedFontScale: 1, // 订阅源列表（侧边栏）字号倍数（0.5–1.5）
   showReadingTime: true,
@@ -46,6 +50,7 @@ const defaultValue = {
   interfaceFontSize: "16",
   showIndicator: true,
   floatingSidebar: false,
+  sidebarWidth: 16, // rem, pinned feeds only
   sidebarIconStyle: "a", // classic, a (日出), b (晨报), c (液态玻璃)
   aiProfileRecord: null,
   aiProfileUnavailable: false,
@@ -72,6 +77,11 @@ export function sidebarIconStyle(value) {
   return SIDEBAR_ICON_STYLES.includes(value) ? value : "a";
 }
 
+export function sidebarWidthRem(value) {
+  if (!Number.isFinite(value)) return defaultValue.sidebarWidth;
+  return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, value));
+}
+
 // A damaged stored value must not stop the app from starting: fall back to the
 // defaults for anything that is not a plain JSON object.
 export function decodeSettings(str) {
@@ -80,6 +90,9 @@ export function decodeSettings(str) {
   if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return { ...defaultValue };
   return {
     ...defaultValue, ...storedValue,
+    sidebarWidth: sidebarWidthRem(storedValue.sidebarWidth),
+    listWidthScale: Number.isFinite(storedValue.listWidthScale) && storedValue.listWidthScale >= 0.8 && storedValue.listWidthScale <= 1.4
+      ? storedValue.listWidthScale : defaultValue.listWidthScale,
     summaryFontSize: Number.isInteger(storedValue.summaryFontSize) && storedValue.summaryFontSize >= 12 && storedValue.summaryFontSize <= 24
       ? storedValue.summaryFontSize : defaultValue.summaryFontSize,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
@@ -96,6 +109,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
       if (key in defaultValue) {
         // Missing means auto. Keep upgraded preferences byte-compatible and
         // avoid a native write just from mounting the new default field.
+        if ((key === "listWidthScale" || key === "sidebarWidth") && value[key] === defaultValue[key]) return acc;
         if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
         if (key === "aiContextWindow" && value[key] === "auto") return acc;

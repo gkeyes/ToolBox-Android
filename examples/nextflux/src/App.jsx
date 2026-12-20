@@ -7,7 +7,7 @@ import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar.jsx";
 import FeedListSidebar from "@/components/FeedList/FeedListSidebar.jsx";
 import { authState } from "@/stores/authStore.js";
 import { startAutoSync, stopAutoSync } from "@/stores/syncStore.js";
-import { settingsState } from "@/stores/settingsStore.js";
+import { settingsState, sidebarWidthRem } from "@/stores/settingsStore.js";
 import { useStore } from "@nanostores/react";
 import AppModals from "@/components/AppModals.jsx";
 import { useHotkeys } from "@/hooks/useHotkeys.js";
@@ -17,7 +17,7 @@ import { useBorderRadius } from "@/hooks/useBorderRadius.js";
 import FontLoader from "@/components/FontLoader.jsx";
 import { useReducedMotionAttribute } from "@/design/motion.js";
 
-const viewSettings = selectSettings(settingsState, ["syncInterval", "reduceMotion"]);
+const viewSettings = selectSettings(settingsState, ["syncInterval", "reduceMotion", "listWidthScale", "sidebarWidth"]);
 
 // Router hooks re-render their caller on every route change; keep them in a
 // leaf that renders nothing instead of in App, which owns the whole layout.
@@ -27,7 +27,7 @@ function Hotkeys() {
 }
 
 function App() {
-  const { syncInterval, reduceMotion } = useStore(viewSettings);
+  const { syncInterval, reduceMotion, listWidthScale, sidebarWidth } = useStore(viewSettings);
   const [backgroundReady, setBackgroundReady] = useState(false);
   useEffect(() => {
     let mounted = true;
@@ -55,7 +55,10 @@ function App() {
   useReducedMotionAttribute(reduceMotion);
   useBorderRadius();
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{
+      "--sidebar-width": `min(${sidebarWidthRem(sidebarWidth)}rem, 100vw - 600px)`,
+      "--nf-list-width-scale": listWidthScale,
+    }}>
       <Hotkeys />
       <FontLoader />
       <FeedListSidebar />

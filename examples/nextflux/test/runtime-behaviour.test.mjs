@@ -146,6 +146,13 @@ test("settings decode falls back to defaults and slider commits share one write"
   assert.equal(defaults.fontSize, 16);
   assert.equal(decodeSettings("[1]").sortField, "published_at");
   assert.equal(decodeSettings(JSON.stringify({ fontSize: 20 })).fontSize, 20);
+  assert.equal(decodeSettings("{}").sidebarWidth, 16);
+  assert.equal(decodeSettings('{"sidebarWidth":null}').sidebarWidth, 16);
+  assert.equal(decodeSettings('{"sidebarWidth":-1}').sidebarWidth, 12);
+  assert.equal(decodeSettings('{"listWidthScale":5}').listWidthScale, 1);
+  assert.equal(decodeSettings(JSON.stringify({ sidebarWidth: 20 })).sidebarWidth, 20);
+  assert.equal(decodeSettings(JSON.stringify({ sidebarWidth: 99 })).sidebarWidth, 24);
+  assert.equal(decodeSettings(JSON.stringify({ sidebarWidth: "wide" })).sidebarWidth, 16);
 
   const writes = [];
   await initializePreferences({ storage: {

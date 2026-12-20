@@ -132,15 +132,18 @@
 }
 
 /* ---------- Reader toolbar: top bar + floating dock + "More" sheet ---------- */
-/* An unfolded portrait window needs a narrower list than the desktop's 18rem
-   minimum. Keep enough room for all six reader dock controls at 600px. The
-   board only opts in while an article is open, preserving its full-width home. */
+/* Scale the automatic list width only in split view. Keep room for the
+   article dock, including when the separate feed navigation is pinned. */
+@media (min-width: 600px) {
+  .nextflux-reader-list-pane {
+    --nf-list-base: clamp(18rem, 30%, 21rem);
+    width: clamp(224px, var(--nf-list-base) * var(--nf-list-width-scale, 1), 100% - 350px);
+    flex-shrink: 0;
+  }
+}
 @media (600px <= width < 768px) {
   .nextflux-reader-list-pane {
-    width: 36%;
-    min-width: 248px;
-    max-width: 276px;
-    flex-shrink: 0;
+    --nf-list-base: clamp(248px, 36%, 276px);
   }
   .nextflux-reader-list-pane .article-list-header.ds-topbar {
     gap: 4px;
@@ -500,11 +503,13 @@
    least 350px. Preserve the narrow fold's reading width and 44px target height. */
 @media (600px <= width < 768px) and (orientation: portrait) {
   .nextflux-reader-list-pane {
-    width: clamp(248px, 100% - 350px, 288px);
-    max-width: 288px;
+    --nf-list-base: clamp(248px, 100% - 350px, 288px);
   }
 }
-@media (min-width: 600px) and (orientation: portrait) {
+@media (min-width: 600px) {
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] {
+    container: list-header / inline-size;
+  }
   .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-header.ds-topbar {
     gap: 4px;
     padding-inline: 5px;
@@ -514,7 +519,7 @@
     padding-inline: 1px;
   }
   .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions .nextflux-toolbar-button {
-    --action-width: clamp(40px, 100vw - 600px, 44px);
+    --action-width: clamp(40px, 50cqw - 85px, 44px);
     flex: 0 0 var(--action-width);
     inline-size: var(--action-width);
     min-inline-size: var(--action-width);
@@ -527,5 +532,14 @@
     padding-inline: 2px;
     min-inline-size: 34px;
     block-size: 40px;
+  }
+}
+
+/* Give the filters their own row before the first tab would be clipped. */
+@container list-header (width < 248px) {
+  .article-list-header.ds-topbar { flex-wrap: wrap; }
+  .article-list-header .article-list-inline-tabs {
+    order: 1;
+    flex: 0 0 100%;
   }
 }
