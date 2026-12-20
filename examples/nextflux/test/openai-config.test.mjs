@@ -22,7 +22,7 @@ const A = { aiApiKey: "synthetic-key-a", aiBaseUrl: "https://a.example.test/v1",
 const B = { aiApiKey: "synthetic-key-b", aiBaseUrl: "https://b.example.test/compatible/v1", aiModel: "synthetic-small-model" };
 const messages = [{ role: "system", content: "分析给出的文章。" }, { role: "user", content: "合成测试文章。" }];
 
-function fixture(t) {
+function fixture(t, chunks = ["<thi", "nk>标签内", "推理</th", "ink>\n完成", "分析"]) {
   const previousWindow = globalThis.window;
   const previousSettings = globalThis.__openaiSettings;
   const requests = [];
@@ -30,7 +30,7 @@ function fixture(t) {
   const streams = new Map();
   const reply = [
     { choices: [{ delta: { reasoning_content: "服务端思考。" } }] },
-    ...["<thi", "nk>标签内", "推理</th", "ink>\n完成", "分析"].map((content) => ({ choices: [{ delta: { content } }] })),
+    ...chunks.map((content) => ({ choices: [{ delta: { content } }] })),
     { choices: [{ delta: {}, finish_reason: "stop" }] },
   ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") + "data: [DONE]\n\n";
   globalThis.window = { ToolBox: { network: {
@@ -186,4 +186,11 @@ test("Responses mode follows the captured profile for board and unsaved test req
   assert.deepEqual(JSON.parse(f.requests[1].body).input, [{ role: "user", content: "Reply only with OK." }]);
   assert.deepEqual(settingsState.get(), B);
   assert.equal(f.cancelled.length, 2);
+});
+
+test("stream tail preserves an incomplete literal tag without exposing unfinished thinking", async t => {
+  const literal = fixture(t, ["answer", "<thi"]);
+  assert.equal((await literal.run()).content, "answer<thi");
+  const hidden = fixture(t, ["ok<think>", "hidden</th"]);
+  assert.equal((await hidden.run()).content, "ok");
 });

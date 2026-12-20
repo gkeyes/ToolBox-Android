@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
@@ -19,6 +20,8 @@ import Indicator from "@/components/ArticleList/components/Indicator.jsx";
 import { cn } from "@heroui/react";
 import { toast } from "sonner";
 
+const viewSettings = selectSettings(settingsState, ["showUnreadByDefault", "sortDirection", "sortField", "showHiddenFeeds", "hideDuplicateArticles", "duplicateMatch", "showIndicator", "floatingSidebar", "articleListStyle", "listFontScale"]);
+
 const ArticleList = () => {
   const { feedId, categoryId } = useParams();
   const $filteredArticles = useStore(filteredArticles);
@@ -35,7 +38,7 @@ const ArticleList = () => {
     floatingSidebar,
     articleListStyle,
     listFontScale,
-  } = useStore(settingsState);
+  } = useStore(viewSettings);
   const virtuosoRef = useRef(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
 

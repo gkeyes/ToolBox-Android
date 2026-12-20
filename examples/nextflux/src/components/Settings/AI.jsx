@@ -182,7 +182,7 @@ export default function AI({ visible = true }) {
     ? contextCapacity === null
       ? "未识别模型，每次约 2.4 万字符"
       : `自动识别为 ${capacityLabel} tokens`
-    : `按 ${capacityLabel} tokens 估算看板输入`;
+    : `按 ${capacityLabel} tokens 估算摘要和看板输入`;
 
   const stop = useCallback(() => {
     operation.current?.controller.abort();

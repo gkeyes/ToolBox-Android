@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { initializeBackground } from "@/toolbox/background.js";
 import { Outlet } from "react-router";
 import "./App.css";
@@ -16,6 +17,8 @@ import { useBorderRadius } from "@/hooks/useBorderRadius.js";
 import FontLoader from "@/components/FontLoader.jsx";
 import { useReducedMotionAttribute } from "@/design/motion.js";
 
+const viewSettings = selectSettings(settingsState, ["syncInterval", "reduceMotion"]);
+
 // Router hooks re-render their caller on every route change; keep them in a
 // leaf that renders nothing instead of in App, which owns the whole layout.
 function Hotkeys() {
@@ -24,7 +27,7 @@ function Hotkeys() {
 }
 
 function App() {
-  const { syncInterval, reduceMotion } = useStore(settingsState);
+  const { syncInterval, reduceMotion } = useStore(viewSettings);
   const [backgroundReady, setBackgroundReady] = useState(false);
   useEffect(() => {
     let mounted = true;

@@ -814,6 +814,67 @@ test("touch settings draft and search composition survive portrait and landscape
   await expect(dialog).toHaveCount(0);
 });
 
+test("search recovers from query and pagination errors and returns to the selected article", async ({ page }) => {
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", username: "search-test", userId: 7, token: "test", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+  });
+  await page.route("**/src/db/storage.js*", async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace("const result = await readArticleQueryPage(query.queryId, page);", `
+      if (window.failSearchPage === page) {
+        window.failSearchPage = null;
+        throw new Error("synthetic search failure");
+      }
+      const result = await readArticleQueryPage(query.queryId, page);
+    `);
+    await route.fulfill({ response, body });
+  });
+  await page.goto(PRODUCTION_URL);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const syncedAt = "2026-01-01T00:00:00Z";
+    const token = await db.prepareArticleSync({ syncedAt });
+    const articles = Array.from({ length: 85 }, (_, index) => ({
+      id: index + 1, feedId: 1, title: "测试文章 " + (index + 1), status: "unread", starred: 0,
+      url: "https://example.test/" + index, content: "<p>正文</p>", enclosures: [{ url: "https://example.test/video.m3u8" }], published_at: syncedAt, changed_at: syncedAt,
+    }));
+    await db.stageArticleSync(token, articles);
+    await db.commitArticleSync(token, { feeds: [{ id: 1, title: "测试订阅" }], categories: [] });
+    (await import("/src/stores/modalStore.js")).searchDialogOpen.set(true);
+  });
+  const input = page.getByRole("textbox");
+  await page.evaluate(() => { window.failSearchPage = 1; });
+  await input.fill("测试文章");
+  const retry = page.getByRole("button", { name: "重试", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(page.getByText("无相关结果")).toHaveCount(0);
+  await retry.click();
+  const rows = page.locator(".search-result-row");
+  await expect(rows.first()).toBeVisible();
+  await page.evaluate(() => { window.failSearchPage = 2; });
+  const list = page.locator('[data-virtuoso-scroller="true"]').filter({ has: rows });
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect(retry).toBeVisible();
+  await expect(rows.first()).toBeAttached();
+  await retry.click();
+  const count = () => page.evaluate(async () => (await import("/src/stores/searchStore.js")).searchResults.get().length);
+  await expect.poll(count).toBe(80);
+  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await expect.poll(count).toBe(85);
+  const row = rows.last();
+  const title = await row.locator(".ds-body").innerText();
+  await row.click();
+  await expect(page).toHaveURL(/article\/\d+$/);
+  await expect(input).toBeHidden();
+  await expect(page.getByRole("button", { name: "播放视频", exact: true })).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("toolboxback", { cancelable: true })));
+  await expect(input).toHaveValue("测试文章");
+  await expect(page.locator(".search-result-row.is-selected .ds-body")).toHaveText(title);
+  await expect(page.locator(".search-result-row.is-selected")).toBeInViewport();
+});
+
 test("Chinese article search waits for composition, pages results, and replaces a previous query", async ({ page }) => {
   await installNativeBoundary(page, {
     auth: { serverUrl: "https://miniflux.xiaochen.win", username: "search-test", userId: 7, token: "test", authType: "token" },

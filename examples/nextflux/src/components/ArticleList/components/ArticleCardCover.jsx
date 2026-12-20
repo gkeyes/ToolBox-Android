@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useState } from "react";
 import { cn } from "@/lib/utils.js";
 import { settingsState } from "@/stores/settingsStore";
@@ -8,12 +9,14 @@ import {
 import { memo } from "react";
 import { useSafeImage } from "@/toolbox/media.js";
 
+const viewSettings = selectSettings(settingsState, ["cardImageSize"]);
+
 function ArticleCardCover({ imageUrl, imageSources }) {
   const sources = imageSources?.length ? imageSources : imageUrl;
   const { containerRef, url, error, onError, retry } = useSafeImage(sources);
   const [loadedUrl, setLoadedUrl] = useState(null);
   const loading = !url || loadedUrl !== url;
-  const { cardImageSize } = useStore(settingsState);
+  const { cardImageSize } = useStore(viewSettings);
 
   if (!imageUrl && !imageSources?.length) {
     return null;

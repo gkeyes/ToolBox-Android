@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { openListArticle, returnToList } from "@/lib/hashRoute.mjs";
 import ReaderToolbarButton from "./ReaderToolbarButton.jsx";
 import { shareText } from "@/toolbox/actions.js";
@@ -54,6 +55,8 @@ import {
 } from "@/stores/aiStore.js";
 import { summarizeArticleStream } from "@/api/openai.js";
 
+const viewSettings = selectSettings(settingsState, ["aiApiKey", "floatingSidebar"]);
+
 // Memoised: the bar takes no props, and ArticleView re-renders several times
 // while an article opens (load state, reading readiness), which re-rendered
 // all fourteen toolbar buttons and their tooltips each time.
@@ -70,7 +73,7 @@ function ActionButtons() {
     t($activeArticle?.shownOriginal ? "articleView.showSummary" : "articleView.getFullText");
   const [saveLoading, setSaveLoading] = useState(false);
   const $hasIntegrations = useStore(hasIntegrations);
-  const { aiApiKey, floatingSidebar } = useStore(settingsState);
+  const { aiApiKey, floatingSidebar } = useStore(viewSettings);
   const articleId = $activeArticle?.id;
   const summaryIndicator = useStore(useMemo(() => computed(aiSummaries, states => {
     const state = states[articleId];

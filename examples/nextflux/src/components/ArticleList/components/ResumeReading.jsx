@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router";
 import { useStore } from "@nanostores/react";
@@ -10,6 +11,8 @@ import { authState } from "@/stores/authStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { lastSync } from "@/stores/syncStore.js";
 
+const viewSettings = selectSettings(settingsState, ["rememberReading", "showHiddenFeeds"]);
+
 const lookup = async (id, hidden) => (await getCachedArticleMetadata({
   ids: [id], catalogScope: hidden ? "all" : "visible",
 }))[0];
@@ -17,7 +20,7 @@ const lookup = async (id, hidden) => (await getCachedArticleMetadata({
 export default function ResumeReading() {
   const { feedId, categoryId, articleId } = useParams();
   const auth = useStore(authState);
-  const { rememberReading, showHiddenFeeds } = useStore(settingsState);
+  const { rememberReading, showHiddenFeeds } = useStore(viewSettings);
   const sync = useStore(lastSync);
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -49,7 +52,9 @@ export default function ResumeReading() {
       if (!row) { dismiss(); toast.error(t("articleList.resumeMissing")); return; }
       navigate("/article/" + row.id, { state: { resumeReading: entry.saved } });
     } catch {
-      if (request === action.current && isCurrentPosition(entry.saved)) toast.error(t("articleList.resumeMissing"));
+      if (request === action.current && hash === window.location.hash && isCurrentPosition(entry.saved)) {
+        toast.error(t("articleList.resumeFailed"));
+      }
     }
   };
   return <div className="mx-3 my-2 flex items-center rounded-2xl bg-surface">

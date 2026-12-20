@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { returnToList } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -36,6 +37,8 @@ import { speechController } from "@/toolbox/speech/speechController.js";
 import { clearReadingPosition, isCurrentPosition, trackReadingPosition } from "@/stores/readingPosition.js";
 import { registerBackHandler } from "@/toolbox/systemBack.js";
 
+const viewSettings = selectSettings(settingsState, ["reduceMotion", "floatingSidebar", "rememberReading"]);
+
 const ArticleView = () => {
   const { articleId } = useParams();
   const navigate = useNavigate();
@@ -65,7 +68,7 @@ const ArticleView = () => {
   const revisionKeys = useMemo(() => [String(articleId)], [articleId]);
   const revisions = useStore(articleContentRevision, { keys: revisionKeys });
   const contentRevision = revisions[String(articleId)];
-  const { reduceMotion, floatingSidebar, rememberReading } = useStore(settingsState);
+  const { reduceMotion, floatingSidebar, rememberReading } = useStore(viewSettings);
   const scrollAreaRef = useRef(null);
   const articleSurfaceRef = useRef(null);
   const isSinglePane = useIsSinglePane();

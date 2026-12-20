@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useStore } from "@nanostores/react";
@@ -16,6 +17,8 @@ import { getFontSizeClass, cn } from "@/lib/utils.js";
 import { enclosurePosterSources, isHlsPlaylist } from "@/reading/media-sources.mjs";
 import { ShareIcon } from "@/components/ui/icons.jsx";
 import { imageShareAction } from "@/toolbox/actions.js";
+
+const viewSettings = selectSettings(settingsState, ["lineHeight", "fontSize", "maxWidth", "alignJustify", "fontFamily"]);
 
 function GalleryShareButton({ image }) {
   const current = useRef(null);
@@ -63,7 +66,7 @@ const ArticlePageContent = forwardRef(function ArticlePageContent(
     maxWidth,
     alignJustify,
     fontFamily,
-  } = useStore(settingsState);
+  } = useStore(viewSettings);
   const { lightTheme } = useStore(themeState);
   const currentMode = useStore(currentThemeMode);
   const foreground = useStore(runtimeForeground);
@@ -112,7 +115,7 @@ const ArticlePageContent = forwardRef(function ArticlePageContent(
         <Iframe
           key={enclosure.url}
           domNode={{
-            name: enclosure.mime_type.startsWith("audio/") ? "audio" : "video",
+            name: String(enclosure.mime_type || "").startsWith("audio/") ? "audio" : "video",
             attribs: { src: enclosure.url },
           }}
           sources={[{ url: enclosure.url, type: enclosure.mime_type }]}

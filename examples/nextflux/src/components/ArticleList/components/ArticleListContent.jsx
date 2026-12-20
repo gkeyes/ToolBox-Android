@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { openListArticle } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ArticleCard from "./ArticleCard";
@@ -36,6 +37,8 @@ import { cn } from "@/lib/utils.js";
 import { createArticleRequestGate } from "@/lib/articleReadingState.js";
 import { toast } from "sonner";
 import { claimStagger, STAGGER_LIMIT } from "@/design/motion.js";
+
+const viewSettings = selectSettings(settingsState, ["reduceMotion", "sortField"]);
 
 // The large title collapses into the top bar once it has scrolled under it.
 const COLLAPSE_AT = 40;
@@ -177,7 +180,7 @@ export default function ArticleListContent({
   }, [articles, activeId, isSinglePane, resuming]);
   const $loading = useStore(loading);
   const $loadingMore = useStore(loadingMore);
-  const { reduceMotion, sortField } = useStore(settingsState);
+  const { reduceMotion, sortField } = useStore(viewSettings);
   const feedTitles = useStore(feedTitleIndex);
   const dateField = dayField(sortField);
   const navigateRef = useRef(navigate);

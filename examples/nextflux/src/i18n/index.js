@@ -1,3 +1,4 @@
+import { resolveLocale } from "./locale.mjs";
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { getPreference, setPreference } from "../toolbox/preferences.js";
@@ -23,7 +24,7 @@ i18n
       },
     },
     fallbackLng: "en-US",
-    lng: getPreference("language") || globalThis.navigator?.language || "zh-CN",
+    lng: resolveLocale(getPreference("language") || globalThis.navigator?.language),
     interpolation: {
       escapeValue: false,
     },

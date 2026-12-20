@@ -19,6 +19,9 @@ const listComponents = {
 
 export default function SearchResults({
   results: resultsProp,
+  failed,
+  restoreId,
+  onRetry,
   keyword,
   onSelect,
   onEndReached,
@@ -26,9 +29,9 @@ export default function SearchResults({
   isComposing,
 }) {
   const { t } = useTranslation();
-  // A failed search must render as "no results", never crash on .length.
   const results = Array.isArray(resultsProp) ? resultsProp : EMPTY;
   const feedTitles = useStore(feedTitleIndex);
+  const initialIndex = Math.max(0, results.findIndex(row => row.id === restoreId));
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [hoverEffect, setHoverEffect] = useState(true);
   const listRef = useRef(null);
@@ -76,10 +79,18 @@ export default function SearchResults({
     }
   }, [selectedIndex]);
 
-  // 重置搜索时重置选中项
   useEffect(() => {
-    setSelectedIndex(0);
-  }, [keyword, type]);
+    setSelectedIndex(initialIndex);
+  }, [keyword, type, initialIndex]);
+
+  const error = failed && (
+    <div role="alert" className="flex shrink-0 items-center justify-center gap-3 px-3">
+      <span>{t("search.failed")}</span>
+      <button type="button" className="min-h-11 px-3 font-medium text-accent" onClick={onRetry}>
+        {t("search.retry")}
+      </button>
+    </div>
+  );
 
   if (!keyword) {
     return (
@@ -99,6 +110,7 @@ export default function SearchResults({
   }
 
   if (!isComposing && results.length === 0 && !$searching) {
+    if (failed) return <div className="ds-empty h-full">{error}</div>;
     return (
       <div className="ds-empty h-full">
         <span className="ds-empty-icon"><Search /></span>
@@ -108,33 +120,37 @@ export default function SearchResults({
   }
 
   return (
-    <Virtuoso
-      ref={listRef}
-      className="h-full mx-3"
-      totalCount={results.length}
-      data={results}
-      endReached={onEndReached}
-      components={listComponents}
-      defaultItemHeight={type === "articles" ? 72 : 56}
-      itemContent={(index, item) => (
-        <div
-          key={item.id}
-          className={`search-result-row ds-state ds-press-row flex min-h-14 items-center gap-3 px-3 py-2 rounded-[var(--ds-radius-row)] cursor-pointer ${
-            index === selectedIndex ? "is-selected" : ""
-          } ${hoverEffect ? "" : "no-hover"}`}
-          onClick={() => onSelect(item)}
-          onMouseMove={() => setHoverEffect(true)}
-        >
-          <FeedIcon feedId={type === "articles" ? item.feedId : item.id} />
-          <div className="min-w-0 flex-1">
-            <div className="ds-body line-clamp-2 [overflow-wrap:anywhere]">{item.title}</div>
-            {type === "articles" && <div className="ds-caption mt-1 flex items-center gap-2">
-              <span className="truncate">{feedTitles.get(item.feedId)}</span>
-              {item.published_at && <span className="ds-tnum ml-auto shrink-0">{formatDate(item.published_at)}</span>}
-            </div>}
+    <div className="flex h-full flex-col">
+      <Virtuoso
+        initialTopMostItemIndex={initialIndex}
+        ref={listRef}
+        className="min-h-0 flex-1 mx-3"
+        totalCount={results.length}
+        data={results}
+        endReached={onEndReached}
+        components={listComponents}
+        defaultItemHeight={type === "articles" ? 72 : 56}
+        itemContent={(index, item) => (
+          <div
+            key={item.id}
+            className={`search-result-row ds-state ds-press-row flex min-h-14 items-center gap-3 px-3 py-2 rounded-[var(--ds-radius-row)] cursor-pointer ${
+              index === selectedIndex ? "is-selected" : ""
+            } ${hoverEffect ? "" : "no-hover"}`}
+            onClick={() => onSelect(item)}
+            onMouseMove={() => setHoverEffect(true)}
+          >
+            <FeedIcon feedId={type === "articles" ? item.feedId : item.id} />
+            <div className="min-w-0 flex-1">
+              <div className="ds-body line-clamp-2 [overflow-wrap:anywhere]">{item.title}</div>
+              {type === "articles" && <div className="ds-caption mt-1 flex items-center gap-2">
+                <span className="truncate">{feedTitles.get(item.feedId)}</span>
+                {item.published_at && <span className="ds-tnum ml-auto shrink-0">{formatDate(item.published_at)}</span>}
+              </div>}
+            </div>
           </div>
-        </div>
-      )}
-    />
+        )}
+      />
+      {error}
+    </div>
   );
 }

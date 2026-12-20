@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
 import FeedIcon from "@/components/ui/FeedIcon.jsx";
@@ -5,6 +6,8 @@ import { generateReadableDate } from "@/lib/format.js";
 import { safeContentUrl } from "@/toolbox/content.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { cn } from "@/lib/utils.js";
+
+const viewSettings = selectSettings(settingsState, ["fontSize", "fontFamily", "titleFontSize", "titleAlignType", "articleTitleLines"]);
 
 function feedIdOf(article) {
   return article?.feed?.id ?? article?.feedId ?? article?.feed_id ?? null;
@@ -23,7 +26,7 @@ export default function ArticleHeader({
   className,
 }) {
   const { t } = useTranslation();
-  const { fontSize, fontFamily, titleFontSize, titleAlignType, articleTitleLines } = useStore(settingsState);
+  const { fontSize, fontFamily, titleFontSize, titleAlignType, articleTitleLines } = useStore(viewSettings);
   if (!article) return null;
 
   const feedId = feedIdOf(article);

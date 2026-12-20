@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import { Separator, InputGroup, Kbd, Modal, Tabs, Button } from "@heroui/react";
@@ -13,14 +14,16 @@ import {
 } from "@/stores/searchStore";
 import { searchDialogOpen } from "@/stores/modalStore.js";
 import SearchResults from "./SearchResults";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { settingsState } from "@/stores/settingsStore";
 import { useTranslation } from "react-i18next";
 import { filter } from "@/stores/articlesStore.js";
 import { handleMarkStatus } from "@/handlers/articleHandlers";
 import { searchArticlePages } from "@/db/storage.js";
-import { toast } from "sonner";
+import { parseHashRoute } from "@/lib/hashRoute.mjs";
 import MobileSheet from "@/components/ui/MobileSheet.jsx";
+
+const viewSettings = selectSettings(settingsState, ["showHiddenFeeds", "sortField"]);
 
 export default function SearchModal() {
   const { t } = useTranslation();
@@ -36,14 +39,46 @@ export default function SearchModal() {
 
   const $searchResults = useStore(searchResults);
   const $feedSearchResults = useStore(feedSearchResults);
-  const { showHiddenFeeds, sortField } = useStore(settingsState);
+  const { showHiddenFeeds, sortField } = useStore(viewSettings);
   const [keyword, setKeyword] = useState("");
   const [searchType, setSearchType] = useState("articles");
   const [isComposing, setIsComposing] = useState(false);
   const inputRef = useRef(null);
 
+  const location = useLocation();
+  const pendingReturn = useRef(null);
+  const [restore, setRestore] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
   const nextPage = useRef(null);
+
+  // Only restore after leaving the exact reader opened by this search.
+  // Keep the query in memory, out of the URL and persistent preferences.
   useEffect(() => {
+    const saved = pendingReturn.current;
+    if (!saved) return;
+    if (location.pathname === saved.reader && location.state?.fromSearch) return;
+    pendingReturn.current = null;
+    if (!searchDialogOpen.get() && location.pathname === saved.list) {
+      setKeyword(saved.keyword);
+      setRestore(saved);
+      searchDialogOpen.set(true);
+    }
+  }, [location]);
+
+  useEffect(() => {
+    if (isOpen) {
+      pendingReturn.current = null;
+    } else {
+      setIsComposing(false);
+      setKeyword("");
+      setSearchType("articles");
+      setRestore(null);
+    }
+  }, [isOpen]);
+
+  useEffect(() => {
+    setFailed(false);
     if (searchResults.get().length) searchResults.set([]);
     if (feedSearchResults.get().length) feedSearchResults.set([]);
     if (!isOpen || !keyword || isComposing) {
@@ -60,18 +95,27 @@ export default function SearchModal() {
       loading = true;
       try {
         if (pages) {
-          const { value } = await pages.next();
-          if (!signal.aborted && value) searchResults.set([...searchResults.get(), ...value.items]);
-          if (!value?.hasMore) {
-            if (!signal.aborted) nextPage.current = null;
-            await pages.return();
-          }
+          const rows = [...searchResults.get()];
+          do {
+            const { value } = await pages.next();
+            if (signal.aborted) return;
+            if (value) rows.push(...value.items);
+            if (!value?.hasMore) {
+              nextPage.current = null;
+              await pages.return();
+              break;
+            }
+          } while (restore && rows.length <= restore.index);
+          if (!signal.aborted) searchResults.set(rows);
         } else {
           const results = await searchFeeds(keyword);
           if (!signal.aborted) feedSearchResults.set(results);
         }
-      } catch (failure) {
-        if (!signal.aborted) toast.error(failure?.message || "搜索失败，请重试。");
+      } catch {
+        if (!signal.aborted) {
+          nextPage.current = null;
+          setFailed(true);
+        }
       } finally {
         loading = false;
         if (!signal.aborted) searching.set(false);
@@ -86,27 +130,24 @@ export default function SearchModal() {
       nextPage.current = null;
       pages?.return().catch(() => {});
     };
-  }, [isOpen, keyword, searchType, showHiddenFeeds, sortField, isComposing]);
+  }, [isOpen, keyword, searchType, showHiddenFeeds, sortField, isComposing, restore, retry]);
 
   const handleSelect = (item) => {
     if (searchType === "articles") {
-      navigate(`/article/${item.id}`);
+      const base = parseHashRoute(window.location.hash).basePath;
+      const reader = `${base}/article/${item.id}`;
+      pendingReturn.current = {
+        list: base || "/", reader, keyword, id: item.id,
+        index: $searchResults.indexOf(item),
+      };
+      navigate(reader, { state: { fromSearch: true } });
       if (item.status !== "read") handleMarkStatus(item);
     } else {
+      filter.set("all");
       navigate(`/feed/${item.id}`);
     }
-    filter.set("all");
     searchDialogOpen.set(false);
-    setKeyword("");
   };
-
-  useEffect(() => {
-    if (!isOpen) {
-      setIsComposing(false);
-      setKeyword("");
-      setSearchType("articles");
-    }
-  }, [isOpen]);
 
   const input = (
     <InputGroup className="ds-search-field search-field-group min-h-12 shadow-none ring-0 ring-transparent">
@@ -122,7 +163,7 @@ export default function SearchModal() {
           ? t("search.searchArticlesPlaceholder")
           : t("search.searchFeedsPlaceholder")}
         value={keyword}
-        onChange={(event) => setKeyword(event.target.value)}
+        onChange={(event) => { setRestore(null); setKeyword(event.target.value); }}
         onCompositionStart={() => setIsComposing(true)}
         onCompositionEnd={() => setIsComposing(false)}
       />
@@ -133,6 +174,13 @@ export default function SearchModal() {
     <SearchResults
       results={searchType === "articles" ? $searchResults : $feedSearchResults}
       keyword={keyword}
+      failed={failed}
+      restoreId={restore?.id}
+      onRetry={() => {
+        // A failed iterator is closed. Reopen and replay up to the failed page.
+        if ($searchResults.length) setRestore({ index: $searchResults.length, id: $searchResults.at(-1).id });
+        setRetry(value => value + 1);
+      }}
       onSelect={handleSelect}
       onEndReached={() => nextPage.current?.()}
       type={searchType}
@@ -144,6 +192,7 @@ export default function SearchModal() {
     <Tabs
       selectedKey={searchType}
       onSelectionChange={(key) => {
+        setRestore(null);
         setSearchType(key);
         inputRef.current?.focus();
       }}

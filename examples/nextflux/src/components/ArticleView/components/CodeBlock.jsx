@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { themeState } from "@/stores/themeStore.js";
 import { observeCodeVisibility } from "@/reading/client.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -8,6 +9,8 @@ import { useStore } from "@nanostores/react";
 import { cn } from "@/lib/utils.js";
 import { useTranslation } from "react-i18next";
 
+const viewSettings = selectSettings(settingsState, ["showLineNumbers", "forceDarkCodeTheme"]);
+
 // The SAX reader owns plainElement and all its lines. This portal only owns the
 // controls and the bounded, optional highlighted view; large plaintext is never
 // handed back to React for a second full render.
@@ -17,7 +20,7 @@ export default function CodeBlock({ code, language = "text", highlights, plainEl
   const [isCopied, setIsCopied] = useState(false);
   const [error, setError] = useState("");
   const timer = useRef(null);
-  const { showLineNumbers, forceDarkCodeTheme } = useStore(settingsState);
+  const { showLineNumbers, forceDarkCodeTheme } = useStore(viewSettings);
   const { darkTheme } = useStore(themeState);
   const highlighted = highlight?.code === code && highlight?.language === language;
   useLayoutEffect(() => {

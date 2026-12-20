@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useState, useEffect } from "react";
 import {
   FeedIcon as Rss,
@@ -7,8 +8,10 @@ import { useStore } from "@nanostores/react";
 import { cn } from "@/lib/utils";
 import { loadAccountFeedIcon } from "@/stores/syncStore.js";
 
+const viewSettings = selectSettings(settingsState, ["feedIconShape", "useGrayIcon"]);
+
 const FeedIcon = ({ feedId }) => {
-  const { feedIconShape, useGrayIcon } = useStore(settingsState);
+  const { feedIconShape, useGrayIcon } = useStore(viewSettings);
   const [error, setError] = useState(false);
   const [iconData, setIconData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);

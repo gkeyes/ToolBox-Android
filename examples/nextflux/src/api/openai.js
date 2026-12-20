@@ -1,6 +1,7 @@
 import { settingsState } from "@/stores/settingsStore.js";
 import { streamAiCompletion } from "../toolbox/ai-network.js";
 import { createAiSessionContext } from "../toolbox/ai-session.js";
+import { summaryMessages } from "../toolbox/summary-messages.mjs";
 import { resolveSummaryPrompt } from "../toolbox/summary-prompt.mjs";
 
 const getPlainText = (html) => {
@@ -29,7 +30,7 @@ function createThinkFilter(onChunk, onThink) {
   let inThinking = false;
   let pending = "";
 
-  return function push(delta) {
+  function push(delta) {
     pending += delta;
 
     while (pending) {
@@ -64,11 +65,16 @@ function createThinkFilter(onChunk, onThink) {
         }
       }
     }
+  }
+  push.flush = () => {
+    if (pending && !inThinking) onChunk(pending);
+    pending = "";
   };
+  return push;
 }
 
 export const summarizeArticleStream = async (article, { onChunk, onDone, onError, signal }) => {
-  const { aiApiKey, aiBaseUrl, aiModel, aiPrompt, aiApiProtocol } = settingsState.get();
+  const { aiApiKey, aiBaseUrl, aiModel, aiPrompt, aiContextWindow, aiApiProtocol } = settingsState.get();
   const plainText = getPlainText(article.content || "");
   const title = article.title || "";
   const pushChunk = createThinkFilter(onChunk);
@@ -83,13 +89,11 @@ export const summarizeArticleStream = async (article, { onChunk, onDone, onError
       onDelta: pushChunk,
       body: {
         model: aiModel,
-        messages: [
-          { role: "system", content: resolveSummaryPrompt(aiPrompt) },
-          { role: "user", content: `Please summarize this article:\n\nTitle: ${title}\n\n${plainText}` },
-        ],
+        messages: summaryMessages(resolveSummaryPrompt(aiPrompt), title, plainText, { aiModel, aiContextWindow }),
         temperature: 0.3,
       },
     });
+    pushChunk.flush();
     onDone();
   } catch (error) {
     onError(error);
@@ -107,16 +111,19 @@ export const streamChat = async (messages, { onChunk, onThink, signal, configura
   // A multi-request job passes one context so its batches share a session.
   // Single-request callers get a fresh conversation for this request.
   const context = sessionContext === undefined ? createAiSessionContext(aiBaseUrl) : sessionContext;
-  return streamAiCompletion({
+  const pushChunk = createThinkFilter(onChunk, onThink);
+  const result = await streamAiCompletion({
     baseUrl: aiBaseUrl,
     apiKey: aiApiKey,
     protocol: aiApiProtocol,
     sessionContext: context,
     signal,
-    onDelta: createThinkFilter(onChunk, onThink),
+    onDelta: pushChunk,
     onReasoning: onThink,
     body: { model: aiModel, messages, temperature: 0.3 },
   });
+  pushChunk.flush();
+  return result;
 };
 
 // Exercise the selected AI streaming protocol, not just an HTTP ping.

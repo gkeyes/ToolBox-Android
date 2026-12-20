@@ -1,3 +1,4 @@
+import { selectSettings } from "@/lib/selectSettings.mjs";
 import {
   Clock,
   ArrowUpFromLine,
@@ -22,6 +23,8 @@ import FeedIcon from "@/components/ui/FeedIcon.jsx";
 import { useTranslation } from "react-i18next";
 import { ContextMenu, ContextMenuItem } from "@/components/ui/ContextMenu";
 
+const viewSettings = selectSettings(settingsState, ["markAsReadOnScroll", "cardImageSize", "showFavicon", "showReadingTime", "textPreviewLines", "titleLines"]);
+
 // Cards deliberately subscribe to no router or viewport state: opening or
 // closing an article changes the route, and every mounted card re-rendering
 // at that moment delays the page motion. The list passes `active` (only the
@@ -38,7 +41,7 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
     showReadingTime,
     textPreviewLines,
     titleLines,
-  } = useStore(settingsState);
+  } = useStore(viewSettings);
   const [menuPosition, setMenuPosition] = useState(null);
 
   const imageUrl = article.coverUrl;
