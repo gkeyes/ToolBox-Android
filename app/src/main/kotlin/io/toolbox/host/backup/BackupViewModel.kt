@@ -32,7 +32,9 @@ internal class BackupViewModel(private val operations: BackupOperations, private
     fun requestExport() { if (!busy) { exporting = true; mutableState.value = BackupUiState.ExportConsent } }
     fun prepareExport() = runOperation {
         cleanup()
-        exported = operations.export(::progress)
+        // Take ownership before dispatching back to Main. A cancelled return
+        // otherwise discards the resource before cleanup can see it.
+        withContext(Dispatchers.IO) { exported = operations.export(::progress) }
         BackupUiState.ExportReady
     }
     fun exportPickerStarted() { mutableState.value = BackupUiState.Picking(true) }
@@ -55,9 +57,10 @@ internal class BackupViewModel(private val operations: BackupOperations, private
         if (location == null) { cancel(); return }
         runOperation {
             cleanup()
-            val found = withContext(Dispatchers.IO) { documents.open(location).use { operations.inspect(it, ::progress) } }
-            preview = found
-            BackupUiState.ConfirmRestore(found)
+            withContext(Dispatchers.IO) {
+                documents.open(location).use { preview = operations.inspect(it, ::progress) }
+            }
+            BackupUiState.ConfirmRestore(checkNotNull(preview))
         }
     }
     fun confirmRestore() = runOperation {

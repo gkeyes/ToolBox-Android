@@ -118,7 +118,7 @@ class SecondaryPageBehaviorTest(private val style: ToolBoxThemeStyle) {
         compose.onNodeWithTag("backup_restore").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, exports); assertEquals(1, restores); state.value = BackupUiState.ExportConsent }
         compose.onNodeWithText("工具、设置与数据").assertDoesNotExist()
-        compose.onNodeWithText("ZIP 不加密，ToolBox 不会上传它。请只保存到可信的本地位置，不要公开分享。硬件密钥不导出；可解密数据将写入备份，并在恢复时重新加密。").assertExists()
+        compose.onNodeWithText("ZIP 不加密，ToolBox 不会上传它。请只保存到可信的本地位置，不要公开分享。安全存储仅备份密文，硬件密钥不会导出。换机后可能需要重新登录。").assertExists()
         compose.onNodeWithTag("backup_export_consent").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(1, consents); state.value = BackupUiState.Progress("正在恢复", 42) }
         compose.onNodeWithText("工具、设置与数据").assertDoesNotExist()

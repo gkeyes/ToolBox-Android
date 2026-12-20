@@ -47,6 +47,7 @@ internal data class UpdateMessage(val text: String, val success: Boolean = false
 
 internal data class UpdateUiState(
     val installed: InstalledBuild,
+    val preferencesReady: Boolean = true,
     val channel: UpdateChannel = UpdateChannel.STABLE,
     val checkOnLaunch: Boolean = true,
     val loading: Boolean = false,
@@ -63,7 +64,7 @@ internal data class UpdateUiState(
 ) {
     val appState: AppUpdateState? get() = feed?.app?.let { UpdateFeedParser.appState(it, installed) }
     val updatableTools: List<ToolUpdateRow> get() = tools.filter { it.state == ToolRowState.UPDATE }
-    val canSwitchChannel: Boolean get() = progress.isEmpty() && pendingApk == null
+    val canSwitchChannel: Boolean get() = preferencesReady && progress.isEmpty() && pendingApk == null
     val checkSummary: String? get() {
         if (loading || error != null || feed == null || completedChecks == 0L) return null
         val app = when (appState) {
@@ -99,12 +100,13 @@ internal class UpdateViewModel(
     private val catalog: CatalogRepository,
     private val packages: HostPackageOperations,
 ) : ViewModel() {
-    private val mutableState = MutableStateFlow(UpdateUiState(installed = repository.installedBuild))
+    private val mutableState = MutableStateFlow(UpdateUiState(installed = repository.installedBuild, preferencesReady = false))
     val state: StateFlow<UpdateUiState> = mutableState.asStateFlow()
     private var installedTools: List<InstalledTool> = emptyList()
     // Hold a permit through staging and cleanup so a slow installer never leaves a queue of files.
     private val toolSlots = Semaphore(2)
     private val toolMutations = Mutex()
+    private val preferenceWrites = Mutex()
     private val feedReads = mutableMapOf<UpdateChannel, Deferred<ChannelFeed>>()
 
     // All callers run on Main. A manual refresh and stale assets from the same release
@@ -124,7 +126,8 @@ internal class UpdateViewModel(
             // can be downloading yet, because downloads need the feed that refresh() below reads.
             repository.clearDownloads()
             val channel = repository.channel()
-            mutableState.update { it.copy(channel = channel, checkOnLaunch = repository.checkOnLaunch()) }
+            val enabled = repository.checkOnLaunch()
+            mutableState.update { it.copy(channel = channel, checkOnLaunch = enabled, preferencesReady = true) }
             refresh()
         }
         viewModelScope.launch {
@@ -136,7 +139,7 @@ internal class UpdateViewModel(
     }
 
     fun refresh() {
-        if (mutableState.value.loading) return
+        if (!mutableState.value.preferencesReady || mutableState.value.loading) return
         val channel = mutableState.value.channel
         mutableState.update { it.copy(loading = true, error = null) }
         viewModelScope.launch {
@@ -170,13 +173,14 @@ internal class UpdateViewModel(
     fun selectChannel(channel: UpdateChannel) {
         if (channel == mutableState.value.channel || !mutableState.value.canSwitchChannel) return
         mutableState.update { it.copy(channel = channel, feed = null, tools = emptyList(), error = null, message = null) }
-        viewModelScope.launch { repository.setChannel(channel) }
+        viewModelScope.launch { preferenceWrites.withLock { repository.setChannel(channel) } }
         refresh()
     }
 
     fun setCheckOnLaunch(enabled: Boolean) {
+        if (!mutableState.value.preferencesReady) return
         mutableState.update { it.copy(checkOnLaunch = enabled) }
-        viewModelScope.launch { repository.setCheckOnLaunch(enabled) }
+        viewModelScope.launch { preferenceWrites.withLock { repository.setCheckOnLaunch(enabled) } }
     }
 
     fun dismissMessage() = mutableState.update { it.copy(message = null) }

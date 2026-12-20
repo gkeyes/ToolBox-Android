@@ -69,6 +69,18 @@ class UpdateViewModelTest {
         Dispatchers.resetMain()
     }
 
+    @Test fun preferencesAreNotEditableUntilInitialReadCompletes() = runTest(dispatcher) {
+        val model = model()
+        assertFalse(model.state.value.preferencesReady)
+        assertFalse(model.state.value.canSwitchChannel)
+        model.selectChannel(UpdateChannel.TEST)
+        model.setCheckOnLaunch(false)
+        assertEquals(UpdateChannel.STABLE, model.state.value.channel)
+        assertTrue(model.state.value.checkOnLaunch)
+        releases.attempts.receive().succeed("1.0.0")
+        assertTrue(model.state.first { it.completedChecks == 1L }.canSwitchChannel)
+    }
+
     @Test fun refreshImmediatelyShowsLoadingAndIgnoresDuplicateClicksWithCachedFeed() = runTest(dispatcher) {
         val model = model()
         releases.attempts.receive().succeed("99.0.0")
@@ -320,7 +332,9 @@ private class ControlledReleases : Interceptor {
 
         fun offerTools(slugs: List<String>, version: String = "2.0.0") {
             val assets = slugs.joinToString(",") { slug ->
-                """{"name":"$slug-v$version.tbx","size":${slug.length},"browser_download_url":"https://example.test/$slug"}"""
+                val hash = java.security.MessageDigest.getInstance("SHA-256").digest(slug.toByteArray())
+                    .joinToString("") { "%02x".format(it) }
+                """{"name":"$slug-v$version.tbx","digest":"sha256:$hash","size":${slug.length},"browser_download_url":"https://example.test/$slug"}"""
             }
             reply.complete(200 to """{"tag_name":"v1","assets":[$assets]}""")
         }

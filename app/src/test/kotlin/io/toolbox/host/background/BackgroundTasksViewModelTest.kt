@@ -106,6 +106,25 @@ class BackgroundTasksViewModelTest {
         collector.cancel()
     }
 
+    @Test fun olderRunningTaskCanFinishAfterLastPageWasLoaded() = runTest(dispatcher) {
+        val ops = FakeBackgroundOperations()
+        ops.active.value = listOf(task("slow", 1, TaskState.RUNNING))
+        ops.recent.value = BackgroundTaskHistoryPage(listOf(task("new", 30)), hasMore = true)
+        ops.nextPage = { BackgroundTaskHistoryPage(listOf(task("old", 20)), hasMore = false) }
+        val model = model(ops)
+        val collector = launch { model.state.collect {} }
+        runCurrent()
+        model.loadMoreHistory()
+        runCurrent()
+        assertEquals(Long.MIN_VALUE, ops.throughRequests.single().first)
+        ops.active.value = emptyList()
+        ops.through.value = listOf(task("new", 30), task("old", 20), task("slow", 1))
+        runCurrent()
+        assertFalse(model.state.value.canLoadMoreHistory)
+        assertEquals(listOf("new", "old", "slow"), model.state.value.page.tasks.map { it.taskId })
+        collector.cancel()
+    }
+
     @Test fun lastStateIsKeptWhileNotCollected() = runTest(dispatcher) {
         val operations = FakeBackgroundOperations()
         operations.active.value = listOf(task("a", 50, TaskState.RUNNING))

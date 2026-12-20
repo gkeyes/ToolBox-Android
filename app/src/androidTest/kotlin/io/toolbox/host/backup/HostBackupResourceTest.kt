@@ -4,6 +4,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.toolbox.core.data.*
 import io.toolbox.host.*
+import io.toolbox.host.runtime.AndroidKeyStoreCipher
+import io.toolbox.host.runtime.RuntimeSecureStore
+import io.toolbox.tool.runtime.RpcValue
 import io.toolbox.tool.packagekit.*
 import io.toolbox.tool.packagekit.backup.BackupException
 import io.toolbox.tool.packagekit.lifecycle.*
@@ -27,6 +30,35 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class HostBackupResourceTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    @Test
+    fun exportNeverCreatesPortablePlaintextForSecureStorage() = runBlocking(Dispatchers.IO) {
+        withHarness { stores, files, temporary ->
+            val service = service(stores, files, temporary)
+            val cipher = AndroidKeyStoreCipher(TOOL_ID)
+            val hadKey = cipher.hasKey()
+            val store = RuntimeSecureStore(TOOL_ID, stores.repositories.keyValues, cipher)
+            val key: String
+            val exported: BackupExport
+            try {
+                val rows = store.encryptRows(mapOf("fixture" to RpcValue.StringValue("backup-test-value")))
+                key = rows.keys.single()
+                assertTrue(stores.repositories.keyValues.put(TOOL_ID, key, rows.getValue(key), 1L) is DataResult.Success)
+                assertEquals(RpcValue.StringValue("backup-test-value"), store.readAll()?.get("fixture"))
+                exported = service.export { _, _ -> }
+            } finally {
+                if (!hadKey) AndroidKeyStoreCipher.deleteForTool(TOOL_ID)
+            }
+            java.util.zip.ZipFile(exported.file).use { zip ->
+                assertNull(zip.getEntry("tools/$TOOL_ID/data/secure.json"))
+                assertNotNull(zip.getEntry("tools/$TOOL_ID/data/kv/${BackupDataCodec.keyFile(key)}"))
+            }
+            val preview = exported.file.inputStream().use { service.inspect(it) { _, _ -> } }
+            try {
+                assertEquals(RestoreSecureEffect.EncryptedOnly, preview.tools.single().details?.secure)
+            } finally { preview.prepared.close() }
+        }
+    }
 
     @Test
     fun installedPackageExportsAndPreviewsUsingDefaultAndroidResources() = runBlocking(Dispatchers.IO) {

@@ -94,7 +94,7 @@ internal fun BackupContent(state: BackupUiState, onBack: () -> Unit, onExport: (
                 BackupUiState.ExportConsent -> backupSection(stagger, "consent") { ToolBoxCard {
                     AppText("备份可能包含账号和令牌", textStyle = ToolBoxThemeTokens.textStyles.headline)
                     Spacer(Modifier.height(ToolBoxThemeTokens.spacing.xs))
-                    AppText("ZIP 不加密，ToolBox 不会上传它。请只保存到可信的本地位置，不要公开分享。硬件密钥不导出；可解密数据将写入备份，并在恢复时重新加密。")
+                    AppText("ZIP 不加密，ToolBox 不会上传它。请只保存到可信的本地位置，不要公开分享。安全存储仅备份密文，硬件密钥不会导出。换机后可能需要重新登录。")
                     Spacer(Modifier.height(ToolBoxThemeTokens.spacing.two))
                     ToolBoxPrimaryButton("同意并生成备份", onExportConsent, Modifier.fillMaxWidth().testTag("backup_export_consent"))
                     Spacer(Modifier.height(ToolBoxThemeTokens.spacing.one))
@@ -216,7 +216,7 @@ internal fun BackupContent(state: BackupUiState, onBack: () -> Unit, onExport: (
                         enter = io.toolbox.core.ui.component.ToolBoxMotion.ExpandIn,
                         exit = io.toolbox.core.ui.component.ToolBoxMotion.CollapseOut,
                     ) { Column(Modifier.padding(horizontal = ToolBoxThemeTokens.spacing.md), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppText("包含外观、明暗、系统取色、透明度与后台设置；完整工具包、安装信息、ToolBox storage 配置及数据库数据、可解密的安全存储和任务历史。",
+                        AppText("包含外观、明暗、系统取色、透明度与后台设置；完整工具包、安装信息、ToolBox storage 配置及数据库数据、安全存储密文和任务历史。",
                             textStyle = ToolBoxThemeTokens.textStyles.metadata, color = ToolBoxThemeTokens.colors.textSecondary)
                         AppText("不迁移硬件密钥、Android 系统授权、WebView 私有浏览器数据库或活动会话。外部文件访问授权与临时相机缓存需重新获取。",
                             textStyle = ToolBoxThemeTokens.textStyles.metadata, color = ToolBoxThemeTokens.colors.textSecondary)

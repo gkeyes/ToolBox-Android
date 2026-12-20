@@ -145,7 +145,7 @@ internal fun UpdateContent(
                             progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                         } else Modifier,
                     ),
-                    enabled = !state.loading,
+                    enabled = state.preferencesReady && !state.loading,
                     iconTint = if (state.loading) Color.Transparent else null,
                 )
                 // Keep the glass footprint; this shared spinner remains legible outside the disabled button.
@@ -199,7 +199,7 @@ internal fun UpdateContent(
             }
             item("channel-footer") {
                 SettingsFooter(
-                    if (!state.canSwitchChannel) "当前安装任务结束后可切换渠道。" else when (state.channel) {
+                    if (!state.preferencesReady) "正在读取更新设置…" else if (!state.canSwitchChannel) "当前安装任务结束后可切换渠道。" else when (state.channel) {
                         UpdateChannel.STABLE -> "来自 GitHub 发布的正式版本。"
                         UpdateChannel.TEST -> "来自 main 分支最新一次通过 CI 的构建，可能不稳定。"
                     },
@@ -266,6 +266,7 @@ internal fun UpdateContent(
                     SettingsSwitchRow(
                         title = "启动时检查更新",
                         summary = "最多每 6 小时检查一次，有更新时提示",
+                        enabled = state.preferencesReady,
                         checked = state.checkOnLaunch,
                         onCheckedChange = onCheckOnLaunchChange,
                         icon = ToolBoxIconKey.Refresh,

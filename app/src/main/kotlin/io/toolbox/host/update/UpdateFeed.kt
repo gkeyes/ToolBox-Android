@@ -164,7 +164,7 @@ internal fun compareVersions(left: String, right: String): Int {
     fun parse(value: String): Pair<List<Long>, String> {
         val core = value.substringBefore('-').substringBefore('+')
         return core.split('.').map { part -> part.takeWhile(Char::isDigit).toLongOrNull() ?: 0L } to
-            value.removePrefix(core).removePrefix("-")
+            value.substringBefore('+').substringAfter('-', "")
     }
     val (a, aSuffix) = parse(left)
     val (b, bSuffix) = parse(right)
@@ -176,7 +176,25 @@ internal fun compareVersions(left: String, right: String): Int {
         aSuffix == bSuffix -> 0
         aSuffix.isEmpty() -> 1
         bSuffix.isEmpty() -> -1
-        else -> aSuffix.compareTo(bSuffix)
+        else -> {
+            val leftParts = aSuffix.split('.')
+            val rightParts = bSuffix.split('.')
+            for (i in 0 until minOf(leftParts.size, rightParts.size)) {
+                val x = leftParts[i]
+                val y = rightParts[i]
+                if (x == y) continue
+                val numericX = x.isNotEmpty() && x.all(Char::isDigit)
+                val numericY = y.isNotEmpty() && y.all(Char::isDigit)
+                val order = when {
+                    numericX && numericY -> x.length.compareTo(y.length).takeIf { it != 0 } ?: x.compareTo(y)
+                    numericX -> -1
+                    numericY -> 1
+                    else -> x.compareTo(y)
+                }
+                if (order != 0) return order
+            }
+            leftParts.size.compareTo(rightParts.size)
+        }
     }
 }
 

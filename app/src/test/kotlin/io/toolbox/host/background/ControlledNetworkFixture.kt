@@ -79,10 +79,18 @@ internal class ControlledNetworkFixture : AutoCloseable {
     }
 
     private fun listen(server: ServerSocket, handler: (Socket) -> Unit) {
+        // Some local JVMs do not wake a blocked TLS accept on close.
+        server.soTimeout = 500
         servers += server
         executor.execute {
             while (!server.isClosed) {
-                val socket = try { server.accept().also(sockets::add) } catch (_: Exception) { break }
+                val socket = try {
+                    server.accept().also(sockets::add)
+                } catch (_: java.net.SocketTimeoutException) {
+                    continue
+                } catch (_: Exception) {
+                    break
+                }
                 try {
                     executor.execute {
                         try { socket.use(handler) } catch (error: Exception) {

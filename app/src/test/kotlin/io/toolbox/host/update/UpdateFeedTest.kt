@@ -80,6 +80,9 @@ class UpdateFeedTest {
 
     @Test
     fun comparesVersionsNumerically() {
+        assertTrue(compareVersions("1.0.0-rc.10", "1.0.0-rc.2") > 0)
+        assertTrue(compareVersions("1.0.0-rc.1", "1.0.0-rc.beta") < 0)
+        assertEquals(0, compareVersions("1.0.0+build.7", "1.0.0"))
         assertTrue(compareVersions("1.0.10", "1.0.9") > 0)
         assertTrue(compareVersions("1.1", "1.0.9") > 0)
         assertEquals(0, compareVersions("1.0", "1.0.0"))

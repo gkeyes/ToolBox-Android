@@ -21,7 +21,20 @@ import java.io.IOException
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class UpdateDownloadTest {
-    private val asset = ReleaseAsset("sample.apk", "https://example.test/sample.apk", 3, null)
+    private fun digest(bytes: ByteArray) = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(bytes).joinToString("") { "%02x".format(it) }
+    private val asset = ReleaseAsset("sample.apk", "https://example.test/sample.apk", 3, digest("apk".toByteArray()))
+
+    @Test fun updateRejectsCleartextAsset() {
+        assertThrows(UpdateCheckException::class.java) {
+            runBlocking { repository.download(asset.copy(url = "http://example.test/sample.apk")) }
+        }
+    }
+
+    @Test fun missingOrIncorrectDigestIsRejected() {
+        assertThrows(UpdateCheckException::class.java) { runBlocking { repository.download(asset.copy(sha256 = null)) } }
+        assertThrows(StaleAssetException::class.java) { runBlocking { repository.download(asset.copy(sha256 = "0".repeat(64))) } }
+    }
     private val repository = UpdateRepository(RuntimeEnvironment.getApplication(), OkHttpClient.Builder()
         .addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
@@ -45,7 +58,7 @@ class UpdateDownloadTest {
         }.build()
         val updates = mutableListOf<Int>()
         val downloaded = UpdateRepository(RuntimeEnvironment.getApplication(), client)
-            .download(asset.copy(size = bytes.size.toLong())) { updates += (it!! * 100).toInt() }
+            .download(asset.copy(size = bytes.size.toLong(), sha256 = digest(bytes))) { updates += (it!! * 100).toInt() }
         try {
             assertEquals(updates.distinct().sorted(), updates)
             assertEquals(100, updates.last())

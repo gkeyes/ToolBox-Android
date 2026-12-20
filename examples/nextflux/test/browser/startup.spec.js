@@ -861,17 +861,21 @@ test("search recovers from query and pagination errors and returns to the select
   await retry.click();
   const count = () => page.evaluate(async () => (await import("/src/stores/searchStore.js")).searchResults.get().length);
   await expect.poll(count).toBe(80);
-  await list.evaluate(el => { el.scrollTop = el.scrollHeight; });
-  await expect.poll(count).toBe(85);
-  const row = rows.last();
-  const title = await row.locator(".ds-body").innerText();
-  await row.click();
-  await expect(page).toHaveURL(/article\/\d+$/);
+  // Wait for the retry anchor, then select the first article from page two.
+  // A recycled last DOM row can change between reading its title and clicking.
+  const [anchor, target] = await page.evaluate(async () =>
+    (await import("/src/stores/searchStore.js")).searchResults.get().slice(39, 41));
+  const selected = page.locator(".search-result-row.is-selected .ds-body");
+  await expect(selected).toHaveText(anchor.title);
+  await input.press("ArrowDown");
+  await expect(selected).toHaveText(target.title);
+  await selected.click();
+  await expect(page).toHaveURL(new RegExp("/article/" + target.id + "$"));
   await expect(input).toBeHidden();
   await expect(page.getByRole("button", { name: "播放视频", exact: true })).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event("toolboxback", { cancelable: true })));
   await expect(input).toHaveValue("测试文章");
-  await expect(page.locator(".search-result-row.is-selected .ds-body")).toHaveText(title);
+  await expect(selected).toHaveText(target.title);
   await expect(page.locator(".search-result-row.is-selected")).toBeInViewport();
 });
 

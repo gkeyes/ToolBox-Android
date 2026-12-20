@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -30,9 +31,19 @@ internal class StaleAssetException(message: String) : UpdateCheckException(messa
  */
 internal class UpdateRepository(
     private val context: Context,
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
     private val repository: String = BuildConfig.UPDATE_REPOSITORY,
 ) {
+    // Keep release metadata and downloads HTTPS-only even when the standalone
+    // browser needs to support legacy HTTP pages.
+    private val client = client.newBuilder().followSslRedirects(false).build()
+
+    private fun releaseRequest(url: String): Request {
+        val endpoint = url.toHttpUrlOrNull()?.takeIf { it.isHttps }
+            ?: throw UpdateCheckException("更新地址必须使用 HTTPS。")
+        return Request.Builder().url(endpoint).build()
+    }
+
     private val launchCheckMutex = Mutex()
     private val preferences by lazy { context.getSharedPreferences("toolbox_updates", Context.MODE_PRIVATE) }
 
@@ -93,8 +104,9 @@ internal class UpdateRepository(
         )
     }
 
-    /** Downloads [asset] into the private update cache and verifies its published SHA-256 when one is known. */
+    /** Downloads [asset] into the private update cache and verifies its published SHA-256 before handing it off. */
     suspend fun download(asset: ReleaseAsset, onProgress: (Float?) -> Unit = {}): File {
+        val expected = asset.sha256 ?: throw UpdateCheckException("缺少文件校验值，请重新检查更新后再试。")
         // Own the file until withContext has delivered it to the caller. Cancellation
         // during the return dispatch can otherwise discard an already verified file.
         var pending: File? = null
@@ -104,7 +116,7 @@ internal class UpdateRepository(
                 val target = File.createTempFile("download-", "-${asset.name}", directory)
                 pending = target
                 val digest = MessageDigest.getInstance("SHA-256")
-                client.newCall(Request.Builder().url(asset.url).build()).downloadCancellable { response ->
+                client.newCall(releaseRequest(asset.url)).downloadCancellable { response ->
                     if (response.code == 404) throw StaleAssetException("文件已被新构建替换，请重新检查更新。")
                     if (!response.isSuccessful) throw UpdateCheckException("下载失败（HTTP ${response.code}）。")
                     val body = response.body
@@ -135,7 +147,7 @@ internal class UpdateRepository(
                     throw StaleAssetException("文件大小与发布记录不符，请重新检查更新。")
                 }
                 val actual = digest.digest().joinToString("") { "%02x".format(it) }
-                if (asset.sha256 != null && asset.sha256 != actual) {
+                if (expected != actual) {
                     throw StaleAssetException("文件校验失败，请重新检查更新后再试。")
                 }
                 ensureActive()
@@ -176,7 +188,7 @@ internal class UpdateRepository(
         release.assets.firstOrNull { it.name == "BUILD_RECEIPT.txt" }?.let { text(it.url) }?.let(UpdateFeedParser::receipt)
 
     private fun text(url: String): String? = runCatching {
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        client.newCall(releaseRequest(url)).execute().use { response ->
             if (response.isSuccessful) response.body.string() else null
         }
     }.getOrNull()

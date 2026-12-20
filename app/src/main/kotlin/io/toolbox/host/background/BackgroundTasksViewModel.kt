@@ -143,8 +143,10 @@ internal class BackgroundTasksViewModel(
                 snapshot.update { s ->
                     s.copy(
                         olderHistory = (s.olderHistory + next.tasks).distinctBy(BackgroundTask::taskId),
-                        loadedBoundary = next.tasks.lastOrNull()?.let { HistoryBoundary(it.createdAt, it.taskId) }
-                            ?: s.loadedBoundary,
+                        // Once the last page is reached, observe the entire history.
+                        // Older tasks may finish later and sort behind the last row.
+                        loadedBoundary = if (!next.hasMore) HistoryBoundary(Long.MIN_VALUE, "")
+                            else next.tasks.lastOrNull()?.let { HistoryBoundary(it.createdAt, it.taskId) } ?: s.loadedBoundary,
                         moreBeyondBoundary = next.hasMore,
                     )
                 }
