@@ -302,6 +302,12 @@ internal fun PermissionCenterContent(
                                         tint = item.capability.capabilityTint(),
                                         modifier = Modifier.testTag(HostTestTags.PermissionRowPrefix + item.capability),
                                     )
+                                    if (item.capability == "network" && item.enabled && !systemOff) {
+                                        state.installation?.let { version ->
+                                            SettingsRowSeparator()
+                                            HttpOriginSetting(version, !busy)
+                                        }
+                                    }
                                     if (item.capability in state.cleanupRetries) {
                                         Column(
                                             Modifier.fillMaxWidth().padding(

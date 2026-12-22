@@ -166,6 +166,14 @@ android {
             )
         }
 
+        create("localHttp") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".localhttp"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks.add("debug")
+        }
+
         if (verifyWebViewDebugging) {
             create("verification") {
                 initWith(getByName("debug"))

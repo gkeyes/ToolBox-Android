@@ -1,0 +1,67 @@
+name: ToolBox HTTP
+run-name: ToolBox HTTP · APK and network tests
+on:
+  push:
+    branches: ["codex/toolbox-http"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolbox-http-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Build and verify HTTP variant
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          log-accepted-android-sdk-licenses: false
+          packages: platform-tools platforms;android-37.2 build-tools;37.0.0
+      - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
+      - name: Build APK and run HTTP permission and response tests
+        run: |
+          ./gradlew --stacktrace :app:assembleLocalHttp :app:testLocalHttpUnitTest \
+            --tests 'io.toolbox.host.background.HttpOriginGrantTest' \
+            --tests 'io.toolbox.host.background.ToolNetworkResponseEncodingTest'
+      - name: Verify package, runner signature and alignment
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/37.0.0"
+          mkdir -p dist
+          cp app/build/outputs/apk/localHttp/*.apk dist/ToolBox-HTTP-ci.apk
+          cd dist
+          "$tools/apksigner" verify --verbose --print-certs ToolBox-HTTP-ci.apk
+          "$tools/zipalign" -c -P 16 4 ToolBox-HTTP-ci.apk
+          "$tools/aapt2" dump badging ToolBox-HTTP-ci.apk > badging.txt
+          grep -F "package: name='io.toolbox.host.localhttp'" badging.txt
+          grep -F "application-label:'ToolBox HTTP'" badging.txt
+          if grep -q application-debuggable badging.txt; then exit 1; fi
+          sha256sum ToolBox-HTTP-ci.apk | tee SHA256SUMS
+          echo 'CI uses a temporary Android signing key. Use the locally signed build for updates.' >> "$GITHUB_STEP_SUMMARY"
+          cat SHA256SUMS >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ToolBox-HTTP-apk
+          path: |
+            dist/*.apk
+            dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: HTTP-test-results
+          path: app/build/test-results/testLocalHttpUnitTest/*.xml
+          if-no-files-found: warn

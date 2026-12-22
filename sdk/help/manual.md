@@ -183,7 +183,7 @@ SDK 自动注入，不要把类型声明放进 script 标签。四个内置范�
 
 `files.openMultiple(maxItems?)` 一次选择多张图片，沿用 `files.open` 权限。一次可选 1–16 张，默认最多 16 张。取消返回 `null`。支持顺序选择的 Android 系统相册按点击顺序返回列表（`ordered: true`）。`ordered: false` 时请展示列表并允许用户核对顺序。每张图仍使用独立的单次读取 token，按需调用 `files.read`。发布给旧版宿主时，检查 `typeof ToolBox.files.openMultiple === "function"` 后再调用。
 
-网络通过 ToolBox 原生 HTTPS 接口访问；TLS 验证和跨源重定向凭据剥离继续生效。外部网页、iframe 和 Worker 不获得 ToolBox bridge。
+网络默认使用 HTTPS。用户可在工具权限的网络项下为当前安装版本指定一个 HTTP 来源（协议、主机和端口）。仅 network.request 和 network.openStream 可访问该来源，禁止 HTTPS 重定向到 HTTP。HTTP 为明文，请勿传递敏感数据。关闭网络权限会撤销该授权。外部网页、iframe 和 Worker 不获得 ToolBox bridge。
 
 ### 页面状态与关闭保存（0.8.28 起）
 

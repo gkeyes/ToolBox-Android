@@ -342,6 +342,7 @@ internal class ProductionHostBackgroundOperations(
     HostRuntimeServiceHandlerFactory {
     private val applicationContext = context.applicationContext
     private val network = ToolNetworkProxy()
+    private val httpGrants = io.toolbox.host.permissions.HttpGrants(applicationContext)
     private val networkRevocationCleanup = NetworkRevocationCleanup(repositories.keyValues)
     private val networkGrantState = io.toolbox.host.runtime.RepositoryRuntimeGrantStateSource(repositories.catalog, repositories.grants)
     private val notifications = AndroidNotificationGateway(applicationContext)
@@ -398,7 +399,10 @@ internal class ProductionHostBackgroundOperations(
         if (capability == "storage.secure") {
             check(clearRuntimeSecureStorage(toolId, repositories.keyValues)) { "Secure storage cleanup failed" }
         }
-        if (capability == "network") networkRevocationCleanup.clear(toolId)
+        if (capability == "network") {
+            httpGrants.remove(toolId)
+            networkRevocationCleanup.clear(toolId)
+        }
         delegate.onCapabilityDisabled(toolId, capability)
         runtimeSessions.onCapabilityDisabled(toolId, capability)
     }
@@ -418,6 +422,7 @@ internal class ProductionHostBackgroundOperations(
             },
             toolId = runtime.toolId,
             origin = runtime.origin,
+            allowedHttpOrigin = { runtime.installation?.let(httpGrants::get) },
         ),
         notifications = object : RuntimeNotificationHandler {
             override suspend fun post(notificationId: String, title: String, body: String) {

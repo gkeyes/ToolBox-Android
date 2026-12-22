@@ -19,6 +19,7 @@ internal data class ToolNetworkRequest(
     val maxResponseBytes: Long?,
     val acceptHttpErrors: Boolean = true,
     val resourceOwner: String = "background",
+    val allowedHttpOrigin: () -> okhttp3.HttpUrl? = { null },
 )
 
 internal class ToolNetworkFailure(val code: String, val retryable: Boolean = false) : IOException(code)

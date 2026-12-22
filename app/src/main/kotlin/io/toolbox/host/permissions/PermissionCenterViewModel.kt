@@ -44,6 +44,7 @@ internal sealed interface PermissionLoadState {
 
 internal data class PermissionCenterUiState(
     val toolName: String = "权限",
+    val installation: ToolVersion? = null,
     val items: List<PermissionItem> = emptyList(),
     val loadState: PermissionLoadState = PermissionLoadState.Loading,
     val message: String? = null,
@@ -130,6 +131,7 @@ internal class PermissionCenterViewModel(
                 }
                 mutableState.value = mutableState.value.copy(
                     toolName = manifest.toolName,
+                    installation = version,
                     loadState = PermissionLoadState.Ready,
                     items = manifest.permissions.map { permission ->
                         PermissionItem(

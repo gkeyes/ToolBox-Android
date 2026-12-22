@@ -27,6 +27,7 @@ internal class RuntimeNetworkGateway(
     private val validateNetworkAccess: suspend () -> Unit = {},
     private val toolId: String? = null,
     private val origin: String? = null,
+    private val allowedHttpOrigin: () -> okhttp3.HttpUrl? = { null },
 ) : RuntimeNetworkHandler {
     private val streams = RuntimeNetworkStreams()
     private val media = RuntimeNetworkMediaSessions(origin)
@@ -41,7 +42,7 @@ internal class RuntimeNetworkGateway(
             val stream = proxy.openStream(
                 ToolNetworkRequest(request.url, NetworkRequestMethod.valueOf(request.method.name), request.headers,
                     request.body, request.bodyIsJson,
-                    timeout, limit, resourceOwner = toolId ?: "foreground"),
+                    timeout, limit, resourceOwner = toolId ?: "foreground", allowedHttpOrigin = allowedHttpOrigin),
                 control,
             )
             streams.attach(streamId, control, stream)
@@ -181,6 +182,7 @@ internal class RuntimeNetworkGateway(
                 request.url, NetworkRequestMethod.valueOf(request.method.name), request.headers,
                 request.body, request.bodyIsJson, timeout, responseLimit,
                 resourceOwner = toolId ?: "foreground",
+                allowedHttpOrigin = allowedHttpOrigin,
             ), control)
         } finally { streams.releaseRequest(control) }
         return when (result) {
@@ -241,7 +243,7 @@ internal fun networkFailureException(errorCode: String, retryable: Boolean): Run
         else -> RuntimeHandlerException(
             RuntimeRpcErrorCode.NETWORK_BLOCKED,
             when (errorCode) {
-                "HTTPS_REQUIRED" -> "仅支持 HTTPS 网络请求。"
+                "HTTPS_REQUIRED" -> "此 HTTP 地址未获授权。请在工具权限中设置允许的地址，或改用 HTTPS。"
                 else -> "网络地址或重定向未通过检查（$errorCode）。"
             },
         )
