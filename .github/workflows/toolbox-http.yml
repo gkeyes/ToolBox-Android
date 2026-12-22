@@ -30,9 +30,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
       - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
-      - name: Build APK and run HTTP permission and response tests
+      - name: Build localHttp APK and run shared HTTP tests via testDebugUnitTest
         run: |
-          ./gradlew --stacktrace :app:assembleLocalHttp :app:testLocalHttpUnitTest \
+          ./gradlew --stacktrace :app:assembleLocalHttp :app:testDebugUnitTest \
             --tests 'io.toolbox.host.background.HttpOriginGrantTest' \
             --tests 'io.toolbox.host.background.ToolNetworkResponseEncodingTest'
       - name: Verify package, runner signature and alignment
@@ -63,5 +63,5 @@ jobs:
         if: always()
         with:
           name: HTTP-test-results
-          path: app/build/test-results/testLocalHttpUnitTest/*.xml
+          path: app/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: warn
