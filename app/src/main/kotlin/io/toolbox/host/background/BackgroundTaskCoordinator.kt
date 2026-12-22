@@ -34,6 +34,7 @@ class BackgroundTaskCoordinator(
     private val notifications: BackgroundNotificationGateway,
     private val clock: BackgroundClock = BackgroundClock(System::currentTimeMillis),
     private val json: Json = Json { encodeDefaults = false },
+    private val allowHttp: () -> Boolean = { false },
 ) : BackgroundTaskReader {
     private val enqueueMutex = Mutex()
     private val cancellation = BackgroundTaskCancellation(
@@ -178,7 +179,7 @@ class BackgroundTaskCoordinator(
         if (toolId.isBlank() || request.key.isBlank()) return@withLock EnqueueResult.Rejected("INVALID_INPUT")
         if (!request.isValid()) return@withLock EnqueueResult.Rejected("INVALID_INPUT")
         if (request is BackgroundTaskRequest.HttpGet) {
-            backgroundHttpEndpointError(request.url)?.let { return@withLock EnqueueResult.Rejected(it) }
+            backgroundHttpEndpointError(request.url, allowHttp())?.let { return@withLock EnqueueResult.Rejected(it) }
         }
         val policy = authorization.policyFor(toolId, versionCode)
             ?: return@withLock EnqueueResult.Rejected("TOOL_NOT_AVAILABLE")

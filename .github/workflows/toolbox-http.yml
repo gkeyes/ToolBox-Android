@@ -33,7 +33,7 @@ jobs:
       - name: Build localHttp APK and run shared HTTP tests via testDebugUnitTest
         run: |
           ./gradlew --stacktrace :app:assembleLocalHttp :app:testDebugUnitTest \
-            --tests 'io.toolbox.host.background.HttpOriginGrantTest' \
+            --tests 'io.toolbox.host.background.HttpAccessTest' \
             --tests 'io.toolbox.host.background.ToolNetworkResponseEncodingTest'
       - name: Verify package, runner signature and alignment
         run: |

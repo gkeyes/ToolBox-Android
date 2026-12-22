@@ -27,7 +27,6 @@ internal class RuntimeNetworkGateway(
     private val validateNetworkAccess: suspend () -> Unit = {},
     private val toolId: String? = null,
     private val origin: String? = null,
-    private val allowedHttpOrigin: () -> okhttp3.HttpUrl? = { null },
 ) : RuntimeNetworkHandler {
     private val streams = RuntimeNetworkStreams()
     private val media = RuntimeNetworkMediaSessions(origin)
@@ -42,7 +41,7 @@ internal class RuntimeNetworkGateway(
             val stream = proxy.openStream(
                 ToolNetworkRequest(request.url, NetworkRequestMethod.valueOf(request.method.name), request.headers,
                     request.body, request.bodyIsJson,
-                    timeout, limit, resourceOwner = toolId ?: "foreground", allowedHttpOrigin = allowedHttpOrigin),
+                    timeout, limit, resourceOwner = toolId ?: "foreground"),
                 control,
             )
             streams.attach(streamId, control, stream)
@@ -93,8 +92,8 @@ internal class RuntimeNetworkGateway(
         require(sessionId.matches(Regex("media-[0-9a-f]{32}")))
         require(kind == null || kind in setOf("audio", "video"))
         val endpoint = url.toHttpUrlOrNull() ?: throw RuntimeHandlerException(RuntimeRpcErrorCode.INVALID_REQUEST, "媒体地址无效。")
-        if (runCatching { URI(url).rawUserInfo != null }.getOrDefault(true) || NetworkPolicy.validateEndpoint(endpoint) != null) {
-            throw RuntimeHandlerException(RuntimeRpcErrorCode.NETWORK_BLOCKED, "媒体地址仅支持不含凭据的 HTTPS。")
+        if (runCatching { URI(url).rawUserInfo != null }.getOrDefault(true) || NetworkPolicy.validateEndpoint(endpoint, proxy.allowHttp()) != null) {
+            throw RuntimeHandlerException(RuntimeRpcErrorCode.NETWORK_BLOCKED, "请使用不含凭据的地址，并确认已允许相应协议。")
         }
         currentCoroutineContext().ensureActive()
         val entry = media.reserve(sessionId, endpoint.toString(), kind)
@@ -182,7 +181,6 @@ internal class RuntimeNetworkGateway(
                 request.url, NetworkRequestMethod.valueOf(request.method.name), request.headers,
                 request.body, request.bodyIsJson, timeout, responseLimit,
                 resourceOwner = toolId ?: "foreground",
-                allowedHttpOrigin = allowedHttpOrigin,
             ), control)
         } finally { streams.releaseRequest(control) }
         return when (result) {
@@ -243,7 +241,8 @@ internal fun networkFailureException(errorCode: String, retryable: Boolean): Run
         else -> RuntimeHandlerException(
             RuntimeRpcErrorCode.NETWORK_BLOCKED,
             when (errorCode) {
-                "HTTPS_REQUIRED" -> "此 HTTP 地址未获授权。请在工具权限中设置允许的地址，或改用 HTTPS。"
+                "HTTPS_REQUIRED" -> "请在设置中开启「允许 HTTP」。"
+                "INSECURE_REDIRECT" -> "无法从 HTTPS 重定向到 HTTP。"
                 else -> "网络地址或重定向未通过检查（$errorCode）。"
             },
         )

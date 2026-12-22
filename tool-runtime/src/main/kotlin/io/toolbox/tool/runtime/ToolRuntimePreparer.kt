@@ -25,7 +25,6 @@ data class PreparedToolRuntime(
     val securityProfile: io.toolbox.core.data.SecurityProfile,
     val installedManifest: InstalledManifest,
     val declaredCapabilities: Set<String> = emptySet(),
-    val installation: io.toolbox.core.data.ToolVersion? = null,
 ) {
     val entryUrl: String get() = origin + entry
 }
@@ -111,7 +110,6 @@ class ToolRuntimePreparer(
                 securityProfile = installed.metadata.securityProfile,
                 installedManifest = manifest,
                 declaredCapabilities = manifest.permissions,
-                installation = version,
             ),
         )
     }

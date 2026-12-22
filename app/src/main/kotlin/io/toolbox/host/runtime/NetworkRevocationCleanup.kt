@@ -22,5 +22,6 @@ internal object NetworkStreamCancellation {
     private val listeners = ConcurrentHashMap<String, ConcurrentHashMap<Any, () -> Unit>>()
     fun register(toolId: String, owner: Any, cancel: () -> Unit) { listeners.getOrPut(toolId) { ConcurrentHashMap() }[owner] = cancel }
     fun unregister(toolId: String, owner: Any) { listeners[toolId]?.remove(owner) }
+    fun cancelAll() { listeners.keys.forEach { cancel(it) } }
     fun cancel(toolId: String) { listeners[toolId]?.values?.forEach { it() } }
 }

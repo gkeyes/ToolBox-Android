@@ -6,7 +6,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** Proxy failure codes outside the NETWORK_* and HTTP_* families that a background httpGet can store. */
 private val PROXY_FAILURE_CODES = setOf(
-    "HTTPS_REQUIRED", "URL_CREDENTIALS_FORBIDDEN", "INVALID_URL", "INVALID_REDIRECT", "REDIRECT_LOOP",
+    "HTTPS_REQUIRED", "INSECURE_REDIRECT", "URL_CREDENTIALS_FORBIDDEN", "INVALID_URL", "INVALID_REDIRECT", "REDIRECT_LOOP",
     "REDIRECTS_DISABLED", "PROXY_AUTHENTICATION_REQUIRED", "RESULT_TOO_LARGE", "INSUFFICIENT_MEMORY",
     "RESOURCE_UNAVAILABLE", "INVALID_TIMEOUT", "INVALID_RESPONSE_LIMIT",
 )
@@ -45,7 +45,7 @@ internal fun backgroundHttpStatus(errorCode: String?): Int? {
 }
 
 /** The same endpoint check the proxy applies before every request, so an unusable URL fails at enqueue. */
-internal fun backgroundHttpEndpointError(url: String): String? {
+internal fun backgroundHttpEndpointError(url: String, allowHttp: Boolean = false): String? {
     val endpoint = url.toHttpUrlOrNull() ?: return "INVALID_URL"
-    return NetworkPolicy.validateEndpoint(endpoint)
+    return NetworkPolicy.validateEndpoint(endpoint, allowHttp)
 }

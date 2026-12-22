@@ -151,6 +151,8 @@ internal fun SettingsContent(
                     onClick = onBackgroundSafeguards, enabled = state.loaded,
                 )
                 SettingsRowSeparator()
+                HttpAccessRow()
+                SettingsRowSeparator()
                 SettingsNavRow(
                     title = "工具权限",
                     summary = "查看授权状态，按工具调整",

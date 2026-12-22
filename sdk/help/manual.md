@@ -183,7 +183,7 @@ SDK 自动注入，不要把类型声明放进 script 标签。四个内置范�
 
 `files.openMultiple(maxItems?)` 一次选择多张图片，沿用 `files.open` 权限。一次可选 1–16 张，默认最多 16 张。取消返回 `null`。支持顺序选择的 Android 系统相册按点击顺序返回列表（`ordered: true`）。`ordered: false` 时请展示列表并允许用户核对顺序。每张图仍使用独立的单次读取 token，按需调用 `files.read`。发布给旧版宿主时，检查 `typeof ToolBox.files.openMultiple === "function"` 后再调用。
 
-网络默认使用 HTTPS。用户可在工具权限的网络项下为当前安装版本指定一个 HTTP 来源（协议、主机和端口）。仅 network.request 和 network.openStream 可访问该来源，禁止 HTTPS 重定向到 HTTP。HTTP 为明文，请勿传递敏感数据。关闭网络权限会撤销该授权。外部网页、iframe 和 Worker 不获得 ToolBox bridge。
+在「设置 → 运行与权限」开启「允许 HTTP」后，已获网络权限的工具可访问任意 HTTP 主机和端口，无需填写地址。此开关适用于网络请求、流、媒体和后台 httpGet。HTTP 版默认开启。HTTP 明文传输，请勿发送敏感信息。禁止 HTTPS 重定向到 HTTP。外部网页、iframe 和 Worker 不获得 ToolBox bridge。
 
 ### 页面状态与关闭保存（0.8.28 起）
 
@@ -219,7 +219,7 @@ window.addEventListener("toolboxback", function (event) {
 
 大网络响应使用 openStream/readStream 逐块消费，处理完一块再读取下一块；每块长度只是传输单位，不是总数据上限。openStream 支持 AbortSignal。EOF、取消、撤权和运行环境结束释放连接。
 
-audio/video 播放使用 `network.openMedia({ url, kind? }, { signal? })`，将返回的临时同源 `url` 赋给播放器。宿主按播放器请求读取 HTTPS 源，无需先把完整媒体下载到 JS 内存。音视频编码由当前 WebView 支持情况决定；按字节快进依赖源站正确返回 Range/206，忽略 Range 的源站不保证快进。`kind` 只接受 `audio` 或 `video`，可以省略；源 URL 不得含用户名或密码。会话仅供当前工具运行环境使用。
+audio/video 播放使用 `network.openMedia({ url, kind? }, { signal? })`，将返回的临时同源 `url` 赋给播放器。宿主按播放器请求读取 HTTPS 或已开启的 HTTP 源，无需先把完整媒体下载到 JS 内存。音视频编码由当前 WebView 支持情况决定；按字节快进依赖源站正确返回 Range/206，忽略 Range 的源站不保证快进。`kind` 只接受 `audio` 或 `video`，可以省略；源 URL 不得含用户名或密码。会话仅供当前工具运行环境使用。
 
 临时媒体地址还受 Android WebView 输入流接口限制：响应长度需能由 Content-Length 或 Content-Range 确定，并能在其 32 位长度接口内准确交付当前范围。无法确定长度或无法表示当前范围的请求会失败；工具应提供备用媒体源或原文入口。HLS 分片可通过 openStream/readStream 加载，不依赖该输入流接口。
 
