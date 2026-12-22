@@ -341,7 +341,8 @@ internal class ProductionHostBackgroundOperations(
     HostBackgroundMaintenance,
     HostRuntimeServiceHandlerFactory {
     private val applicationContext = context.applicationContext
-    private val network = ToolNetworkProxy()
+    private val httpAccess = io.toolbox.host.settings.HttpAccess(applicationContext)
+    private val network = ToolNetworkProxy(allowHttp = httpAccess::enabled)
     private val networkRevocationCleanup = NetworkRevocationCleanup(repositories.keyValues)
     private val networkGrantState = io.toolbox.host.runtime.RepositoryRuntimeGrantStateSource(repositories.catalog, repositories.grants)
     private val notifications = AndroidNotificationGateway(applicationContext)
@@ -350,6 +351,7 @@ internal class ProductionHostBackgroundOperations(
         repositories = repositories,
         authorization = createBackgroundAuthorization(applicationContext, repositories),
         notifications = notifications,
+        allowHttp = httpAccess::enabled,
     )
     private val delegate = BackgroundHostOperations(coordinator)
     private val runtimeCancellation = BackgroundRuntimeCancellation { toolId ->
@@ -466,7 +468,7 @@ internal fun createBackgroundWorkerDependencies(
 ) = io.toolbox.host.background.BackgroundWorkerDependencies(
     repositories = repositories,
     authorization = createBackgroundAuthorization(context, repositories),
-    networkProxy = ToolNetworkProxy(),
+    networkProxy = ToolNetworkProxy(allowHttp = io.toolbox.host.settings.HttpAccess(context)::enabled),
     notifications = AndroidNotificationGateway(context),
 )
 

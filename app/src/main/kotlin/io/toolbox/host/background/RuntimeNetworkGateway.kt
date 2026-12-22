@@ -92,8 +92,8 @@ internal class RuntimeNetworkGateway(
         require(sessionId.matches(Regex("media-[0-9a-f]{32}")))
         require(kind == null || kind in setOf("audio", "video"))
         val endpoint = url.toHttpUrlOrNull() ?: throw RuntimeHandlerException(RuntimeRpcErrorCode.INVALID_REQUEST, "媒体地址无效。")
-        if (runCatching { URI(url).rawUserInfo != null }.getOrDefault(true) || NetworkPolicy.validateEndpoint(endpoint) != null) {
-            throw RuntimeHandlerException(RuntimeRpcErrorCode.NETWORK_BLOCKED, "媒体地址仅支持不含凭据的 HTTPS。")
+        if (runCatching { URI(url).rawUserInfo != null }.getOrDefault(true) || NetworkPolicy.validateEndpoint(endpoint, proxy.allowHttp()) != null) {
+            throw RuntimeHandlerException(RuntimeRpcErrorCode.NETWORK_BLOCKED, "请使用不含凭据的地址，并确认已允许相应协议。")
         }
         currentCoroutineContext().ensureActive()
         val entry = media.reserve(sessionId, endpoint.toString(), kind)
@@ -241,7 +241,8 @@ internal fun networkFailureException(errorCode: String, retryable: Boolean): Run
         else -> RuntimeHandlerException(
             RuntimeRpcErrorCode.NETWORK_BLOCKED,
             when (errorCode) {
-                "HTTPS_REQUIRED" -> "仅支持 HTTPS 网络请求。"
+                "HTTPS_REQUIRED" -> "请在设置中开启「允许 HTTP」。"
+                "INSECURE_REDIRECT" -> "无法从 HTTPS 重定向到 HTTP。"
                 else -> "网络地址或重定向未通过检查（$errorCode）。"
             },
         )

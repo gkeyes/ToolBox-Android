@@ -36,20 +36,22 @@ class ToolNetworkProxy private constructor(
     private val dns: Dns,
     private val transport: ToolNetworkTransport?,
     private val resources: NetworkResources,
+    internal val allowHttp: () -> Boolean,
     private val configureClient: (OkHttpClient.Builder) -> Unit,
 ) {
-    constructor(dns: Dns = Dns.SYSTEM) : this(dns, null, NetworkResources.shared, {})
+    constructor(dns: Dns = Dns.SYSTEM, allowHttp: () -> Boolean = { false }) : this(dns, null, NetworkResources.shared, allowHttp, {})
 
     internal constructor(
         transport: ToolNetworkTransport,
         dns: Dns = Dns.SYSTEM,
         resources: NetworkResources = NetworkResources.shared,
-    ) : this(dns, transport, resources, {})
+        allowHttp: () -> Boolean = { false },
+    ) : this(dns, transport, resources, allowHttp, {})
 
     internal constructor(
         resources: NetworkResources,
         configureClient: (OkHttpClient.Builder) -> Unit,
-    ) : this(Dns.SYSTEM, null, resources, configureClient)
+    ) : this(Dns.SYSTEM, null, resources, { false }, configureClient)
 
     private val client by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
@@ -72,7 +74,15 @@ class ToolNetworkProxy private constructor(
     }
 
     internal fun clientForRequest(timeoutMillis: Long, endpoint: HttpUrl? = null): OkHttpClient = client.newBuilder()
-        .apply { endpoint?.let { proxySelector(SelectedSystemProxies(LiveSystemProxySelector.select(it.toUri()).toList())) } }
+        .apply {
+            if (endpoint != null) {
+                if (!endpoint.isHttps && endpoint.host in setOf("127.0.0.1", "::1", "localhost")) {
+                    proxy(Proxy.NO_PROXY)
+                } else {
+                    proxySelector(SelectedSystemProxies(LiveSystemProxySelector.select(endpoint.toUri()).toList()))
+                }
+            }
+        }
         .callTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .connectTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
         .readTimeout(timeoutMillis, TimeUnit.MILLISECONDS)
@@ -185,7 +195,7 @@ class ToolNetworkProxy private constructor(
         while (true) {
             if (!visited.add("$currentMethod $current")) throw ToolNetworkFailure("REDIRECT_LOOP")
             control.requireActive()
-            NetworkPolicy.validateEndpoint(current)?.let { throw ToolNetworkFailure(it) }
+            NetworkPolicy.validateEndpoint(current, !current.isHttps && allowHttp())?.let { throw ToolNetworkFailure(it) }
             val request = Request.Builder().url(current).apply {
                 currentHeaders.forEach { (name, value) -> header(name, value) }
                 val media = currentHeaders.entries.firstOrNull { it.key.equals("Content-Type", true) }?.value?.toMediaTypeOrNull()
@@ -211,6 +221,8 @@ class ToolNetworkProxy private constructor(
                 response.use {
                     val location = it.header("Location") ?: throw ToolNetworkFailure("INVALID_REDIRECT")
                     val redirected = current.resolve(location) ?: throw ToolNetworkFailure("INVALID_REDIRECT")
+                    // A secure response can never redirect into an HTTP exception.
+                    if (current.isHttps && !redirected.isHttps) throw ToolNetworkFailure("INSECURE_REDIRECT")
                     if (!sameOrigin(current, redirected)) currentHeaders = currentHeaders.filterKeys {
                         it.lowercase(Locale.ROOT) in CROSS_ORIGIN_HEADERS
                     }
@@ -283,8 +295,8 @@ private val HIDDEN_RESPONSE_HEADERS = HOP_HEADERS + setOf("set-cookie", "set-coo
 private fun sameOrigin(first: HttpUrl, second: HttpUrl): Boolean = first.scheme == second.scheme && first.host == second.host && first.port == second.port
 
 internal object NetworkPolicy {
-    fun validateEndpoint(url: HttpUrl): String? {
-        if (!url.isHttps) return "HTTPS_REQUIRED"
+    fun validateEndpoint(url: HttpUrl, allowHttp: Boolean = false): String? {
+        if (!url.isHttps && !allowHttp) return "HTTPS_REQUIRED"
         if (url.username.isNotEmpty() || url.password.isNotEmpty()) return "URL_CREDENTIALS_FORBIDDEN"
         return null
     }
