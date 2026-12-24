@@ -1,7 +1,9 @@
 import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { currentArticleMetadata, deriveArticleMetadata } from "./cache-metadata.js";
 import { decodeCacheValue, loadLegacyCache, LEGACY_PREFIX, LEGACY_MANIFEST_KEY } from "./cache-legacy.js";
-import { duplicateIds } from "./dedupe.mjs";
+import { dedupeArticles, duplicateIds } from "./dedupe.mjs";
+import { arrivedAt } from "./arrival.mjs";
+import { fingerprint } from "./today/projection.mjs";
 
 // The production caller runs this engine in cache-worker.js. No DOM, body
 // archive, compression or query index crosses back to the window.
@@ -679,6 +681,25 @@ export function createArticleCache(storage, options = {}) {
     if (direction === "desc") rows.reverse();
     return rows;
   };
+  // Today compares only arrivals within this snapshot, never yesterday's
+  // copies. A read representative still suppresses its unread duplicates.
+  function arrivalRows(current, wanted, field, direction) {
+    const { start, now } = wanted.arrivalRange ?? {};
+    if (!Number.isSafeInteger(start) || start < 0 || !Number.isSafeInteger(now) || now < start) {
+      throw fail("今日文章时间范围无效。", "INVALID_REQUEST");
+    }
+    const scope = wanted.filter === "unread" ? { ...wanted, filter: "all" } : wanted;
+    const visible = wanted.catalogScope === "all" ? current.maps.feeds : visibleCatalog(current.maps.feeds);
+    const arrivals = matchingRows(current, scope).filter(row => {
+      if (!visible.has(row.feedId)) return false;
+      const at = arrivedAt(row, now);
+      return at !== 0 && at >= start;
+    });
+    const kept = dedupeArticles(sortRows(arrivals, field, direction), {
+      enabled: wanted.hideDuplicates === true, match: wanted.duplicateMatch,
+    });
+    return wanted.filter === "unread" ? kept.filter(row => row.status === "unread") : kept;
+  }
   // With 隐藏重复条目 on, the later copies across every article (read or not)
   // in list order. An unread copy of a story already kept stays hidden after
   // that story is read, so reading the shown copy brings the badge down.
@@ -1194,20 +1215,28 @@ export function createArticleCache(storage, options = {}) {
       if (!["published_at", "created_at"].includes(field)) throw fail("文章排序字段无效。", "INVALID_REQUEST");
       const direction = query.direction ?? "desc";
       const wanted = prepareQuery(current, query);
-      const rows = sortRows(matchingRows(current, wanted), field, direction);
+      const ranged = query.arrivalRange !== undefined;
+      const rows = ranged ? arrivalRows(current, wanted, field, direction) : sortRows(matchingRows(current, wanted), field, direction);
       options.onIndexBuild?.({ kind: "query", rows: rows.length });
       // Hidden duplicates leave the ID sequence, so pages, the total and
       // prev/next all follow the shown list. Rows stay untouched in the cache.
       // Unread and 全部 hide the same copies as the counts (a copy of a story
       // already read stays hidden); 收藏 compares starred entries only, across
       // the same visible feeds as the 收藏 count.
-      const hidden = query.hideDuplicates === true
+      const hidden = !ranged && query.hideDuplicates === true
         ? hiddenCopies(current, { field, direction, feedIds: wanted.duplicateFeedIds, match: query.duplicateMatch }, query.filter === "starred") : null;
       const shown = hidden ? rows.filter((row) => !hidden.has(row.id)) : rows;
       const pageSize = query.pageSize ?? 30;
       if (!Number.isSafeInteger(pageSize) || pageSize < 1) throw invalid();
+      // Only an explicit plan selection can use the active-run projections.
+      // Scope freezes visible unread IDs; later reads fetch those IDs by content.
+      if (query.backlog === "scope" || query.backlog === "work") {
+        if (!Array.isArray(query.ids) || !["all", "visible"].includes(query.catalogScope) ||
+            query.filter !== (query.backlog === "scope" ? "unread" : "all")) throw invalid();
+      }
       const queryId = `${epoch}.${++serial}`;
-      queries.set(queryId, { revision: current.root.revision, ids: shown.map((row) => row.id), pageSize, epoch });
+      queries.set(queryId, { revision: current.root.revision, ids: shown.map((row) => row.id), pageSize, epoch,
+        backlog: query.backlog, catalogScope: query.catalogScope });
       return { queryId, revision: current.root.revision, total: shown.length };
     },
     async readQueryPage(queryId, page = 1, pages = 1) {
@@ -1216,10 +1245,26 @@ export function createArticleCache(storage, options = {}) {
       if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(pages) || pages < 1) throw invalid();
       const offset = (page - 1) * query.pageSize;
       const ids = query.ids.slice(offset, offset + pages * query.pageSize);
+      const pageInfo = { total: query.ids.length, hasMore: offset + ids.length < query.ids.length };
+      if (query.backlog === "scope") return { ...pageInfo, items: ids, revision: query.revision };
       await ensureArticleMetadata(ids);
       checkEpoch(query.epoch);
-      return { items: ids.map((id) => publicRow(snapshot.maps.articles.get(id))).filter(Boolean), total: query.ids.length,
-        hasMore: offset + ids.length < query.ids.length, revision: snapshot.root.revision };
+      const workFeeds = query.backlog === "work" && (query.catalogScope === "all" ? snapshot.maps.feeds : visibleCatalog(snapshot.maps.feeds));
+      // A normal no-change sync only transports IDs and change stamps. Do not
+      // clone tens of thousands of covers, HTML titles or reader attributes.
+      const project = row => {
+        if (!query.backlog) return publicRow(row);
+        if (workFeeds) {
+          if (!row || !workFeeds.has(row.feedId) || (row.status !== "unread" && row.status !== "read")) return null;
+          const { id, feedId, titleText, title, bodyDigest, previewText, status } = row;
+          return { id, feedId, titleText: titleText || title, bodyDigest, previewText, status };
+        }
+        if (row?.status !== "unread") return null;
+        if (query.backlog === "stamps") return { id: row.id, stamp: fingerprint(row) };
+        const { id, feedId, titleText, title, bodyDigest, previewText, url, published_at, status } = row;
+        return { id, feedId, titleText: titleText || title, bodyDigest, previewText, url, published_at, status };
+      };
+      return { ...pageInfo, items: ids.map((id) => project(snapshot.maps.articles.get(id))).filter(Boolean), revision: snapshot.root.revision };
     },
     async closeQuery(queryId) { queries.delete(queryId); },
     patchState, prepareSync, applySyncBatch, prepareSyncCommit, commitSync, abortSync, clear,

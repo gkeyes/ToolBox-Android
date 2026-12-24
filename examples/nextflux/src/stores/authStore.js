@@ -83,6 +83,7 @@ export async function login(serverUrl, username, password, token) {
 
 export function logout() {
   if (logoutPending) return logoutPending;
+  const previous = authState.get();
   invalidateArticleReads();
   authState.set({ ...defaultValue });
   logoutPending = (async () => {
@@ -90,9 +91,10 @@ export function logout() {
     clearMediaCache();
     const { cancelAccountOperations, lastSync } = await import("./syncStore.js");
     const draining = cancelAccountOperations();
-    const [{ clearArticleCache }, articles, feeds, { stopContinuousSync }, { clearFeedNotifications }, { clearBoardHistory }] = await Promise.all([
+    const [{ clearArticleCache }, articles, feeds, { stopContinuousSync }, { clearFeedNotifications }, { clearBoardHistory }, today, backlog] = await Promise.all([
       import("../db/storage.js"), import("./articlesStore.js"), import("./feedsStore.js"), import("../toolbox/background.js"),
-      import("../toolbox/feed-notifications.js"), import("../toolbox/board/historyStore.js"),
+      import("../toolbox/feed-notifications.js"), import("../toolbox/board/historyStore.js"), import("./todayStore.js"),
+      import("../toolbox/backlog/storage.mjs"),
     ]);
     // clear() invalidates the Worker epoch immediately, then drains native
     // writers before publishing its empty root. Starting it before awaiting the
@@ -101,6 +103,9 @@ export function logout() {
     // its abort, queued checkpoints and account-local cleanup before relogin.
     const cleanup = Promise.allSettled([
       draining, clearArticleCache(), secureStorage().remove(AUTH_KEY), clearFeedNotifications(), clearBoardHistory(),
+      today.forgetToday(today.todayAccount(previous)),
+      import("./aiStore.js").then(module => module.forgetSummaries(previous)),
+      backlog.forgetBacklog(window.ToolBox.storage, today.todayAccount(previous)),
     ]);
     let backgroundFailure = null;
     try { await stopContinuousSync(); } catch (failure) { backgroundFailure = failure; }

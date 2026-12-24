@@ -74,9 +74,9 @@ function splitRemaining(sizes, next, maximum) {
 
 function contextLimitError(reason) {
   const error = new Error(reason === "single"
-    ? "AI 服务连单条内容也提示超过上下文限制，请检查 AI 设置里的模型与上下文容量后重试。"
-    : reason === "merge" ? "AI 服务允许的上下文过小，无法继续合并主题。已完成的进度已保留，请检查 AI 设置后重试。"
-    : "AI 服务仍提示超过上下文限制，已停止自动缩小请求。已完成的进度已保留，请检查 AI 设置后重试。");
+    ? "单条内容已超出上下文限制，请检查 AI 模型和上下文容量后重试。"
+    : reason === "merge" ? "上下文不足，无法合并主题。进度已保留，请检查 AI 设置后重试。"
+    : "仍超出上下文限制，已停止自动缩小请求。进度已保留，请检查 AI 设置后重试。");
   error.code = "CONTEXT_LENGTH_EXCEEDED";
   return error;
 }
@@ -242,10 +242,14 @@ export async function generateBoard({
       checkAbort(signal);
       const result = await abortable(stream(messages(items, { brief: Boolean(first) }), {
         signal,
-        onChunk: (chunk) => { if (accepting && !signal?.aborted) { text += chunk; later(); } },
+        onChunk: (chunk) => {
+          if (!accepting || signal?.aborted) return;
+          text += chunk; later();
+        },
         onThink: (chunk) => { if (accepting && !signal?.aborted) { thinking += chunk; later(); } },
       }), signal);
       checkAbort(signal);
+      if (result?.finishReason === "content_filter") throw new Error("模型的内容过滤器阻止了看板输出。");
       length = result?.finishReason === "length";
     } catch (error) {
       checkAbort(signal);
@@ -271,7 +275,7 @@ export async function generateBoard({
       error.raw = { thinking, text };
       if (length) {
         error.length = true;
-        error.message = "AI 的回答太长，在写完第一个主题之前就被截断了。请重新生成；如果一直这样，可以在 AI 设置里换一个输出长度上限更高的模型。";
+        error.message = "AI 回答过长，首个主题未写完就被截断。请重新生成；若仍失败，请在 AI 设置中换用输出上限更高的模型。";
       }
       throw error;
     }

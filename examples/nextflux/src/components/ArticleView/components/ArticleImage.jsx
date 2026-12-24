@@ -45,7 +45,7 @@ function ArticleImage({ imgNode, type = "article", inline: inlineHint = false })
           <ImageOff className="size-5" />
           <span className="text-sm">{failure || "没有可安全显示的图片地址。"}</span>
           {alt && <span className="text-xs">{alt}</span>}
-          {candidates.some((candidate) => approvedImageSource(candidate)?.kind === "proxy") && <button type="button" className="text-sm text-accent min-h-12 px-4" onClick={(event) => { event.preventDefault(); event.stopPropagation(); retry(); }}>重试图片</button>}
+          {candidates.some((candidate) => approvedImageSource(candidate)?.kind === "proxy") && <button type="button" className="nf-action min-h-12" onClick={(event) => { event.preventDefault(); event.stopPropagation(); retry(); }}>重试图片</button>}
         </div>
       ) : (
         <div className={cn("max-w-full overflow-hidden", !measured && "w-full")} style={imageStyle}>

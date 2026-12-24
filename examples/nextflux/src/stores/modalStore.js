@@ -10,6 +10,8 @@ export const logoutModalOpen = atom(false);
 export const aboutModalOpen = atom(false);
 export const searchDialogOpen = atom(false);
 export const settingsModalOpen = atom(false);
+export const settingsStartPage = atom(null);
+settingsModalOpen.listen(open => { if (!open) settingsStartPage.set(null); });
 export const aiModalOpen = atom(false);
 
 // 存储当前操作的 feedId（用于侧边栏右键菜单）

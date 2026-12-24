@@ -17,7 +17,7 @@ export const Image = ({ src, alt, className, fallbackSrc, onLoad, onError, ...pr
       {failure ? (
         <span className={cn("flex flex-col items-center justify-center gap-1", className)}>
           <span role="img" aria-label={alt || "图片无法显示"} title={failure}>{alt || "图片无法显示"}</span>
-          {approvedImageSource(requestedSource, true)?.kind === "proxy" && <button type="button" className="text-xs text-accent min-h-12 px-3" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setFailedSource(null); setFailedUrl(null); retry(); }}>重试图片</button>}
+          {approvedImageSource(requestedSource, true)?.kind === "proxy" && <button type="button" className="nf-action min-h-12" onClick={(event) => { event.preventDefault(); event.stopPropagation(); setFailedSource(null); setFailedUrl(null); retry(); }}>重试图片</button>}
         </span>
       ) : url ? (
         <img

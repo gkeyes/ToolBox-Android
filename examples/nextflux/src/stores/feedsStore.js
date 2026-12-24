@@ -124,9 +124,8 @@ export function duplicateView() {
 
 export async function loadFeeds() {
   try {
-    const storedFeeds = await getFeeds();
+    const [storedFeeds, storedCategories] = await Promise.all([getFeeds(), getCategories()]);
     feeds.set(storedFeeds || []);
-    const storedCategories = await getCategories();
     categories.set(storedCategories || []);
     const filteredFeeds = settingsState.get().showHiddenFeeds
       ? storedFeeds

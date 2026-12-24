@@ -26,7 +26,10 @@ test("clicking the article RSS source closes the article and restores list inter
   const errors = await openArticle(page);
   const articlePage = page.locator(".nextflux-article-page");
   await expect(articlePage).toHaveAttribute("data-navigation-state", "idle");
-  await articlePage.locator(".nextflux-article-feed-button").click();
+  const source = articlePage.locator(".nextflux-article-feed-button");
+  await expect(source).toHaveAccessibleName(/\S/);
+  await expect(source).toHaveCSS("min-block-size", "44px");
+  await source.click();
   await expect(page.getByTestId("route")).toHaveText("/feed/1");
   await expect(articlePage).toBeHidden();
   await expect(articlePage).toHaveAttribute("data-navigation-state", "idle");

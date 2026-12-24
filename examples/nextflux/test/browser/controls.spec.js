@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { expectAction } from "./inline-action.js";
 
 // Browser plugin is not available in Actions; use the repository's Playwright runner.
 // Real production toolbar, summary, settings shell and dialogs; no live accounts/network.
@@ -42,6 +43,20 @@ async function closeSummary(page) {
   await page.getByRole("dialog", { name: "AI 摘要", exact: true }).getByRole("button", { name: "关闭 AI 摘要", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "AI 摘要", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "AI 摘要", exact: true })).toBeFocused();
+}
+
+async function requestCount(page, count) {
+  await expect.poll(() => page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(count);
+}
+
+async function startSummary(page) {
+  await page.evaluate(() => {
+    window.controlsFixture.summary.prepare();
+    window.controlsFixture.setArticle(42); // Same source before and after switching articles.
+  });
+  const dialog = await openSummary(page);
+  await requestCount(page, 1);
+  return dialog;
 }
 
 // Phones reach low-frequency reader actions through the dock's "More" sheet;
@@ -254,17 +269,14 @@ test("system back after touch returns to an unadorned AI summary button; keyboar
   await expect(page.locator("html")).toHaveAttribute("data-nf-input", "mouse");
 });
 
-test("AI summary close, Escape, backdrop and system back stop the stream and retain received text", async ({ page }) => {
+test("AI summary close, Escape, backdrop and system back detach without aborting or rebilling", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => window.controlsFixture.summary.hold(true));
+  const dialog = await startSummary(page);
+  let text = "";
   for (const method of ["close", "escape", "backdrop", "system back"]) {
-    const index = await page.evaluate(() => {
-      window.controlsFixture.summary.clear();
-      return window.controlsFixture.summary.requests().length;
-    });
-    const dialog = await openSummary(page);
-    const text = `已收到的摘要：${method}`;
-    await page.evaluate(({ index, text }) => window.controlsFixture.summary.chunk(index, text), { index, text });
+    const chunk = `已收到的摘要：${method}`;
+    text += chunk;
+    await page.evaluate(chunk => window.controlsFixture.summary.chunk(0, chunk), chunk);
     await expect(dialog.locator(".nextflux-summary-text")).toHaveText(text);
     if (method === "close") await closeSummary(page);
     else if (method === "escape") await page.keyboard.press("Escape");
@@ -276,20 +288,24 @@ test("AI summary close, Escape, backdrop and system back stop the stream and ret
     })).toBe(true);
     await expect(dialog).toHaveCount(0);
     await expect(page.getByTestId("route")).toHaveText("/feed/1/article/42");
-    expect(await page.evaluate((index) => window.controlsFixture.summary.requests()[index].aborted, index)).toBe(true);
-    expect(await page.evaluate(() => window.controlsFixture.summary.state())).toEqual({ loading: false, summary: text, error: null });
+    expect(await page.evaluate(() => window.controlsFixture.summary.requests())).toEqual([{ articleId: 42, aborted: false }]);
+    expect(await page.evaluate(() => window.controlsFixture.summary.state())).toEqual({ loading: true, summary: text, error: null });
+    await page.evaluate(() => window.controlsFixture.summary.chunk(0, "，后台续写。"));
+    text += "，后台续写。";
     await openSummary(page);
     await expect(dialog.locator(".nextflux-summary-text")).toHaveText(text);
-    expect(await page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(index + 1);
-    await closeSummary(page);
+    await expect(dialog.getByRole("button", { name: "停止生成", exact: true })).toBeEnabled();
+    await requestCount(page, 1);
   }
+  await page.evaluate(() => window.controlsFixture.summary.done(0));
+  await expect(dialog.getByRole("button", { name: "重新生成", exact: true })).toBeEnabled();
+  await closeSummary(page);
   await expectUncovered(page);
 });
 
 test("AI summary stop keeps partial text and explicit regeneration can recover from an error", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => { window.controlsFixture.summary.clear(); window.controlsFixture.summary.hold(true); });
-  const dialog = await openSummary(page);
+  const dialog = await startSummary(page);
   await page.evaluate(() => window.controlsFixture.summary.chunk(0, "已经生成的第一部分。"));
   await expect(dialog.locator(".nextflux-summary-text")).toHaveText("已经生成的第一部分。");
   await dialog.getByRole("button", { name: "停止生成", exact: true }).click();
@@ -297,12 +313,12 @@ test("AI summary stop keeps partial text and explicit regeneration can recover f
   await expect(dialog.locator(".nextflux-summary-text")).toHaveText("已经生成的第一部分。");
   expect(await page.evaluate(() => window.controlsFixture.summary.requests()[0].aborted)).toBe(true);
   await dialog.getByRole("button", { name: "重新生成", exact: true }).click();
-  expect(await page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(2);
+  await requestCount(page, 2);
   await expect(dialog.locator(".nextflux-summary-text")).toHaveCount(0);
   await page.evaluate(() => window.controlsFixture.summary.fail(1, "Synthetic summary failure"));
   await expect(dialog).toContainText("Synthetic summary failure");
   await dialog.getByRole("button", { name: /^(重试|生成摘要)$/ }).click();
-  expect(await page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(3);
+  await requestCount(page, 3);
   await page.evaluate(() => {
     window.controlsFixture.summary.chunk(2, "重新生成后的完整摘要。");
     window.controlsFixture.summary.done(2);
@@ -314,24 +330,29 @@ test("AI summary stop keeps partial text and explicit regeneration can recover f
 
 test("AI summary switches articles without reopening or accepting a cancelled run's late callbacks", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => {
-    window.controlsFixture.summary.clear();
-    window.controlsFixture.summary.hold(true);
-    window.controlsFixture.summary.set(43, { loading: false, summary: "另一篇文章已有的摘要。", error: null });
-  });
-  const dialog = await openSummary(page);
+  const dialog = await startSummary(page);
+  await page.evaluate(() => window.controlsFixture.summary.set(43, { loading: false, summary: "另一篇文章已有的摘要。", error: null }));
   await page.evaluate(() => window.controlsFixture.summary.chunk(0, "旧请求的内容。"));
   await expect(dialog.locator(".nextflux-summary-text")).toHaveText("旧请求的内容。");
   await page.evaluate(() => window.controlsFixture.setArticle(43));
   await expect(page.getByTestId("route")).toHaveText("/feed/1/article/43");
   await expect(dialog).toHaveCount(0);
-  expect(await page.evaluate(() => window.controlsFixture.summary.state(42))).toBeNull();
-  expect(await page.evaluate(() => window.controlsFixture.summary.requests()[0].aborted)).toBe(true);
+  expect(await page.evaluate(() => window.controlsFixture.summary.state(42))).toEqual({ loading: true, summary: "旧请求的内容。", error: null });
+  expect(await page.evaluate(() => window.controlsFixture.summary.requests()[0].aborted)).toBe(false);
+  await openSummary(page);
+  await page.evaluate(() => window.controlsFixture.summary.chunk(0, "切换后追加。"));
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveText("另一篇文章已有的摘要。");
+  await closeSummary(page);
   await page.evaluate(() => window.controlsFixture.setArticle(42));
   await expect(page.getByTestId("route")).toHaveText("/feed/1/article/42");
   await expect(dialog).toHaveCount(0);
   await openSummary(page);
-  expect(await page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(2);
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveText("旧请求的内容。切换后追加。");
+  await requestCount(page, 1);
+  await dialog.getByRole("button", { name: "停止生成", exact: true }).click();
+  expect(await page.evaluate(() => window.controlsFixture.summary.requests()[0].aborted)).toBe(true);
+  await dialog.getByRole("button", { name: "重新生成", exact: true }).click();
+  await requestCount(page, 2);
   await page.evaluate(() => {
     window.controlsFixture.summary.chunk(1, "新请求的内容。");
     window.controlsFixture.summary.chunk(0, "不应显示的晚到文本。");
@@ -344,6 +365,60 @@ test("AI summary switches articles without reopening or accepting a cancelled ru
   await expect(dialog.getByRole("button", { name: "重新生成", exact: true })).toBeVisible();
   expect(await page.evaluate(() => window.controlsFixture.summary.state(43).summary)).toBe("另一篇文章已有的摘要。");
   await closeSummary(page);
+});
+
+test("AI summary survives reader unmount, a hidden finish and a fresh WebView with the same source", async ({ page }) => {
+  await open(page);
+  const dialog = await startSummary(page);
+  await closeSummary(page);
+  await page.locator(".action-buttons .nextflux-close-button").click();
+  await expect(page.getByTestId("article-list")).toBeVisible();
+  await expect(page.locator(".action-buttons")).toHaveCount(0);
+  await page.evaluate(() => {
+    window.controlsFixture.summary.setForeground(false);
+    window.controlsFixture.summary.chunk(0, "离开阅读器后生成的摘要。");
+    window.controlsFixture.summary.done(0);
+  });
+  await expect.poll(() => page.evaluate(() => Object.values(sessionStorage).some(value => value.includes("离开阅读器后生成的摘要。")))).toBe(true);
+  expect(await page.evaluate(() => window.controlsFixture.summary.requests())).toEqual([{ articleId: 42, aborted: false }]);
+  await page.evaluate(() => window.controlsFixture.setArticle(42));
+  await openSummary(page);
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveText("离开阅读器后生成的摘要。");
+  await requestCount(page, 1);
+  await closeSummary(page);
+  await page.reload();
+  await page.waitForFunction(() => Boolean(window.controlsFixture));
+  await page.evaluate(() => {
+    window.controlsFixture.summary.prepare();
+    window.controlsFixture.setArticle(42);
+  });
+  await openSummary(page);
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveText("离开阅读器后生成的摘要。");
+  await requestCount(page, 0);
+  await page.evaluate(() => window.controlsFixture.summary.changeBody("<p>现在是新的正文。</p>"));
+  await expect(dialog).toHaveCount(0);
+  await openSummary(page);
+  await expect(dialog).toContainText("文章内容已变化");
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveCount(0);
+  await requestCount(page, 0);
+});
+
+test("AI summary logout boundary retires the old stream even when the article ID is reused", async ({ page }) => {
+  await open(page);
+  const dialog = await startSummary(page);
+  await page.evaluate(() => window.controlsFixture.summary.prepare(8));
+  await expect(dialog).toHaveCount(0);
+  expect(await page.evaluate(() => window.controlsFixture.summary.requests()[0].aborted)).toBe(true);
+  expect(await page.evaluate(() => window.controlsFixture.summary.state())).toBeNull();
+  await openSummary(page);
+  await requestCount(page, 2);
+  await page.evaluate(() => {
+    window.controlsFixture.summary.chunk(0, "旧帐号的晚到摘要");
+    window.controlsFixture.summary.done(0);
+    window.controlsFixture.summary.chunk(1, "只应显示新帐号。");
+    window.controlsFixture.summary.done(1);
+  });
+  await expect(dialog.locator(".nextflux-summary-text")).toHaveText("只应显示新帐号。");
 });
 
 test("AI summary Markdown renders cached formatting and reopens without another AI request", async ({ page }, info) => {
@@ -410,8 +485,7 @@ test("AI summary Markdown bold renders cached Chinese quotes with padded closing
 
 test("AI summary Markdown bold completes streamed closing markers without changing code or escaped stars", async ({ page }) => {
   await open(page, 393, "dark");
-  await page.evaluate(() => { window.controlsFixture.summary.clear(); window.controlsFixture.summary.hold(true); });
-  const dialog = await openSummary(page);
+  const dialog = await startSummary(page);
   const content = dialog.locator(".nextflux-summary-text");
   const first = "> **流式结论。 *";
   const second = [
@@ -439,8 +513,7 @@ test("AI summary Markdown bold completes streamed closing markers without changi
 
 test("AI summary Markdown handles split syntax, stopped partial output and a completed stream", async ({ page }) => {
   await open(page);
-  await page.evaluate(() => { window.controlsFixture.summary.clear(); window.controlsFixture.summary.hold(true); });
-  const dialog = await openSummary(page);
+  const dialog = await startSummary(page);
   const content = dialog.locator(".nextflux-summary-text");
   const first = "## 分析要点\n\n**关键";
   const second = "结论**：保持耐心。\n\n- 第一项\n- 第二项\n\n```js\nconst answer = 42;";
@@ -452,7 +525,9 @@ test("AI summary Markdown handles split syntax, stopped partial output and a com
   await expect(content.locator("ul > li")).toHaveText(["第一项", "第二项"]);
   await expect(content.locator("pre code")).toContainText("const answer = 42;");
   await dialog.getByRole("button", { name: "停止生成", exact: true }).click();
-  expect(await page.evaluate(() => window.controlsFixture.summary.state())).toEqual({ loading: false, summary: first + second, error: null });
+  expect(await page.evaluate(() => window.controlsFixture.summary.state())).toEqual({
+    loading: false, summary: first + second, error: null, interrupted: true, source: expect.stringMatching(/^[0-9a-f]{64}$/), at: expect.any(Number),
+  });
   await closeSummary(page);
   await openSummary(page);
   await expect(content.locator("strong")).toHaveText("关键结论");
@@ -460,6 +535,7 @@ test("AI summary Markdown handles split syntax, stopped partial output and a com
   expect(await page.evaluate(() => window.controlsFixture.summary.requests().length)).toBe(1);
   await dialog.getByRole("button", { name: "重新生成", exact: true }).click();
   await expect(content).toHaveCount(0);
+  await requestCount(page, 2);
   await page.evaluate(() => window.controlsFixture.summary.chunk(1, "# 完成结果\n\n**完"));
   await expect(content.getByRole("heading", { level: 1 })).toHaveText("完成结果");
   await page.evaluate(() => {
@@ -839,18 +915,19 @@ async function chooseCacheLimit(page, group, value) {
 }
 
 for (const width of [393, 1280]) {
-  test(`offline cache exposes all five limits and persists selection ${width}px`, async ({ page }, info) => {
+  test(`offline cache exposes extended limits and persists selection ${width}px`, async ({ page }, info) => {
     const group = await openCachePreferences(page, width);
+    await expectAction(group.getByRole("button", { name: "立即缓存", exact: true }));
     await expect(group.getByRole("button", { name: /^最近文章/ })).toContainText("200 条");
     await expect(group).toContainText("未读和收藏额外保留");
     await expect(group).toContainText("图片和音视频仍需联网");
     if (width === 393) {
       await group.getByRole("button", { name: /^最近文章/ }).click();
-      await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+      await expect(page.getByRole("menuitemradio", { name: "10000 条", exact: true })).toBeVisible();
       await info.attach("offline-cache-393-options.png", { body: await page.screenshot(), contentType: "image/png" });
       await page.keyboard.press("Escape");
     }
-    for (const value of ["50", "100", "500", "1000", "200"]) {
+    for (const value of ["50", "100", "500", "1000", "2000", "5000", "10000", "200"]) {
       await chooseCacheLimit(page, group, value);
       await expect.poll(() => page.evaluate(() => window.controlsSidebarFixture.persistedCacheLimit())).toBe(value);
       await expect(group.getByRole("button", { name: /^最近文章/ })).toContainText(`${value} 条`);

@@ -12,6 +12,7 @@ const stubs = {
   "@/stores/authStore.js": "export const authState = f.authState;",
   "@/stores/settingsStore.js": "export const settingsState = f.settingsState;",
   "@/stores/syncStore.js": "export const syncCommitted = f.syncCommitted;",
+  "@/stores/articlesStore.js": "export const markArticlesAsRead = async () => 0;",
   "@/db/storage.js": `export const getArticleIds = (...args) => f.db.getArticleIds(...args);
     export const getArticleById = async () => null;
     export const getCachedArticleMetadata = (...args) => f.db.getCachedArticleMetadata(...args);
@@ -49,18 +50,19 @@ const deferred = () => {
   return { promise, resolve };
 };
 
-async function fixture(t, { automatic = false } = {}) {
+async function fixture(t, { automatic = false, persisted = new Map() } = {}) {
   const id = String(++sequence);
   const serverUrl = "https://history.example";
   const catalogs = new Map();
   const releases = [];
-  const values = new Map();
+  const values = clone(persisted);
   const f = {
     authState: atom({ serverUrl, userId: 7 }),
     settingsState: atom({ autoBoardEnabled: automatic, aiApiKey: "fixture-key", aiModel: "fixture-model",
       aiBaseUrl: "https://ai.example/v1", hideDuplicateArticles: false, showHiddenFeeds: false }),
     syncCommitted: atom(null), runtimeClosing: atom(false), runtimeForeground: atom(false),
     hooks: {}, aiCalls: [], publications: [],
+    snapshot: () => clone(values),
     gate() { const gate = deferred(); releases.push(gate.resolve); return gate; },
     account(userId = f.authState.get().userId) { return `${serverUrl}|${userId}`; },
     catalog(userId = f.authState.get().userId) {
@@ -126,6 +128,8 @@ async function fixture(t, { automatic = false } = {}) {
   globalThis.__historyBindings.set(id, f);
   globalThis.window = { ToolBox: { storage: f.storage } };
   f.history = await import(`../src/toolbox/board/historyStore.js?historyBinding=${id}`);
+  f.jobs = await import(`../src/toolbox/ai-jobs.js?historyBinding=${id}`);
+  f.board = await import(`../src/toolbox/board/boardStore.js?historyBinding=${id}`);
   const { createReportStorage } = await import(`../src/toolbox/board/report-storage.mjs?historyBinding=${id}`);
   f.repository = (userId = f.authState.get().userId) => createReportStorage(f.storage, f.account(userId));
   t.after(async () => {
@@ -196,9 +200,26 @@ test("turning automatic reports off keeps arrivals journaled and the manual acti
   assert.equal(completed.job, null);
 });
 
+test("conflicting capacity settings leave history available and the period retryable without a paid call", async (t) => {
+  const f = await fixture(t);
+  f.settingsState.set({ ...f.settingsState.get(), aiContextWindow: "32000", aiOutputLimit: "32000" });
+  const manager = await f.history.initializeBoardHistory();
+  f.addArticles([1]);
+  await manager.onSync(f.event([1]));
+  await f.history.generatePendingReport();
+  const failed = await f.repository().loadState();
+  assert.equal(failed.job.status, "error");
+  assert.match(failed.job.error, /上下文/);
+  assert.equal(f.aiCalls.length, 0);
+  f.settingsState.set({ ...f.settingsState.get(), aiOutputLimit: "auto" });
+  const report = await f.history.retryPendingReport();
+  assert.equal(report.id, failed.job.id);
+  assert.equal(f.aiCalls.length, 2);
+});
+
 test("changing capacity leaves the active report intact and applies only to the next period without persisting its transport or key", { timeout: 5000 }, async (t) => {
   const f = await fixture(t, { automatic: true });
-  f.settingsState.set({ ...f.settingsState.get(), aiContextWindow: "1000000" });
+  f.settingsState.set({ ...f.settingsState.get(), aiContextWindow: "4000000", aiOutputLimit: "100000" });
   const originalPolicy = boardInputPolicy(f.settingsState.get());
   await f.history.initializeBoardHistory();
   const firstEntered = deferred();
@@ -211,7 +232,8 @@ test("changing capacity leaves the active report intact and applies only to the 
   const transport = f.stream;
   f.stream = async (messages, options) => {
     const digest = messages[1].content.startsWith("主题：");
-    calls.push({ digest, context: options.configuration.aiContextWindow });
+    calls.push({ digest, context: options.configuration.aiContextWindow, output: options.configuration.aiOutputLimit });
+    assert.ok(!Object.hasOwn(options, "maxOutputTokens"));
     if (!digest && ++analyses === 1) {
       firstSignal = options.signal;
       firstEntered.resolve();
@@ -232,7 +254,7 @@ test("changing capacity leaves the active report intact and applies only to the 
   await firstEntered.promise;
   const firstState = await f.repository().loadState();
   assert.deepEqual(firstState.job.checkpoint.inputPolicy, originalPolicy);
-  f.settingsState.set({ ...f.settingsState.get(), aiContextWindow: "32000" });
+  f.settingsState.set({ ...f.settingsState.get(), aiContextWindow: "32000", aiOutputLimit: "auto" });
   const nextPolicy = boardInputPolicy(f.settingsState.get());
   await tick();
   await tick();
@@ -253,9 +275,9 @@ test("changing capacity leaves the active report intact and applies only to the 
   firstGate.resolve();
   await secondEntered.promise;
   assert.deepEqual(calls, [
-    { digest: false, context: "1000000" },
-    { digest: true, context: "1000000" },
-    { digest: false, context: "32000" },
+    { digest: false, context: "4000000", output: "100000" },
+    { digest: true, context: "4000000", output: "100000" },
+    { digest: false, context: "32000", output: "auto" },
   ]);
   const secondState = await f.repository().loadState();
   assert.notEqual(secondState.job.id, firstState.job.id);
@@ -294,7 +316,142 @@ test("a saved today snapshot retains its article settings for reuse after a rest
   const reopened = await f.repository().readReport(state.reportId);
   assert.equal(reopened.unseen, false);
   assert.equal(reopened.digest, "更新后的完整报告 [1]");
+  await assert.rejects(f.history.saveBoardSnapshot({ ...state, at: at + 1 }, "不属于这份报告"), /未覆盖/);
+  await assert.rejects(f.history.saveBoardDigest(state.reportId, "不属于这份报告", [], at + 1), /已变更/);
+  assert.deepEqual(await f.repository().readReport(state.reportId), reopened);
   assert.deepEqual(f.aiCalls, [], "saving and restoring do not generate content");
+});
+
+test("manual close restores frozen batches only on explicit continuation, never replaying completed input", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t);
+  f.addArticles([1, 2, 3, 4]);
+  const held = deferred();
+  const gate = f.gate();
+  const inputs = [];
+  const notices = [];
+  f.jobs.watchAiJobs((done) => { if (done) notices.push(done); });
+  const answer = f.stream;
+  f.stream = async (messages, options) => {
+    const input = [...messages[1].content.matchAll(/测试订阅 · 文章 (\d+)/g)].map((match) => Number(match[1]));
+    inputs.push(input);
+    if (input.length > 2) throw Object.assign(new Error("split"), { code: "CONTEXT_LENGTH_EXCEEDED" });
+    if (inputs.length === 3) { held.resolve(); await gate.promise; }
+    return answer(messages, options);
+  };
+  const running = f.board.openBoard(true);
+  await held.promise;
+  assert.deepEqual(inputs, [[4, 3, 2, 1], [4, 3], [2, 1]]);
+  assert.deepEqual(f.jobs.aiJobs.get().map((job) => job.kind), ["board"]);
+  f.runtimeClosing.set(true);
+  await Promise.all([f.board.flushBoardWork(), f.history.flushBoardHistory(), running]);
+  assert.deepEqual(notices, []);
+  const { manual, job } = await f.repository().loadState();
+  assert.equal(job, null);
+  assert.deepEqual(manual.checkpoint.batchSizes, [2, 2]);
+  assert.equal(manual.checkpoint.nextArticleBatch, 1);
+  assert.doesNotMatch(JSON.stringify(manual), /fixture-key|aiApiKey|sessionContext/);
+  // A fresh runtime sees a different article cache and only durable storage.
+  const restarted = await fixture(t, { persisted: f.snapshot() });
+  restarted.addArticles([5]);
+  const submitted = [];
+  const reply = restarted.stream;
+  restarted.stream = async (messages, options) => {
+    submitted.push(messages[1].content);
+    return reply(messages, options);
+  };
+  restarted.jobs.watchAiJobs((done) => { if (done) notices.push(done); });
+  await restarted.board.openBoard(true);
+  assert.equal(restarted.board.board.get().status, "ready");
+  assert.equal(restarted.history.reportHistory.get().manual.completed, 1);
+  const manager = await restarted.history.initializeBoardHistory();
+  await manager.resume();
+  await manager.onSync(restarted.event([5]));
+  assert.deepEqual(submitted, []);
+  const settings = restarted.settingsState.get();
+  restarted.settingsState.set({ ...settings, aiModel: "other" });
+  await restarted.board.refreshBoard({ resumeId: manual.id });
+  assert.deepEqual(submitted, [], "a changed provider cannot receive an older frozen snapshot");
+  restarted.settingsState.set(settings);
+  await restarted.board.refreshBoard({ resumeId: manual.id });
+  assert.equal(submitted.length, 2, "only the unfinished batch and the merge");
+  assert.match(submitted[0], /文章 2/);
+  assert.match(submitted[0], /文章 1/);
+  assert.doesNotMatch(submitted[0], /文章 [345]/);
+  assert.deepEqual(notices, ["board"]);
+  assert.equal(restarted.board.board.get().status, "done", restarted.board.board.get().error);
+  assert.deepEqual(restarted.board.board.get().ids, [4, 3, 2, 1]);
+  assert.equal((await restarted.repository().loadState()).manual, undefined);
+  assert.equal((await restarted.repository().readReport(manual.id)).total, 4);
+  await restarted.board.refreshBoard({ resumeId: manual.id });
+  assert.equal(submitted.length, 2, "a stale continuation cannot regenerate a published report");
+});
+
+test("a stopped first manual request never restarts on sync, foreground, navigation or cold boot", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t);
+  f.addArticles([1, 2]);
+  const entered = deferred();
+  const gate = f.gate();
+  let attempts = 0;
+  f.stream = async (_messages, options) => { attempts++; entered.resolve(options.signal); await gate.promise; };
+  const running = f.board.openBoard(true);
+  const signal = await entered.promise;
+  const [job] = f.jobs.aiJobs.get();
+  f.jobs.stopAiJob(job.id);
+  await running;
+  assert.equal(signal.aborted, true);
+  assert.match(f.board.board.get().error, /已停止/);
+  await f.board.openBoard(false);
+  f.runtimeForeground.set(true);
+  f.emit(f.event([]));
+  await f.board.openBoard(true);
+  await f.history.flushBoardHistory();
+  assert.equal(attempts, 1);
+  assert.equal(f.history.reportHistory.get().manual.completed, 0);
+  const restarted = await fixture(t, { persisted: f.snapshot() });
+  restarted.addArticles([1, 2]);
+  await restarted.board.openBoard(true);
+  assert.equal(restarted.board.board.get().status, "ready");
+  assert.deepEqual(restarted.aiCalls, []);
+  assert.deepEqual(restarted.jobs.aiJobs.get(), []);
+});
+
+test("explicit interval stop persists through restart, foreground and sync, with one completion for the resumed analysis and digest", { timeout: 5000 }, async (t) => {
+  const f = await fixture(t, { automatic: true });
+  const manager = await f.history.initializeBoardHistory();
+  f.addArticles(ids(151));
+  const entered = deferred();
+  const gate = f.gate();
+  const notices = [];
+  f.jobs.watchAiJobs((done) => { if (done) notices.push(done); });
+  f.stream = async (_messages, options) => { entered.resolve(options.signal); await gate.promise; };
+  await manager.onSync(f.event(ids(151)));
+  const pending = manager.start();
+  const signal = await entered.promise;
+  const [job] = f.jobs.aiJobs.get();
+  assert.equal(job.kind, "interval");
+  f.jobs.stopAiJob(job.id);
+  await pending;
+  assert.equal(signal.aborted, true);
+  assert.deepEqual(f.jobs.aiJobs.get(), []);
+  assert.deepEqual(notices, []);
+  await f.history.flushBoardHistory();
+  const saved = await f.repository().loadState();
+  assert.equal(saved.job.status, "stopped");
+  const restarted = await fixture(t, { automatic: true, persisted: f.snapshot() });
+  restarted.jobs.watchAiJobs((done) => { if (done) notices.push(done); });
+  const nextManager = await restarted.history.initializeBoardHistory();
+  await nextManager.resume();
+  restarted.addArticles([152]);
+  await nextManager.onSync(restarted.event([152]));
+  await nextManager.start();
+  assert.equal(nextManager.getState().job.status, "stopped");
+  assert.deepEqual(nextManager.getState().pendingIds, [152]);
+  assert.deepEqual(restarted.aiCalls, []);
+  const published = await restarted.history.retryPendingReport();
+  assert.equal(published.id, saved.job.id);
+  assert.deepEqual(restarted.aiCalls.map((call) => call.digest), [false, true]);
+  assert.deepEqual(notices, ["interval"]);
+  assert.deepEqual(restarted.jobs.aiJobs.get(), []);
 });
 
 test("late initialization and an old sync event cannot publish into the replacement account", { timeout: 5000 }, async (t) => {

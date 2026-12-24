@@ -39,6 +39,7 @@ let iconQueue = Promise.resolve();
 let currentSync = null;
 let currentSyncMode = null;
 let backgroundPreemptRequested = false;
+let syncRetryAt = 0;
 
 function cancellation() {
   const failure = new Error("登录状态已改变，此次操作已停止。");
@@ -123,6 +124,7 @@ export function runAccountOperation(task, { requireOnline = true, priority = "ma
 
 export function cancelAccountOperations() {
   accountEpoch += 1;
+  syncRetryAt = 0;
   autoDeadline.reset();
   for (const listener of accountInvalidators) listener();
   recoveries.length = 0;
@@ -271,7 +273,17 @@ async function joinSyncRequests(tasks, check) {
 }
 
 async function collectSnapshot(baseCheck) {
+  const epoch = accountEpoch;
+  // At most one extra page on screen. Stop looking ahead for this snapshot
+  // after a large body page; don't stringify or clone it to estimate its size.
+  let readAhead = currentSyncMode === "foreground";
   let requestFailure;
+  const noteFailure = (failure) => {
+    requestFailure ||= failure;
+    if (epoch === accountEpoch && Number.isFinite(failure?.retryAt)) {
+      syncRetryAt = Math.max(syncRetryAt, failure.retryAt);
+    }
+  };
   const check = (needsNetwork = true) => {
     baseCheck(needsNetwork);
     if (currentSyncMode === "background" && backgroundPreemptRequested) throw syncPreempted();
@@ -279,7 +291,7 @@ async function collectSnapshot(baseCheck) {
   };
   check.networkPriority = "background";
   const join = (tasks) => joinSyncRequests(tasks.map((task) => task.catch((failure) => {
-    requestFailure ||= failure;
+    noteFailure(failure);
     throw failure;
   })), check);
   // Starting before network requests preserves the existing overlap semantics.
@@ -301,60 +313,63 @@ async function collectSnapshot(baseCheck) {
   });
   const entryChanges = new Map();
   let staging = Promise.resolve();
-  const addEntries = (entries, priority) => {
-    const operation = staging.then(async () => {
-      check();
-      const changed = [];
-      for (const entry of entries) {
-        const timestamp = Date.parse(entry.changed_at);
-        const createdAt = Date.parse(entry.created_at || "");
-        if (Number.isFinite(previousTime) && Number.isFinite(createdAt) && createdAt > previousTime) newEntryIds.add(entry.id);
-        const old = entryChanges.get(entry.id);
-        if (old) {
-          if (Number.isFinite(timestamp) && Number.isFinite(old.timestamp)) {
-            // Equal server versions keep changed/unread before created/starred,
-            // independent of which parallel response happens to arrive first.
-            if (timestamp < old.timestamp || (timestamp === old.timestamp && priority >= old.priority)) continue;
-          } else if (priority <= old.priority) continue;
-        }
-        entryChanges.set(entry.id, { timestamp, priority });
-        changed.push(mapEntryToArticle(entry));
+  const addEntries = async (entries, priority) => {
+    const changed = [];
+    let bodyChars = 0;
+    for (const entry of entries) {
+      bodyChars += entry.content?.length || 0;
+      const timestamp = Date.parse(entry.changed_at);
+      const createdAt = Date.parse(entry.created_at || "");
+      if (Number.isFinite(previousTime) && Number.isFinite(createdAt) && createdAt > previousTime) newEntryIds.add(entry.id);
+      const old = entryChanges.get(entry.id);
+      if (old) {
+        if (Number.isFinite(timestamp) && Number.isFinite(old.timestamp)) {
+          // Equal server versions keep changed/unread before created/starred.
+          if (timestamp < old.timestamp || (timestamp === old.timestamp && priority >= old.priority)) continue;
+        } else if (priority <= old.priority) continue;
       }
-      if (changed.length) await stageArticleSync(token, changed);
-      check();
-    });
-    staging = operation.catch((failure) => { requestFailure ||= failure; });
-    return operation;
+      entryChanges.set(entry.id, { timestamp, priority });
+      changed.push(mapEntryToArticle(entry));
+    }
+    if (bodyChars >= 512 * 1024) readAhead = false;
+    if (changed.length) await stageArticleSync(token, changed);
+    check();
   };
-  const consume = async (method, args, priority, progressLabel, onEntries) => {
+  const consume = async (method, args, priority, progressLabel, { after, paired, onEntries } = {}) => {
     let count = 0;
     const onPage = async (batch) => {
-      await addEntries(batch, priority);
-      onEntries?.(batch);
-      count += batch.length;
-      if (progressLabel) syncProgress.set(`${progressLabel} · ${count}`);
+      // A concurrent recent request may return first. Hold just its first
+      // page until every read-state page has been accepted, preserving the
+      // exact conflict, progress and ID publication order of a serial sync.
+      if (after) await after;
+      await staging;
+      check();
+      staging = addEntries(batch, priority).then(() => {
+        onEntries?.(batch);
+        count += batch.length;
+        syncProgress.set(`${progressLabel} · ${count}`);
+      }).catch(noteFailure);
+      // The validated ID cursor can drive the next GET while the worker
+      // persists this page. Its callback parks above; never enqueue a third.
+      if (!readAhead || paired) { await staging; check(); }
     };
     const collected = await method(...args, onPage);
     // Keeps the collection API usable for existing consumers and injected tests.
     if (Array.isArray(collected)) await onPage(collected);
+    await staging;
+    check();
   };
-  syncProgress.set("正在准备未读文章同步…");
-  try {
-    const since = previous ? new Date(previous.getTime() - 24 * 60 * 60 * 1000) : null;
-    await runPrioritizedArticleSync({
-      initial: !previous,
-      setProgress: (message) => syncProgress.set(message),
-      unread: previous
-        ? () => consume(minifluxAPI.getUnreadChangedEntries, [since, check], -1, "正在优先同步未读文章")
-        : () => consume(minifluxAPI.getAllUnreadEntries, [check], -1, "正在优先同步未读文章"),
-      starred: () => consume(minifluxAPI.getAllStarredEntries, [check], 1, "正在同步已读收藏"),
-      readChanged: () => consume(minifluxAPI.getReadChangedEntries, [since, check], 0, "正在同步已读状态与收藏"),
+  const reconcile = async (method, args, priority, label) => {
+    const paired = readAhead && recentEntryIds !== null;
+    const read = consume(method, args, priority, label, { paired }).then(() => {
+      if (recentEntryIds) syncProgress.set(`正在缓存最近 ${recentCacheLimit} 条文章…`);
     });
-    if (recentEntryIds) {
-      syncProgress.set(`正在缓存最近 ${recentCacheLimit} 条文章…`);
-      await consume(minifluxAPI.getRecentEntries, [recentCacheLimit, check], 2,
-        `正在缓存最近文章（最多 ${recentCacheLimit} 条）`,
-        (batch) => {
+    if (!recentEntryIds) return read;
+    if (!paired) await read;
+    const recent = consume(minifluxAPI.getRecentEntries, [recentCacheLimit, check], 2,
+      `正在缓存最近文章（最多 ${recentCacheLimit} 条）`, {
+        after: read,
+        onEntries(batch) {
           for (const entry of batch) {
             recentEntryIds.add(entry.id);
             const feedId = entry.feed_id ?? entry.feed?.id;
@@ -365,9 +380,23 @@ async function collectSnapshot(baseCheck) {
               recentFeedHeads[feedId] = entry.id;
             }
           }
-        });
-    }
-    await staging;
+        },
+      });
+    if (!paired) return recent;
+    await join([read, recent]);
+  };
+  syncProgress.set("正在准备未读文章同步…");
+  try {
+    const since = previous ? new Date(previous.getTime() - 24 * 60 * 60 * 1000) : null;
+    await runPrioritizedArticleSync({
+      initial: !previous,
+      setProgress: (message) => syncProgress.set(message),
+      unread: previous
+        ? () => consume(minifluxAPI.getUnreadChangedEntries, [since, check], -1, "正在优先同步未读文章")
+        : () => consume(minifluxAPI.getAllUnreadEntries, [check], -1, "正在优先同步未读文章"),
+      starred: () => reconcile(minifluxAPI.getAllStarredEntries, [check], 1, "正在同步已读收藏"),
+      readChanged: () => reconcile(minifluxAPI.getReadChangedEntries, [since, check], 0, "正在同步已读状态与收藏"),
+    });
     check();
 
     // Catalog requests wait until unread and article-state work finishes. This
@@ -376,7 +405,6 @@ async function collectSnapshot(baseCheck) {
     const [serverFeeds, serverCategories, oldestServerReadId] = await join([
       minifluxAPI.getFeeds(check), minifluxAPI.getCategories(check), minifluxAPI.getOldestReadEntryId(check),
     ]);
-    await staging;
     check();
     return {
       token, syncedAt,
@@ -395,8 +423,10 @@ async function collectSnapshot(baseCheck) {
       recentEntryIds: recentEntryIds ? [...recentEntryIds] : undefined,
     };
   } catch (failure) {
+    noteFailure(failure);
     await staging;
     await abortArticleSync(token).catch(() => {});
+    baseCheck(false);
     throw failure;
   }
 }
@@ -404,8 +434,9 @@ async function collectSnapshot(baseCheck) {
 export function sync(mode = "foreground") {
   if (currentSync) {
     if (mode === "foreground" && currentSyncMode === "background") {
+      const stillCurrent = currentAccountCheck();
       requestForegroundPriority();
-      return currentSync.catch(() => {}).then(() => sync("foreground"));
+      return currentSync.catch(() => {}).then(() => { stillCurrent(); return sync("foreground"); });
     }
     return currentSync;
   }
@@ -420,6 +451,9 @@ export function sync(mode = "foreground") {
       // Finish preceding catalog actions/recovery before reserving this sync.
       await runAccountOperation((queuedCheck) => queuedCheck());
       check();
+      if (syncRetryAt > Date.now()) {
+        throw Object.assign(new Error("服务器限流，请稍后再同步。"), { code: "RATE_LIMITED", retryAt: syncRetryAt });
+      }
       const collected = await collectSnapshot(check);
       try {
         check();
@@ -506,14 +540,14 @@ function resetSyncInterval() {
   if (isSyncing.get()) return;
   const interval = minutes * 60 * 1000;
   const lastSuccess = getLastSyncTime()?.getTime() || 0;
-  const due = autoDeadline.dueAt(interval, lastSuccess);
+  const due = Math.max(syncRetryAt, autoDeadline.dueAt(interval, lastSuccess));
   syncInterval = setTimeout(performSync, Math.max(0, due - Date.now()));
 }
 
 // The background session syncs on its own timer, which runs every 15 min even when 「同步间隔」
 // is 关 (as its card says), so background claims use that interval instead of skipping.
 export function claimAutoSync({ background = false } = {}) {
-  if (!isOnline.get() || !authState.get().userId || isSyncing.get()) return null;
+  if (!isOnline.get() || !authState.get().userId || isSyncing.get() || Date.now() < syncRetryAt) return null;
   const minutes = parseInt(settingsState.get().syncInterval, 10);
   if (!(minutes > 0) && !background) return null;
   const interval = background ? backgroundIntervalMs(settingsState.get().syncInterval) : minutes * 60 * 1000;

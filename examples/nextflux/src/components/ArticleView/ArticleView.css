@@ -245,7 +245,23 @@ div.force-dark-code-theme .shiki span {
   .nextflux-list-transition-cover { opacity: 0 !important; }
 }
 .nextflux-article-feed { min-height: 24px; }
-.nextflux-article-feed-button { color: inherit; font: inherit; text-align: inherit; min-inline-size: 0; overflow-wrap: anywhere; }
+.nextflux-article-feed-button.nf-action, .nextflux-feed-preview {
+  --action-inset: 6px 0;
+  margin-block: -8px;
+  padding-inline: 8px;
+  font: 500 var(--ds-text-subhead)/1.35 var(--nf-sans, system-ui);
+  text-align: inherit;
+}
+/* Match the interactive header's line wrapping during continuous handoff. */
+.nextflux-feed-preview {
+  display: inline-flex; align-items: center; gap: 5px;
+  min-block-size: 44px; min-inline-size: 0; overflow-wrap: anywhere;
+  padding-block: 9px; padding-inline-end: 27px;
+}
+@media (max-width: 799px), (pointer: coarse), (pointer: none) {
+  .nextflux-article-feed-button.nf-action, .nextflux-feed-preview { margin-block: -12px -4px; }
+}
+.nextflux-article-feed-button > svg:last-child { color: var(--ds-text-secondary); }
 .nextflux-article-title-link { display: inline; color: inherit; font-weight: 600; }
 .nextflux-article-date { min-height: 20px; }
 .nextflux-article-date time { word-break: keep-all; overflow-wrap: anywhere; }

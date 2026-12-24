@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { expectAction } from "./inline-action.js";
 import { PRODUCTION_URL, STORED_SETTINGS, installNativeBoundary } from "./fixtures/startup-native.js";
 
 // Exercise the production board, cache, account queue and Miniflux adapter.
@@ -83,7 +84,7 @@ test("GPT-6.2 auto context and all AI entry points omit unsupported sampling fie
   expect(board).toHaveLength(1);
   expect(board[0].references).toHaveLength(181);
   expect(board[0].body.model).toBe("gpt-6.2-sol");
-  for (const key of ["temperature", "top_p", "logprobs", "top_logprobs"]) expect(board[0].body).not.toHaveProperty(key);
+  for (const key of ["temperature", "top_p", "logprobs", "top_logprobs", "max_tokens", "max_completion_tokens", "max_output_tokens"]) expect(board[0].body).not.toHaveProperty(key);
 
   const actions = await page.evaluate(async () => {
     const requests = [];
@@ -126,8 +127,54 @@ test("GPT-6.2 auto context and all AI entry points omit unsupported sampling fie
   for (const body of actions.requests) {
     expect(body.model).toBe("gpt-6.2-sol");
     expect(body.stream).toBe(true);
-    for (const key of ["temperature", "top_p", "logprobs", "top_logprobs"]) expect(body).not.toHaveProperty(key);
+    for (const key of ["temperature", "top_p", "logprobs", "top_logprobs", "max_tokens", "max_completion_tokens", "max_output_tokens"]) expect(body).not.toHaveProperty(key);
   }
+});
+
+test("4M summaries and selector hints respect profile limits, complete rows, and partial reply rejection", async ({ page }) => {
+  await prepareBoard(page, { count: 12 });
+  const result = await page.evaluate(async () => {
+    const { updateSettings, settingsState } = await import("/src/stores/settingsStore.js");
+    const { summarizeArticleStream } = await import("/src/api/openai.js");
+    const { summarizeHtmlStructure, inspectSelector } = await import("/src/toolbox/fulltext-adapter/fulltext-source.mjs");
+    const { suggestScraperRule } = await import("/src/toolbox/fulltext-adapter/fulltext-ai.mjs");
+    await updateSettings({ aiModel: "my-4m", aiContextWindow: "auto", aiModelContext: 4194304, aiModelOutput: 202345, aiOutputLimit: "max" });
+    const sent = [];
+    const network = window.ToolBox.network;
+    let finish_reason = "stop";
+    network.openStream = async ({ body }) => {
+      const { max_tokens, messages } = JSON.parse(body);
+      const value = messages[1].content;
+      sent.push({ max_tokens, end: value.includes("LAST-PARAGRAPH"), lastHint: value.includes("div.story149"), length: value.length,
+        cutRow: !value.includes("img=0\n</UNTRUSTED_PAGE_STRUCTURE>"), sensitive: value.includes("PRIVATE-BODY") });
+      return { streamId: "stub", status: 200 };
+    };
+    network.readStream = async () => ({ done: true, data: new TextEncoder().encode(JSON.stringify({ choices: [
+      { message: { content: '<scraper_rule>article</scraper_rule><confidence>0.9</confidence><reason>分析</reason>' }, finish_reason },
+    ] })) });
+    network.cancelStream = async () => {};
+    const completed = [], errors = [];
+    const summary = () => summarizeArticleStream({ title: "test", content: "<p>" + "文".repeat(360000) + "LAST-PARAGRAPH</p>" }, {
+      onChunk() {}, onDone: () => completed.push(true), onError: error => errors.push(error.message),
+    });
+    await summary();
+    const html = Array.from({ length: 150 }, (_, i) => `<div class="story${i}"><p>${"PRIVATE-BODY".repeat(18)}</p></div>`).join("");
+    const structure = summarizeHtmlStructure(html);
+    const suggest = settings => suggestScraperRule({ article: { url: "https://example.test" }, feed: {}, structure, settings });
+    await suggest(settingsState.get());
+    await suggest({ ...settingsState.get(), aiContextWindow: "12000", aiOutputLimit: "3000" });
+    finish_reason = "length";
+    await summary();
+    try { await suggest(settingsState.get()); } catch (error) { errors.push(error.code); }
+    try { inspectSelector(html, "["); } catch (error) { errors.push(error.code); }
+    return { sent, completed, errors };
+  });
+  expect(result.completed).toHaveLength(1);
+  expect(result.errors).toEqual([expect.stringContaining("截断"), "AI_INCOMPLETE", "INVALID_RULE"]);
+  expect(result.sent[0]).toMatchObject({ end: true, max_tokens: 202345 });
+  expect(result.sent[1]).toMatchObject({ lastHint: true, cutRow: false, sensitive: false, max_tokens: 202345 });
+  expect(result.sent[2]).toMatchObject({ lastHint: false, cutRow: false, sensitive: false, max_tokens: 3000 });
+  expect(result.sent[2].length).toBeLessThan(8000);
 });
 
 test("today's whole input is analyzed and one-click read changes only final board sources", async ({ page }) => {
@@ -151,6 +198,7 @@ test("today's whole input is analyzed and one-click read changes only final boar
   await expect(page.locator(".nf-board-read-help")).toHaveText("仅处理看板收录的 1 篇，其余未读保留。");
   const mark = page.getByRole("button", { name: "看板文章一键已读", exact: true });
   await expect(mark).toContainText("标记 1 篇已读");
+  await expectAction(mark);
   await mark.click();
   await expect(page.getByRole("button", { name: "正在标为已读…" })).toBeDisabled();
   await expect.poll(() => page.evaluate(() => window.__boardTest.reads.length)).toBe(1);
@@ -165,7 +213,7 @@ test("today's whole input is analyzed and one-click read changes only final boar
   expect(result.rows.filter((row) => row.status === "unread")).toHaveLength(180);
   // A second click is harmless and does not resend an already-read source.
   await mark.click();
-  await expect(page.locator(".nf-board-read-result")).toHaveText("看板收录的文章已经是已读。");
+  await expect(page.locator(".nf-board-read-result")).toHaveText("看板文章均已读。");
   expect(await page.evaluate(() => window.__boardTest.reads.length)).toBe(1);
   // Writing after marking still uses the frozen source text and its original
   // number. Out-of-board and out-of-range references never become links.
@@ -195,6 +243,67 @@ test("today's whole input is analyzed and one-click read changes only final boar
   await expect(page.locator(".nf-board-digest h4 > span:last-child")).toHaveText("全日重点");
   expect(await page.evaluate(() => window.__boardTest.messages.length)).toBe(completedCalls);
   expect(errors).toEqual([]);
+});
+
+test("a streaming digest follows its report across history, read/star, sync and page changes and saves off-view", async ({ page }) => {
+  await prepareBoard(page, { count: 4, deep: true, persistStorage: true });
+  await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/ai-jobs.js")).aiJobs.get().length)).toBe(0);
+  const id = await page.evaluate(async () => {
+    const { board } = await import("/src/toolbox/board/boardStore.js");
+    const state = window.__boardTest;
+    const network = window.ToolBox.network;
+    const { request, readStream, cancelStream } = network;
+    network.request = (payload) => new URL(payload.url).pathname === "/v1/entries/1/bookmark"
+      ? { status: 204, headers: {}, body: "" } : request(payload);
+    const event = (content, done) => ({ done, data: new TextEncoder().encode(
+      `data: ${JSON.stringify({ choices: [{ delta: { content }, finish_reason: done ? "stop" : null }] })}\n\n${done ? "data: [DONE]\n\n" : ""}`) });
+    network.readStream = async (streamId) => {
+      if (state.messages.at(-1).kind !== "digest") return readStream(streamId);
+      if (!state.started) { state.started = true; return event("## 持续写作\n第一段 [4]", false); }
+      await new Promise((resolve) => { state.finishDigest = resolve; });
+      return event("，后台写完。", true);
+    };
+    network.cancelStream = async (streamId) => { if (!state.released) state.aborted = true; await cancelStream(streamId); };
+    return board.get().reportId;
+  });
+  const complete = page.getByRole("button", { name: "完整报告", exact: true });
+  const prose = page.locator(".nf-board-digest");
+  await complete.click();
+  await page.getByRole("button", { name: "生成完整报告", exact: true }).click();
+  await expect(prose).toContainText("第一段");
+  await expect(page.getByRole("button", { name: "正在生成完整报告…" })).toBeDisabled();
+  await page.getByRole("button", { name: "看板文章一键已读" }).click();
+  await expect(page.locator(".nf-board-read-result")).toContainText("已将 1 篇");
+  expect(await page.evaluate(async () => {
+    await (await import("/src/stores/articlesStore.js")).updateArticleStarred({ id: 1 });
+    const at = new Date().toISOString();
+    (await import("/src/stores/syncStore.js")).syncCommitted.set({ outcome: "committed", newEntryIds: [], syncedAt: at, committedAt: at });
+    return Boolean((await (await import("/src/db/storage.js")).getArticleById(1)).starred);
+  })).toBe(true);
+  await page.getByRole("tab", { name: /历史报告/ }).click();
+  await expect(page.locator(".nf-board-period")).toBeVisible();
+  await expect(prose).toContainText("第一段");
+  await page.getByRole("tab", { name: "今日报告" }).click();
+  await expect(prose).toContainText("第一段");
+  await page.evaluate(() => { location.hash = "#/"; });
+  await expect(page.locator(".nf-board-page")).toHaveCount(0);
+  await page.evaluate(() => { location.hash = "#/board"; });
+  await expect(prose).toContainText("第一段");
+  await page.evaluate(() => { location.hash = "#/"; });
+  await expect(page.locator(".nf-board-page")).toHaveCount(0);
+  expect(await page.evaluate(() => {
+    const state = window.__boardTest;
+    state.released = true;
+    state.finishDigest();
+    return { kinds: state.messages.map((m) => m.kind), aborted: Boolean(state.aborted) };
+  })).toEqual({ kinds: ["articles", "digest"], aborted: false });
+  await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/ai-jobs.js")).aiJobs.get().length)).toBe(0);
+  expect(await page.evaluate(async (id) => (await (await import("/src/toolbox/board/historyStore.js")).readBoardReport(id)).digest, id)).toContain("后台写完");
+  await page.reload();
+  await page.evaluate(() => { location.hash = "#/board"; });
+  await complete.click();
+  await expect(prose).toContainText("后台写完");
+  await expect(prose.locator(".nf-board-cite")).toHaveAttribute("href", "#/board/article/1");
 });
 
 test("a thousand-article overview uses one long-context request in the production app", async ({ page }) => {
@@ -339,7 +448,8 @@ test("context capacity uses the settings menu, saves its draft, and does not reg
   await expect(context).toContainText("未识别模型");
   await context.click();
   await expect(page.getByRole("menu", { name: /模型上下文/ })).toBeVisible();
-  await expect(page.getByRole("menuitemradio")).toHaveCount(6);
+  await expect(page.getByRole("menuitemradio", { name: "4M", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitemradio", { name: "自定义", exact: true })).toBeVisible();
   await page.getByRole("menuitemradio", { name: "1M", exact: true }).click();
   await expect(context).toContainText("按 1M tokens");
   expect(await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiContextWindow)).toBe("auto");
@@ -609,7 +719,7 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
       state.requests.push({ method: payload.method, url: payload.url, body: payload.body });
       const body = payload.method === "GET"
         ? JSON.stringify({ data: [
-          { id: "subq-savant-1.4-free", type: "chat", recommended_api: "responses" },
+          { id: "subq-savant-1.4-free", type: "chat", recommended_api: "responses", context_length: 4194304, max_output_tokens: 393216 },
           { id: "embedding-test", type: "embedding" },
           { id: "classic-model", type: "chat", recommended_api: "chat-completions" },
         ] })
@@ -667,6 +777,19 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
   await expect(page.getByRole("menuitemradio", { name: /embedding-test/ })).toHaveCount(0);
   await page.getByRole("menuitemradio", { name: /subq-savant-1.4-free/ }).click();
   await expect(dialog.getByRole("button", { name: /API 协议/ })).toContainText("Responses");
+  const context = dialog.getByRole("button").filter({ hasText: "模型上下文" });
+  const output = dialog.getByRole("button").filter({ hasText: "输出上限" });
+  await expect(context).toContainText("4194304");
+  await expect(output).toContainText("服务端默认");
+  await context.click();
+  await expect(page.getByRole("menuitemradio", { name: /接口.*4194304/ })).toBeVisible();
+  await page.getByRole("menuitemradio", { name: "自定义", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "自定义上下文" }).fill("5100011");
+  await expect(context).toContainText("服务可能拒绝请求");
+  await context.click();
+  await page.getByRole("menuitemradio", { name: "自动", exact: true }).click();
+  await output.click();
+  await page.getByRole("menuitemradio", { name: "最大值", exact: true }).click();
 
   // Model metadata is applied only on selection, not forced over a manual choice.
   await dialog.getByRole("button", { name: /API 协议/ }).click();
@@ -688,7 +811,7 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
   const requests = await page.evaluate(() => window.__responsesTest.requests);
   expect(requests[0]).toMatchObject({ url: "https://opencode.ai/inference/go/v1/models", method: "GET" });
   expect(requests[1]).toMatchObject({ url: "https://opencode.ai/inference/go/openai/v1/responses", method: "POST" });
-  expect(JSON.parse(requests[1].body)).toMatchObject({ model: "subq-savant-1.4-free", stream: true });
+  expect(JSON.parse(requests[1].body)).toMatchObject({ model: "subq-savant-1.4-free", stream: true, max_output_tokens: 393216 });
   expect(JSON.parse(requests[1].body)).toHaveProperty("input");
   expect(JSON.parse(requests[1].body)).not.toHaveProperty("messages");
   await dialog.getByRole("button", { name: /^(保存|Save)$/ }).click();
@@ -697,6 +820,10 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
   await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
   await expect(page.locator(".nf-board-page")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/settingsStore.js")).settingsState.get().aiApiProtocol)).toBe("responses");
+  expect(await page.evaluate(async () => {
+    const { aiModelContext, aiOutputLimit, aiModelOutput, aiContextWindow } = (await import("/src/stores/settingsStore.js")).settingsState.get();
+    return [aiModelContext, aiOutputLimit, aiModelOutput, aiContextWindow];
+  })).toEqual([4194304, "max", 393216, "auto"]);
 });
 
 test("AI editor keeps prompt drafts and search selection across disclosure and narrow layouts", async ({ page }) => {
@@ -729,7 +856,9 @@ test("AI editor keeps prompt drafts and search selection across disclosure and n
   await expect(search).toHaveValue("catalog-999");
   const pane = dialog.locator(".settings-content");
   expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await dialog.getByRole("button", { name: "放弃修改", exact: true }).click();
+  const discard = dialog.getByRole("button", { name: "放弃修改", exact: true });
+  await expectAction(discard);
+  await discard.click();
   await expect(prompt).toHaveValue(initial);
   await expect(search).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "新增配置" })).toBeEnabled();
@@ -908,7 +1037,15 @@ test("refactored board ranks by importance, switches editorial/brief/timeline vi
   // 1. Verify importance-first ranking: 1-article critical scoop is rank #1.
   await expect(page.locator(".nf-board-card h3").first()).toHaveText("重大安全漏洞独家披露");
   await expect(page.locator(".nf-board-card").first()).toHaveClass(/is-lead/);
-  await expect(page.locator(".nf-board-card").first()).toContainText("必读");
+  const mustRead = page.locator('.nf-board-card[data-importance="5"]').first();
+  await expect(mustRead.locator(".nf-board-card-head .nf-board-must-read")).toHaveText("必读");
+  await expect(mustRead.getByText("必读", { exact: true })).toHaveCount(1);
+  await expect(mustRead.locator(".nf-board-gist")).toHaveCSS("border-inline-start-width", "0px");
+  await expect(page.locator('.nf-board-card:not([data-importance="5"]) .nf-board-must-read')).toHaveCount(0);
+  expect(await mustRead.evaluate(card => {
+    const style = getComputedStyle(card);
+    return [style.borderInlineStartWidth, style.boxShadow.includes("inset"), style.backgroundImage];
+  })).toEqual(["0px", false, "none"]);
   await expect(page.locator(".nf-board-card").first()).toContainText("精选信号");
   await expect(page.locator(".nf-board-card").first()).toContainText("入选理由：影响面广且需立即行动");
 
@@ -922,9 +1059,11 @@ test("refactored board ranks by importance, switches editorial/brief/timeline vi
   await expect(page.locator(".nf-board-brief-item")).toHaveCount(2);
   await page.locator(".nf-board-brief-trigger").first().click();
   await expect(page.locator(".nf-board-brief-detail")).toContainText("影响服务端核心组件");
+  await expect(page.locator(".nf-board-brief-item").first().getByText("必读", { exact: true })).toHaveCount(1);
 
   await page.getByRole("button", { name: "脉络" }).click();
   await expect(page.locator(".nf-board-timeline-item")).toHaveCount(2);
+  await expect(page.locator(".nf-board-timeline-item .nf-board-must-read")).toHaveText("必读");
   await expect(page.locator(".nf-board-timeline-item").first()).toContainText("入选理由：影响面广且需立即行动");
 
   // Verify viewMode persists via host-backed preferences across leaving and returning to #/board.

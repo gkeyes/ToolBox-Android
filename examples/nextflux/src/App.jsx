@@ -6,6 +6,9 @@ import { useEffect, useState } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar.jsx";
 import FeedListSidebar from "@/components/FeedList/FeedListSidebar.jsx";
 import { authState } from "@/stores/authStore.js";
+import { watchToday } from "@/stores/todayStore.js";
+import { watchMerges } from "@/stores/todayMerge.js";
+import { watchBacklog } from "@/stores/backlog.js";
 import { startAutoSync, stopAutoSync } from "@/stores/syncStore.js";
 import { settingsState, sidebarWidthRem } from "@/stores/settingsStore.js";
 import { useStore } from "@nanostores/react";
@@ -27,6 +30,9 @@ function Hotkeys() {
 }
 
 function App() {
+  useEffect(watchToday, []);
+  useEffect(watchMerges, []);
+  useEffect(watchBacklog, []);
   const { syncInterval, reduceMotion, listWidthScale, sidebarWidth } = useStore(viewSettings);
   const [backgroundReady, setBackgroundReady] = useState(false);
   useEffect(() => {

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { register } from "node:module";
+import { boardInputPolicy, measureMessages } from "../src/toolbox/ai-context.mjs";
 
 // The generator accepts its transport explicitly. Resolve the production
 // default without mounting settings, account state or a browser in these tests.
@@ -29,6 +30,35 @@ const allSources = async (messages, options) => answer(options, refs(messages));
 const largePolicy = { unit: "utf8", budget: 1000000 };
 const contextFailure = () => Object.assign(new Error("model input is too long"), { code: "CONTEXT_LENGTH_EXCEEDED" });
 
+test("topic selection leaves output policy to the transport even with over 32K of numeric sources", async () => {
+  for (const count of [5, 1000, 8000]) {
+    let calls = 0;
+    const inputPolicy = boardInputPolicy({ aiContextWindow: "4000000" });
+    const articles = rows(count).map((row) => ({ ...row, text: "预览".repeat(30) }));
+    const result = await generateBoard({ articles, inputPolicy, stream(messages, options) {
+      calls++;
+      assert.ok(!Object.hasOwn(options, "maxOutputTokens"));
+      assert.ok(measureMessages(messages, inputPolicy) <= inputPolicy.budget);
+      if (count === 8000) assert.ok(measureMessages(messages, inputPolicy) > 1000000);
+      assert.match(messages[0].content, /事实摘要≤80字/);
+      return allSources(messages, options);
+    } });
+    assert.equal(calls, 1);
+    assert.equal(result.topics[0].summary, "摘要");
+    assert.equal(boardArticleIds(result.topics, result.articles).length, count);
+  }
+  let attempts = 0;
+  await assert.rejects(generateBoard({ articles: rows(2), stream(_, options) {
+    attempts++;
+    options.onChunk(" ".repeat(32769));
+  } }), /无法识别/);
+  assert.equal(attempts, 1);
+  await assert.rejects(generateBoard({ articles: rows(2), stream(_, options) {
+    answer(options, [1]);
+    return { finishReason: "content_filter" };
+  } }), /过滤/);
+});
+
 test("input is durably frozen before any AI request, and saves are awaited between batches", async () => {
   const input = rows(181);
   const events = [];
@@ -45,6 +75,8 @@ test("input is durably frozen before any AI request, and saves are awaited betwe
     },
     stream: async (messages, options) => {
       assert.match(events.at(-1), /^saved:/);
+      assert.ok(!Object.hasOwn(options, "maxOutputTokens"));
+      assert.match(messages[0].content, /每条≤24字/);
       assert.ok(messages.reduce((sum, item) => sum + item.content.length, 0) <= PROMPT_BUDGET);
       events.push(`request:${kind(messages)}`);
       assert.doesNotMatch(messages[1].content, /外部改动/);
@@ -249,6 +281,7 @@ test("a too-long batch retries once with its first response retained in progress
     articles: rows(2), onProgress: (value) => progress.push(value),
     stream: async (messages, options) => {
       request += 1;
+      assert.ok(!Object.hasOwn(options, "maxOutputTokens"));
       if (request === 1) { options.onThink("第一次思考"); options.onChunk('{"topics":['); return { finishReason: "length" }; }
       assert.match(messages[0].content, /这次回答要短/);
       return answer(options, [1]);

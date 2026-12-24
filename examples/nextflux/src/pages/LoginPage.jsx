@@ -104,7 +104,7 @@ export default function LoginPage() {
                 <header className="nf-auth-hero">
                     <img src={appIcon} alt="" className="nf-app-icon nf-auth-icon" aria-hidden="true"/>
                     <h1 className="ds-large-title">NextFlux</h1>
-                    <p className="ds-subhead">连接你的 Miniflux，继续阅读。</p>
+                    <p className="ds-subhead">登录 Miniflux 继续阅读</p>
                 </header>
 
                 <div className="ds-group-card nf-auth-card">

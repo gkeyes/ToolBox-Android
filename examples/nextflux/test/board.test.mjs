@@ -571,6 +571,59 @@ test("smart digest shares a UTF-8 budget, reads only nominated sources once and 
   assert.equal(articles[0].excerpt, "预览1");
 });
 
+test("4M digest uses spare capacity beyond the legacy cap without expanding full-text access", async () => {
+  const policy = boardInputPolicy({ aiContextWindow: "4000000" });
+  assert.ok(policy.budget > 1000000);
+  const articles = Array.from({ length: 1500 }, (_, i) => ({ id: i + 1, excerpt: "文".repeat(280) }));
+  const topics = [{ articles: articles.map(({ id }) => id) }];
+  const reads = [];
+  const requests = [];
+  const allowed = [];
+  await streamSmartDigest(topics, articles, {
+    signal: new AbortController().signal, live: () => true, policy,
+    onSources: numbers => allowed.push(numbers),
+    readBody: async ({ id }) => { reads.push(id); return "原文".repeat(500); },
+    stream: async (messages, options) => {
+      assert.ok(!Object.hasOwn(options, "maxOutputTokens"));
+      assert.ok(measureMessages(messages, policy) <= policy.budget);
+      requests.push(messages[1].content);
+      if (requests.length === 1) {
+        assert.ok(measureMessages(messages, policy) > 1000000);
+        throw Object.assign(new Error("too large"), { code: "CONTEXT_LENGTH_EXCEEDED" });
+      }
+    },
+  });
+  assert.deepEqual(reads, [1, 2]);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(allowed, [topics[0].articles, [1, 2]]);
+  assert.match(requests[0], /^\[1500\] /m);
+  assert.doesNotMatch(requests[1], /原文原文|\[1500\]/);
+  assert.match(requests[1], /^\[2\] /m);
+});
+
+test("invalid digest budget fails before reading or streaming", async () => {
+  await assert.rejects(streamSmartDigest([{ articles: [1] }], [{ id: 1 }], {
+    signal: new AbortController().signal, live: () => true, policy: { unit: "utf8", budget: NaN },
+    readBody: assert.fail, stream: assert.fail,
+  }), /容量设置无效/);
+});
+
+test("a partial digest is never treated as complete, including after a context fallback", async () => {
+  for (const fallback of [false, true]) for (const finishReason of ["length", "content_filter"]) {
+    let calls = 0;
+    await assert.rejects(streamSmartDigest([{ articles: [1] }], [{ id: 1, excerpt: "preview" }], {
+      signal: new AbortController().signal, live: () => true, policy: boardInputPolicy({}),
+      readBody: async () => "expanded preview", onChunk() {},
+      stream: async (_, { onChunk }) => {
+        if (++calls === 1 && fallback) throw Object.assign(new Error("limit"), { code: "CONTEXT_LENGTH_EXCEEDED" });
+        onChunk("partial answer");
+        return { finishReason };
+      },
+    }), /未保存/);
+    assert.equal(calls, fallback ? 2 : 1);
+  }
+});
+
 test("smart digest cancels before sending and retries only a rejected long prompt before output", async () => {
   const run = (options) => streamSmartDigest([{ articles: [1] }], [{ id: 1, excerpt: "preview" }], {
     signal: new AbortController().signal, live: () => true, policy: boardInputPolicy({}),

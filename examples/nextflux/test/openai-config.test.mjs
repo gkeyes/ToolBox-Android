@@ -64,6 +64,24 @@ function fixture(t, chunks = ["<thi", "nk>标签内", "推理</th", "ink>\n完�
   return { requests, cancelled, run };
 }
 
+test("the actual profile controls Chat and Responses output; automatic output sends no parameter", async t => {
+  const f = fixture(t);
+  for (const [aiModel, aiApiProtocol, key, value] of [
+    ["deepseek-v4-pro", "chat", "max_tokens", 393216], ["large", "chat", "max_tokens", 700123],
+    ["gpt-6.2-astra", "chat", "max_completion_tokens", 128000], ["large", "responses", "max_output_tokens", 700123],
+  ]) {
+    if (aiApiProtocol === "responses") window.ToolBox.network.readStream = async () => ({ done: true,
+      data: new TextEncoder().encode('data: {"type":"response.completed","response":{"status":"completed"}}\n\n') });
+    for (const aiOutputLimit of ["auto", "max", "12345"]) {
+      const configuration = { ...A, aiApiProtocol, aiModel, aiOutputLimit, ...(aiModel === "large" && { aiModelContext: 4194304, aiModelOutput: value }) };
+      await f.run({ configuration });
+      const sent = JSON.parse(f.requests.at(-1).body);
+      assert.deepEqual(Object.keys(sent).filter(name => name.startsWith("max_")), aiOutputLimit === "auto" ? [] : [key]);
+      assert.equal(sent[key], aiOutputLimit === "max" ? value : aiOutputLimit === "auto" ? undefined : 12345);
+    }
+  }
+});
+
 function assertRequest(request, configuration) {
   assert.equal(request.url, `${configuration.aiBaseUrl}/chat/completions`);
   assert.equal(request.method, "POST");
@@ -95,6 +113,28 @@ test("a new request without a captured configuration uses the latest saved setti
   });
   assertRequest(f.requests[0], B);
   assert.deepEqual(f.cancelled, ["configuration-1"]);
+});
+
+test("merge caps reach the wire exactly once, using the selected protocol and model", async t => {
+  const f = fixture(t, ["[[2,1]]"]);
+  for (const [aiModel, key] of [["openai/gpt-6.2-astra", "max_completion_tokens"], ["o3-mini", "max_completion_tokens"],
+    ["gpt-4.1", "max_completion_tokens"], ["deepseek-chat", "max_tokens"], ["compatible-service", "max_tokens"]]) {
+    const result = await f.run({ configuration: { ...A, aiModel }, maxOutputTokens: 2526 });
+    assert.equal(result.content, "[[2,1]]");
+    const body = JSON.parse(f.requests.at(-1).body);
+    assert.deepEqual(Object.keys(body).filter(name => name.startsWith("max_")), [key]);
+    assert.equal(body[key], 2526);
+    if (aiModel === "o3-mini" || aiModel === "openai/gpt-6.2-astra") assert.equal(body.temperature, undefined);
+  }
+  const api = window.ToolBox.network;
+  api.readStream = async () => ({ data: new TextEncoder().encode(JSON.stringify({
+    object: "response", status: "completed", output_text: "[]",
+  })), done: true });
+  const result = await f.run({ configuration: { ...B, aiApiProtocol: "responses" }, maxOutputTokens: 7026 });
+  assert.equal(result.content, "[]");
+  assert.deepEqual(JSON.parse(f.requests.at(-1).body), { model: B.aiModel, input: messages, max_output_tokens: 7026, stream: true, store: false });
+  await assert.rejects(f.run({ maxOutputTokens: NaN }), RangeError);
+  assert.equal(f.requests.length, 6);
 });
 
 test("OpenCode inference sends NextFlux's own session ID and reuses a job's explicit context", async (t) => {

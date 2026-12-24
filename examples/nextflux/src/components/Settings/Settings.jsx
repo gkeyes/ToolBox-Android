@@ -1,12 +1,13 @@
 import { Button, Modal } from "@heroui/react";
 import MobileSheet from "@/components/ui/MobileSheet.jsx";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { settingsModalOpen } from "@/stores/modalStore.js";
+import { settingsModalOpen, settingsStartPage } from "@/stores/modalStore.js";
 import { useStore } from "@nanostores/react";
 import General from "@/components/Settings/General.jsx";
 import Appearance from "@/components/Settings/Appearance.jsx";
 import Readability from "@/components/Settings/Readability.jsx";
 import AI from "@/components/Settings/AI.jsx";
+import Experiments from "@/components/Settings/Experiments.jsx";
 import Speech from "@/components/Settings/Speech.jsx";
 import About from "@/components/Settings/About.jsx";
 import Shortcuts from "@/components/Settings/Shortcuts.jsx";
@@ -16,6 +17,7 @@ import { useIsMobile } from "@/hooks/use-mobile.jsx";
 import "@/components/Settings/settings.css";
 import {
   Paintbrush,
+  FlaskConical,
   Keyboard,
   Info,
   ArrowLeft,
@@ -38,6 +40,7 @@ const menuGroups = [
   ],
   [
     { id: "ai", Page: AI, icon: Sparkles, tone: "purple", title: "settings.ai.title" },
+    { id: "backlog", Page: Experiments, icon: FlaskConical, tone: "green", title: "backlog.title" },
     { id: "speech", Page: Speech, icon: Volume2, tone: "pink", title: "settings.speech.title" },
   ],
   [
@@ -184,7 +187,8 @@ export default function SettingsModal() {
   const isOpen = useStore(settingsModalOpen);
   const { isMedium: compact } = useIsMobile();
   const { t } = useTranslation();
-  const [activeTab, setActiveTab] = useState(compact ? null : "general");
+  const initialTab = settingsStartPage.get() ?? (compact ? null : "general");
+  const [activeTab, setActiveTab] = useState(initialTab);
   const [shownTab, setShownTab] = useState(activeTab);
   const [collapsed, setCollapsed] = useState({ menu: false, content: false });
   const [wasOpen, setWasOpen] = useState(isOpen);
@@ -196,8 +200,8 @@ export default function SettingsModal() {
   if (wasOpen !== isOpen) {
     setWasOpen(isOpen);
     if (isOpen) {
-      setActiveTab(compact ? null : "general");
-      setShownTab(compact ? null : "general");
+      setActiveTab(initialTab);
+      setShownTab(initialTab);
       setCollapsed({ menu: false, content: false });
       setSheet(chooseSheet());
     }

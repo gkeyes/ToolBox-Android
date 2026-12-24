@@ -6,12 +6,14 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ItemWrapper, MenuRow, SliderItem, SwitchItem } from "@/components/ui/settingItem.jsx";
-import { AI_CONTEXT_OPTIONS, normalizeAiContextWindow, resolveAiContextWindow } from "@/toolbox/ai-context.mjs";
-import { MAX_AI_PROFILES, newAiProfile, profilesFromSettings, removeProfile, saveProfile } from "@/toolbox/ai-profiles.mjs";
+import { AI_CONTEXT_OPTIONS, officialModelLimits } from "@/toolbox/ai-context.mjs";
+import { editProfileField, newAiProfile, profilesFromSettings, removeProfile, saveProfile, validateProfileLimits } from "@/toolbox/ai-profiles.mjs";
 import { assertAiUrl, listAiModels } from "@/toolbox/ai-network.js";
 import { AI_API_PROTOCOL_OPTIONS, normalizeAiApiProtocol } from "@/toolbox/ai-protocol.mjs";
 import { testAiConnection } from "@/api/openai.js";
+import { testedProvider } from "@/stores/todayMerge.js";
 import { runtimeForeground } from "@/toolbox/foreground.js";
+import AiTasks from "./AiTasks.jsx";
 
 function Result({ result }) {
   if (!result) return null;
@@ -46,12 +48,16 @@ const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
   const items = useMemo(() => matches.slice(0, 100).map(model => (
     <Dropdown.Item key={model.id} id={model.id} textValue={model.id}>
       <Dropdown.ItemIndicator /><Label>{model.id}</Label>
-      {model.protocol && <Description>推荐 · {protocolLabel(model.protocol)}</Description>}
+      {(model.protocol || model.aiModelContext || model.aiModelOutput) && <Description>{[
+        model.protocol && `推荐 · ${protocolLabel(model.protocol)}`,
+        model.aiModelContext && `上下文 ${model.aiModelContext}`,
+        model.aiModelOutput && `输出 ${model.aiModelOutput}`,
+      ].filter(Boolean).join(" · ")}</Description>}
     </Dropdown.Item>
   )), [matches]);
   return <>
     {models.length > 20 && <TextField className="nf-field"><Label>搜索模型</Label>
-      <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="输入模型名称筛选" />
+      <Input value={query} onChange={e => setQuery(e.target.value)} placeholder="按名称筛选" />
     </TextField>}
     {matches.length ? <MenuRow ariaLabel="选择服务模型"
       trigger={<Button variant="ghost" isIconOnly className="nf-ai-picker" aria-label="选择模型">
@@ -61,7 +67,7 @@ const ModelPicker = memo(function ModelPicker({ models, selected, onChoose }) {
       disallowEmptySelection>
       {items}
     </MenuRow> : <p className="nf-ai-caption">没有匹配的模型。</p>}
-    {matches.length > 100 && <p className="nf-ai-caption">显示前 100 个结果，请搜索以缩小范围。</p>}
+    {matches.length > 100 && <p className="nf-ai-caption">仅显示前 100 项，可按名称筛选。</p>}
   </>;
 });
 
@@ -95,7 +101,7 @@ const ProfileChooser = memo(function ProfileChooser({ record, active, saving, di
           </Dropdown.Item>)}
         </MenuRow>
         <Button variant="secondary" aria-label="新增配置" className="nf-ai-shortcut"
-          isDisabled={saving || dirty || record.profiles.length >= MAX_AI_PROFILES}
+          isDisabled={saving || dirty}
           onPress={addProfile}>
           <Plus size={17} aria-hidden="true" /><span>新增</span>
         </Button>
@@ -118,19 +124,47 @@ const ProtocolRow = memo(function ProtocolRow({ protocol, saving, change }) {
   );
 });
 
-const ContextRow = memo(function ContextRow({ capacity, contextDescription, change }) {
-  return (
-    <MenuRow label="模型上下文" description={contextDescription}
-      value={AI_CONTEXT_OPTIONS.find(({ value }) => value === capacity).label}
-      ariaLabel="模型上下文容量" selectedKeys={new Set([capacity])} disallowEmptySelection
-      onSelectionChange={keys => change("aiContextWindow", normalizeAiContextWindow(selectedId(keys)))}>
-      {AI_CONTEXT_OPTIONS.map(({ value, label }) => (
-        <Dropdown.Item id={value} key={value} textValue={label}>
-          <Dropdown.ItemIndicator /><Label>{label}</Label>
-        </Dropdown.Item>
-      ))}
+const LimitRow = memo(function LimitRow({ output = false, value, reported, official, change, saving }) {
+  const field = output ? "aiOutputLimit" : "aiContextWindow";
+  const title = output ? "输出上限" : "模型上下文";
+  const automatic = reported ?? official;
+  const sources = [];
+  if (reported) sources.push({ value: String(reported), label: `接口${reported === official ? " / 官方" : ""} · ${reported}` });
+  if (official && reported !== official) sources.push({ value: String(official), label: `官方 · ${official}` });
+  // Selecting an exact number pins it. Auto/max follow future catalog updates.
+  const choices = output ? [
+    { value: "auto", label: "服务端默认" },
+    { value: "max", label: "最大值", disabled: !automatic },
+    ...sources,
+  ] : [AI_CONTEXT_OPTIONS[0], ...sources, ...AI_CONTEXT_OPTIONS.slice(1).filter(option => !sources.some(s => s.value === option.value))];
+  choices.push({ value: "custom", label: "自定义" });
+  const option = choices.find(choice => choice.value === value) ?? choices.at(-1);
+  const manual = value !== "auto" && !(output && value === "max");
+  const preset = !output && AI_CONTEXT_OPTIONS.find(choice => choice.value === value);
+  const details = sources.map(source => source.label).join("，");
+  const hint = output ? (details ? `最大输出：${details} tokens` : "最大输出未知，可自定义")
+    : value === "auto" ? (details ? `${details} tokens` : "未识别模型，每次约 2.4 万字符")
+      : [/^\d+$/.test(value) && `按 ${preset?.label ?? value} tokens 估算输入`, details].filter(Boolean).join("。");
+  const exceeds = manual && automatic && Number(value) > automatic;
+  return <>
+    <MenuRow label={title} description={<>{hint}
+      {reported && official && reported !== official && `。${output ? "最大值" : "自动"}优先采用接口值`}
+      {exceeds && "。所选值更高，服务可能拒绝请求"}</>}
+      value={option.label} ariaLabel={output ? title : "模型上下文容量"}
+      selectedKeys={new Set([option.value])} disallowEmptySelection
+      onSelectionChange={keys => {
+        const selected = selectedId(keys);
+        change(field, selected === "custom" ? "" : selected);
+      }}>
+      {choices.map(choice => <Dropdown.Item id={choice.value} key={choice.value} textValue={choice.label} isDisabled={saving || choice.disabled}>
+        <Dropdown.ItemIndicator /><Label>{choice.label}</Label>
+      </Dropdown.Item>)}
     </MenuRow>
-  );
+    {manual && <div className="nf-field-row">
+      <ProfileField field={field} label={output ? "自定义输出上限" : "自定义上下文"} value={value} onChange={change}
+        inputMode="numeric" autoComplete="off" isDisabled={saving} placeholder="填写正整数（tokens）" />
+    </div>}
+  </>;
 });
 
 const PromptEditor = memo(function PromptEditor({ prompt, saving, change }) {
@@ -152,8 +186,8 @@ const PromptEditor = memo(function PromptEditor({ prompt, saving, change }) {
 
 const ReportSettings = memo(function ReportSettings({ enabled }) {
   return (
-    <ItemWrapper title="时段报告" footer="配置 AI 后生效，报告从生成完成起保存 48 小时。切到其他应用后继续处理，需要开启后台同步。生成报告不会自动标为已读。">
-      <SwitchItem label="自动生成时段报告" description="累计新增未读超过 150 篇时，在后台生成一期报告"
+    <ItemWrapper title="时段报告" footer="需配置 AI。报告完成后保存 48 小时，不自动将文章标为已读。「离开后继续运行」只适用于已启动的任务。定时收取新文章需另开后台同步。">
+      <SwitchItem label="自动生成时段报告" description="新增未读累计超过 150 篇，后台生成一期报告"
         settingName="autoBoardEnabled" settingValue={enabled} />
     </ItemWrapper>
   );
@@ -176,13 +210,7 @@ export default function AI({ visible = true }) {
   const previousActive = useRef(active);
   const isNew = !record.profiles.some(p => p.id === draft.id);
   const dirty = !sameProfile(draft, active);
-  const contextCapacity = resolveAiContextWindow(draft);
-  const capacityLabel = contextCapacity === null ? "" : contextCapacity >= 1000000 ? "1M" : `${contextCapacity / 1000}K`;
-  const contextDescription = draft.aiContextWindow === "auto"
-    ? contextCapacity === null
-      ? "未识别模型，每次约 2.4 万字符"
-      : `自动识别为 ${capacityLabel} tokens`
-    : `按 ${capacityLabel} tokens 估算摘要和看板输入`;
+  const official = officialModelLimits(draft.aiModel);
 
   const stop = useCallback(() => {
     operation.current?.controller.abort();
@@ -208,19 +236,19 @@ export default function AI({ visible = true }) {
     if (key === "aiBaseUrl" || key === "aiApiKey") {
       setModels([]); setListResult(null);
     }
-    setDraft(previous => ({ ...previous, [key]: value }));
+    setDraft(previous => editProfileField(previous, key, value, key === "aiModel" ? modelIndex.get(value.trim()) : undefined));
     setConfirmDelete(false);
-  }, [stop]);
+  }, [stop, modelIndex]);
   const chooseModel = useCallback(id => {
     if (aiProfilesSaving.get() || !id) return;
     stop();
     setTestResult(null);
     setConfirmDelete(false);
-    const recommendation = modelIndex.get(id)?.protocol;
+    const model = modelIndex.get(id);
+    if (!model) return;
     setDraft(previous => ({
-      ...previous,
-      aiModel: id,
-      ...(recommendation ? { aiApiProtocol: normalizeAiApiProtocol(recommendation) } : {}),
+      ...editProfileField(previous, "aiModel", id, model),
+      ...(model.protocol ? { aiApiProtocol: normalizeAiApiProtocol(model.protocol) } : {}),
     }));
   }, [modelIndex, stop]);
   const reset = () => { clearResults(); setDraft(active); };
@@ -244,7 +272,7 @@ export default function AI({ visible = true }) {
       toast.success(message);
     } catch (error) {
       if (error?.code === "AI_PROFILE_CHANGED" || error?.code === "AI_PROFILE_BUSY") toast.error(error.message);
-      else toast.error("AI 配置未能保存到安全存储，请重试。已启用的配置未改变。");
+      else toast.error("AI 配置未写入安全存储，当前配置不变。请重试。");
     }
   }, [record, clearResults]);
   const handleSave = () => {
@@ -271,21 +299,28 @@ export default function AI({ visible = true }) {
     const configuration = { ...draft, aiApiKey: draft.aiApiKey.trim(), aiBaseUrl: draft.aiBaseUrl.trim(), aiModel: draft.aiModel.trim() };
     try {
       if (kind === "test") {
+        validateProfileLimits(configuration);
         const { elapsedMs, finishReason } = await testAiConnection(configuration, { signal: controller.signal });
+        if (operation.current === request) testedProvider(configuration);
         const finished = !finishReason || finishReason === "stop";
-        const detail = finished ? "模型已返回正文" : finishReason === "length" ? "模型已回应，输出被截断" :
-          finishReason === "content_filter" ? "模型已回应，输出受内容过滤限制" : "模型已回应，生成提前结束";
+        const detail = finished ? "模型已返回正文" : finishReason === "length" ? "模型输出被截断" :
+          finishReason === "content_filter" ? "模型输出受内容过滤限制" : "模型提前结束生成";
         if (operation.current === request) resultSetter({ ok: true, message: `${finished ? "测试成功" : "连接成功"} · ${detail} · ${(elapsedMs / 1000).toFixed(1)} 秒` });
       } else {
         const fetched = await listAiModels(configuration, { signal: controller.signal });
         if (operation.current === request) {
-          if (fetched.length) setModels(fetched);
-          resultSetter({ ok: fetched.length > 0, message: fetched.length ? `已拉取 ${fetched.length} 个模型。` : "服务未返回模型清单，可手动填写模型名称。" });
+          if (fetched.length) {
+            setModels(fetched);
+            const match = fetched.find(item => item.id === configuration.aiModel);
+            if (match) setDraft(previous => editProfileField(previous, "aiModel", previous.aiModel, match));
+          }
+          resultSetter({ ok: fetched.length > 0, message: fetched.length ? `已拉取 ${fetched.length} 个模型。` : "服务未返回模型列表，可手填模型名称。" });
         }
       }
     } catch (error) {
       if (operation.current === request && !controller.signal.aborted) {
-        resultSetter({ ok: false, message: (error?.message || "AI 请求失败。") + (kind === "models" ? " 也可以手动填写模型名称。" : "") });
+        if (kind === "test") testedProvider(configuration, error);
+        resultSetter({ ok: false, message: (error?.message || "AI 请求失败。") + (kind === "models" ? " 可手填模型名称。" : "") });
       }
     } finally {
       if (operation.current === request) { operation.current = null; setRunning(null); }
@@ -293,12 +328,13 @@ export default function AI({ visible = true }) {
   };
 
   const fetching = running === "models";
-  if (settings.aiProfileUnavailable) return <ItemWrapper title="模型配置">
-    <div className="nf-field-row"><Result result={{ ok: false, message: "AI 配置记录无法读取，原始记录已保留。请使用兼容版本或从备份恢复。" }} /></div>
-  </ItemWrapper>;
+  if (settings.aiProfileUnavailable) return <><AiTasks settings={settings} /><ItemWrapper title="模型配置">
+    <div className="nf-field-row"><Result result={{ ok: false, message: "AI 配置无法读取，原记录已保留。请换用兼容版本或从备份恢复。" }} /></div>
+  </ItemWrapper></>;
 
   return (
     <>
+      <AiTasks settings={settings} />
       <ProfileChooser record={record} active={active} saving={saving} dirty={dirty} switchTo={switchTo} addProfile={addProfile} />
       <ItemWrapper title={isNew ? "新增模型配置" : "服务连接"}>
         <div className="nf-field-row nf-ai-fields">
@@ -328,7 +364,8 @@ export default function AI({ visible = true }) {
           <Result result={listResult} />
           {models.length > 0 && listResult?.ok === false && <p className="nf-ai-caption">仍可选择上次拉取的模型。</p>}
         </div>
-        <ContextRow capacity={draft.aiContextWindow} contextDescription={contextDescription} change={change} />
+        <LimitRow value={draft.aiContextWindow} reported={draft.aiModelContext} official={official.context} change={change} saving={saving} />
+        <LimitRow output value={draft.aiOutputLimit} reported={draft.aiModelOutput} official={official.output} change={change} saving={saving} />
         <PromptEditor prompt={draft.aiPrompt} saving={saving} change={change} />
         <div className="nf-field-row nf-ai-actions">
           <p className="nf-ai-caption">测试使用当前输入，可能消耗少量额度。</p>
@@ -343,22 +380,26 @@ export default function AI({ visible = true }) {
             </Button>
           </div>
           <Result result={testResult} />
-          {dirty && <Button variant="ghost" className="nf-ai-reset" onPress={reset} isDisabled={saving}>放弃修改</Button>}
+          {dirty && <Button variant="ghost" className="nf-action nf-ai-reset" data-tone="neutral" onPress={reset} isDisabled={saving}>放弃修改</Button>}
         </div>
       </ItemWrapper>
       {!isNew && !dirty && <ItemWrapper>
         {confirmDelete ? <div className="nf-field-row">
-          <p className="nf-ai-caption">删除当前配置？此组密钥和参数将移除。</p>
+          <p className="nf-ai-caption">删除当前配置及其密钥和参数？</p>
           <div className="nf-ai-action-row">
             <Button variant="secondary" onPress={() => setConfirmDelete(false)}>取消</Button>
             <Button variant="danger" isDisabled={saving} onPress={() => commit(removeProfile(record, active.id), "已删除配置")}>确认删除</Button>
           </div>
-        </div> : <Button variant="ghost" className="nf-set-row nf-set-action" data-tone="danger" isDisabled={saving}
+        </div> : <Button variant="ghost" className="nf-set-row nf-set-action nf-action" data-tone="danger" isDisabled={saving}
           onPress={() => setConfirmDelete(true)}><Trash2 size={16} aria-hidden="true" /> 删除当前配置</Button>}
       </ItemWrapper>}
       <ItemWrapper title="AI 摘要">
         <SliderItem label="摘要字号" settingName="summaryFontSize" settingValue={settings.summaryFontSize ?? 15}
-          min={12} max={24} step={1} description="仅调整摘要内容，默认 15，松手后自动保存" />
+          min={12} max={24} step={1} description="仅限摘要正文，默认 15，松手自动保存" />
+      </ItemWrapper>
+      <ItemWrapper title={t("today.title")} footer={t("today.autoNotice")}>
+        <SwitchItem label={t("today.auto")} description={t("today.autoHint")}
+          settingName="autoTodayMerge" settingValue={settings.autoTodayMerge === true} />
       </ItemWrapper>
       <ReportSettings enabled={settings.autoBoardEnabled !== false} />
     </>

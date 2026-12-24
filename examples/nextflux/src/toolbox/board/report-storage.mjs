@@ -328,12 +328,13 @@ export function createReportStorage(storage, accountKey, { now = Date.now } = {}
         return decodeCacheValue("json", text);
       });
     },
-    async saveReport(value) {
+    async saveReport(value, { createOnly = false } = {}) {
       const report = JSON.parse(serialize(value));
       validateReport(report);
       return enqueue(async () => {
         const previous = await snapshot();
         const existing = previous.index.find((meta) => meta.id === report.id);
+        if (existing && createOnly) throw failure("REPORT_STORAGE_CONFLICT", "报告已存在，未覆盖原有内容。请重新打开历史报告。");
         report.completedAt = existing?.completedAt ?? report.completedAt;
         report.expiresAt = report.completedAt + REPORT_RETENTION_MS;
         report.unseen = report.unseen === undefined ? existing?.unseen ?? true : Boolean(report.unseen);

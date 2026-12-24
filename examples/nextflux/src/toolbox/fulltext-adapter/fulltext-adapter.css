@@ -9,6 +9,8 @@
 .nf-fulltext-stream-card{border-radius:var(--ds-radius-row,16px);background:color-mix(in srgb,var(--ds-on-surface,var(--foreground)) 4%,var(--ds-raised,var(--default)));overflow:hidden}
 .nf-fulltext-stream-card>summary{cursor:pointer;list-style:none;min-height:48px;display:flex;align-items:center;padding:0 16px;font-size:.8125rem;font-weight:600;color:var(--foreground)}
 .nf-fulltext-stream-card>summary::-webkit-details-marker{display:none}
+.nf-fulltext-stream-card>summary:active{background:var(--ds-state-layer)}
+.nf-fulltext-card>.nf-action{margin-top:8px}
 .nf-fulltext-stream{margin:0;max-height:180px;overflow:auto;padding:0 16px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.75rem;line-height:1.55;color:var(--muted);user-select:text}
 .nf-fulltext-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .nf-fulltext-metric{text-align:center;padding:8px;border-radius:var(--ds-radius-small,10px);background:var(--ds-field,var(--overlay));font-variant-numeric:tabular-nums}

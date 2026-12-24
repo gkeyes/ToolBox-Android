@@ -29,7 +29,7 @@ const ids = (entries) => entries.map((entry) => entry.id);
 function articleRows(count) {
   return Array.from({ length: count }, (_, index) => ({
     // Deliberate gaps prove that pagination follows real IDs, not row offsets.
-    id: 10_000 - index * 3,
+    id: Math.max(10_000, count * 3) - index * 3,
     title: `缓存文章 ${index}`,
     content: `<p>第 ${index} 篇的已保存正文</p>`,
     status: index % 4 === 0 ? "unread" : "read",
@@ -68,7 +68,7 @@ function server(rows, intercept) {
 
 test("recent cache settings accept only supported tiers and preserve the explicit off value", () => {
   assert.equal(DEFAULT_RECENT_CACHE_LIMIT, 200);
-  assert.deepEqual(RECENT_CACHE_LIMITS, [50, 100, 200, 500, 1000]);
+  assert.deepEqual(RECENT_CACHE_LIMITS, [50, 100, 200, 500, 1000, 2000, 5000, 10000]);
   for (const value of [0, "0", ...RECENT_CACHE_LIMITS, ...RECENT_CACHE_LIMITS.map(String)]) {
     assert.equal(normalizeRecentCacheLimit(value), Number(value));
   }
@@ -77,14 +77,14 @@ test("recent cache settings accept only supported tiers and preserve the explici
   }
 });
 
-for (const limit of [50, 100, 200, 500, 1000]) {
+for (const limit of RECENT_CACHE_LIMITS) {
   test(`recent ${limit} caches exactly the newest available entries and stops without an extra page`, async () => {
-    const rows = articleRows(1300);
+    const rows = articleRows(Math.max(1300, limit + 300));
     // Removed rows are newer than every live article. They must neither enter
     // the window nor consume its quota, and old read entries must be included.
     const calls = server([
-      { ...rows[0], id: 12_000, status: "removed" },
-      { ...rows[0], id: 11_999, status: "removed" },
+      { ...rows[0], id: rows[0].id + 2, status: "removed" },
+      { ...rows[0], id: rows[0].id + 1, status: "removed" },
       ...rows,
     ]);
     assert.equal(minifluxAPI.getRecentEntries, getRecentEntries);

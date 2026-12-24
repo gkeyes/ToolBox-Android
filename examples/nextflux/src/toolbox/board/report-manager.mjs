@@ -11,7 +11,7 @@ const timestamp = (value, fallback) => Number.isFinite(Number(value)) && value !
 const aborted = () => Object.assign(new Error("看板任务已暂停，已完成的进度会保留。"), { name: "AbortError" });
 
 export function createReportManager({ repository, selectArticles, recoverIds = async () => [],
-  generate, writeDigest, configuration, now = Date.now, onChange = () => {} }) {
+  generate, writeDigest, configuration, beginInterval, now = Date.now, onChange = () => {} }) {
   let state = null;
   let reports = [];
   let ready = null;
@@ -28,8 +28,15 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
   const publish = () => { if (disposed) return; onChange({
     status: state ? "ready" : error ? "error" : "loading", reports: copy(reports),
     pendingCount: state?.pendingIds.length || 0,
+    // Today's manual checkpoint shares this account's journal, not the
+    // interval queue. Never publish the whole frozen input to subscribers.
+    manual: state?.manual ? { id: state.manual.id, day: state.manual.day, filter: state.manual.filter,
+      provider: state.manual.provider, completed: state.manual.checkpoint.nextArticleBatch,
+      batches: state.manual.checkpoint.batchSizes.length, done: state.manual.checkpoint.done } : null,
     job: state?.job ? { id: state.job.id, status: state.job.status, stage: state.job.phase,
       periodStart: state.job.periodStart, periodEnd: state.job.periodEnd,
+      restartRequired: state.job.status !== "running" && state.job.phase !== "complete"
+        && state.job.fingerprint !== configuration().fingerprint,
       total: state.job.articles.length, progress, error: state.job.error || "" } : null,
     error,
   }); };
@@ -98,10 +105,14 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
       (saved.job && (typeof saved.job.id !== "string" || !Array.isArray(saved.job.articles) ||
         saved.job.articles.some((article) => !validId(article?.id)) ||
         !["analysis", "digest", "complete"].includes(saved.job.phase) ||
-        !["running", "paused", "error"].includes(saved.job.status) ||
+        !["running", "paused", "stopped", "error"].includes(saved.job.status) ||
         typeof saved.job.fingerprint !== "string" || !Number.isFinite(saved.job.periodStart) || !Number.isFinite(saved.job.periodEnd)))) {
       throw new Error("看板任务数据无法恢复，请保留数据并重试。");
     }
+    if (saved.manual && (typeof saved.manual.id !== "string" || !saved.manual.id.startsWith("today-")
+      || !Number.isFinite(saved.manual.day) || typeof saved.manual.filter !== "string"
+      || typeof saved.manual.provider !== "string" || !Array.isArray(saved.manual.checkpoint?.batchSizes)
+      || !Array.isArray(saved.manual.checkpoint?.articles))) throw new Error("今日看板进度无法恢复，请保留数据并重试。");
   }
   function initialize({ baselineAt = now(), knownIds = [] } = {}) {
     if (ready) return ready;
@@ -116,6 +127,8 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
         if (saved) {
           validate(saved);
           state = saved;
+          if (state.manual && (state.manual.day !== new Date(now()).setHours(0, 0, 0, 0)
+            || reports.some((report) => report.id === state.manual.id))) delete state.manual;
           if (state.job?.status === "running") state.job.status = "paused";
           // Recover a committed RSS sync whose event was interrupted before
           // it reached this journal. IDs already held or seen cannot re-enter.
@@ -158,7 +171,7 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
     publish();
   };
   const newId = () => globalThis.crypto?.randomUUID?.() || `${now()}-${Math.random().toString(36).slice(2)}`;
-  function start({ force = false, retry = false } = {}) {
+  function start({ force = false, retry = false, expectedJobId } = {}) {
     if (running) return running;
     if (disposed || suspended) return Promise.resolve(null);
     let completed = false;
@@ -170,17 +183,18 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
       // transport closure in the durable job/checkpoint.
       let runConfig;
       await change(async (next) => {
+        // A delayed double tap on Continue must not force the next inbox.
+        if (expectedJobId !== undefined && next.job?.id !== expectedJobId) return false;
         const config = configuration();
         runConfig = config;
-        if (!config.aiReady || (!config.enabled && !force)) return false;
+        const publicationOnly = next.job?.phase === "complete";
+        if (!publicationOnly && (!config.aiReady || (!config.enabled && !force))) return false;
         if (next.job) {
-          if (next.job.status === "error" && !retry) return false;
-          if (next.job.fingerprint !== config.fingerprint) {
-            if (!retry) {
-              next.job.status = "error";
-              next.job.error = "AI 或文章筛选设置已改变。重试会使用当前 AI 配置，重新分析本期已选定的文章。";
-              return;
-            }
+          // A cold start, a foreground event or a sync cannot tell whether
+          // the interrupted request was billed. Only the reader can retry it.
+          // A completed document needs no provider and can safely be flushed.
+          if (!retry && (!publicationOnly || next.job.status !== "paused")) return false;
+          if (!publicationOnly && next.job.fingerprint !== config.fingerprint) {
             next.job.fingerprint = config.fingerprint;
             next.job.checkpoint = null;
             next.job.result = null;
@@ -211,41 +225,58 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
       controller = abort;
       const live = () => !disposed && !suspended && !abort.signal.aborted && state?.job?.id === jobId;
       const check = () => { if (!live()) throw aborted(); };
+      let finish;
+      let stopped = false;
       try {
         // A crash between publishing a report and clearing the job is an
         // acknowledgement recovery, never another provider request.
         const published = await repository.readReport(jobId);
         check();
         if (!published) {
+          // Analysis and prose are one interval job. A recovered publish or
+          // acknowledgement isn't another generation or notification.
+          if (state.job.phase !== "complete") finish = beginInterval?.(() => {
+            if (controller !== abort || state?.job?.id !== jobId) return;
+            stopped = true;
+            abort.abort();
+          });
+          check();
           if (state.job.phase === "analysis") {
             const result = await generate({ articles: copy(state.job.articles), signal: abort.signal,
               inputPolicy: runConfig.inputPolicy, stream: runConfig.stream,
               checkpoint: copy(state.job.checkpoint),
               onProgress: (value) => { if (live()) { progress = value; publish(); } },
-              onCheckpoint: (value) => change((next) => {
-                check(); if (next.job?.id === jobId) next.job.checkpoint = value;
-              }),
+              onCheckpoint: (value) => {
+                if (!live()) return Promise.reject(aborted());
+                // A later pause can stop the next call, but must not discard
+                // a completed batch already queued behind another writer.
+                return change((next) => {
+                  if (next.job?.id !== jobId) return false;
+                  next.job.checkpoint = value;
+                });
+              },
             });
             check();
             await change((next) => { check(); next.job.result = result; next.job.phase = "digest"; });
           }
           if (state.job.phase === "digest") {
             progress = { stage: "digest", total: state.job.articles.length, text: "" }; publish();
+            let digestSources;
             const digest = await writeDigest(state.job.result, abort.signal, (text) => {
               if (live()) { progress = { ...progress, text }; publish(); }
-            }, runConfig.stream, runConfig.inputPolicy);
+            }, runConfig.stream, runConfig.inputPolicy, numbers => { digestSources = numbers; });
             check();
             if (!String(digest || "").trim()) throw new Error("AI 没有返回报告正文，请重试。");
             await change((next) => {
-              check();
+              if (next.job?.id !== jobId) return false;
               next.job.report = { ...next.job.result, id: jobId, kind: "interval", unseen: true,
                 periodStart: next.job.periodStart, periodEnd: next.job.periodEnd,
-                completedAt: now(), digest: String(digest), fingerprint: next.job.fingerprint };
+                completedAt: now(), digest: String(digest), digestSources, fingerprint: next.job.fingerprint };
               next.job.phase = "complete";
             });
           }
           check();
-          await repository.saveReport(state.job.report);
+          await repository.saveReport(state.job.report, { createOnly: true });
         }
         check();
         await change((next) => { check(); next.job = null; });
@@ -257,7 +288,7 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
         return disposed ? null : report;
       } catch (failure) {
         if (!disposed && state?.job?.id === jobId) {
-          const jobStatus = { id: jobId, status: suspended || abort.signal.aborted ? "paused" : "error",
+          const jobStatus = { id: jobId, status: stopped ? "stopped" : suspended || abort.signal.aborted ? "paused" : "error",
             error: suspended || abort.signal.aborted ? "" : failure.message || "生成报告失败，请重试。" };
           await change((next) => {
             if (next.job?.id !== jobId) return;
@@ -279,6 +310,7 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
         return null;
       } finally {
         if (controller === abort) controller = null;
+        finish?.(disposed || abort.signal.aborted ? "cancelled" : completed ? "done" : "error");
       }
     })();
     running = operation.finally(() => {
@@ -321,13 +353,13 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
     if (!report && !disposed) await refresh();
     return disposed ? null : report;
   }
-  async function updateReport(id, patch) {
+  async function updateReport(id, patch, expectedAt) {
     await ready;
     // A digest finishing and a reader opening the same report must preserve both changes.
     const result = await enqueue(async () => {
       if (disposed) return null;
       const report = await repository.readReport(id);
-      if (disposed || !report) return null;
+      if (disposed || !report || (expectedAt !== undefined && report.completedAt !== expectedAt)) return null;
       if (Object.entries(patch).every(([key, value]) => report[key] === value)) return report;
       return repository.saveReport({ ...report, ...patch });
     });
@@ -337,13 +369,24 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
   async function saveReport(report) {
     await ready;
     if (disposed) throw aborted();
-    const saved = await enqueue(() => repository.saveReport(report));
+    const saved = await enqueue(() => repository.saveReport(report, { createOnly: true }));
     if (disposed) throw aborted();
     await refresh();
     if (disposed) throw aborted();
     return saved;
   }
   async function removeReport(id) { await ready; if (disposed) return; await enqueue(() => repository.removeReport(id)); await refresh(); }
+  // Read through the same writer as interval checkpoints, including a
+  // read-back after an uncertain native commit. Never replay on resume().
+  async function getManual() {
+    await change(() => false, () => false);
+    return copy(state.manual ?? null);
+  }
+  const saveManual = (manual) => change((next) => { next.manual = manual; });
+  const clearManual = (id) => change((next) => {
+    if (next.manual?.id !== id) return false;
+    delete next.manual;
+  }, (current) => current.manual?.id === id);
   async function dispose({ clear = false } = {}) {
     suspended = true; disposed = true; controller?.abort();
     await running?.catch(() => {});
@@ -352,7 +395,8 @@ export function createReportManager({ repository, selectArticles, recoverIds = a
     else await repository.flush();
   }
   return { initialize, onSync, refresh, start, pause, resume, readReport, saveReport, removeReport, dispose,
+    getManual, saveManual, clearManual,
     markReportSeen: (id) => updateReport(id, { unseen: false }),
-    saveDigest: (id, digest) => updateReport(id, { digest }),
+    saveDigest: (id, digest, digestSources, expectedAt) => updateReport(id, { digest, digestSources }, expectedAt),
     getState: () => copy(state), getReports: () => copy(reports) };
 }

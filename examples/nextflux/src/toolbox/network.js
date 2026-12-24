@@ -62,7 +62,20 @@ export function responseText(response) {
   return new TextDecoder().decode(Uint8Array.from(atob(response.body), (char) => char.charCodeAt(0)));
 }
 
-export function httpError(status) {
+// Keep the retry deadline, never the raw response headers or response body.
+// A missing/malformed 429 hint still suppresses immediate repeated refreshes.
+function retryDeadline(status, headers) {
+  if (status !== 429 && status !== 503) return;
+  const raw = Object.entries(headers || {}).find(([key]) => key.toLowerCase() === "retry-after")?.[1];
+  const value = String(raw ?? "").trim();
+  const now = Date.now();
+  const at = /^\d+$/.test(value) ? now + Number(value) * 1000
+    : value.endsWith(" GMT") ? Date.parse(value) : NaN;
+  if (Number.isFinite(at) && at > now) return Math.min(at, now + 86400000);
+  if (status === 429) return now + 5000;
+}
+
+export function httpError(status, headers) {
   const message = status === 401
     ? "登录信息无效或已失效，请重新登录。"
     : status === 403
@@ -70,7 +83,8 @@ export function httpError(status) {
       : `服务器请求失败（HTTP ${status}），请稍后重试。`;
   const error = new Error(message);
   error.code = "HTTP_ERROR";
-  // Only status and a locally generated message survive into UI/logged errors.
+  const retryAt = retryDeadline(status, headers);
+  if (retryAt) error.retryAt = retryAt;
   error.response = { status, data: { error_message: message } };
   return error;
 }
@@ -92,7 +106,7 @@ export async function toolboxAxiosAdapter(config) {
     signal: config.signal,
   });
   const validateStatus = config.validateStatus || ((status) => status >= 200 && status < 300);
-  if (!validateStatus(response.status)) throw httpError(response.status);
+  if (!validateStatus(response.status)) throw httpError(response.status, response.headers);
   return {
     data: responseText(response),
     status: response.status,

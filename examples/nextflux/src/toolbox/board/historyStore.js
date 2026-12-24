@@ -1,4 +1,4 @@
-import { loadBoardArticles, readBoardBody } from "./board-selection.js";
+import { clearBoardFullTextCache, loadBoardArticles, readBoardBody } from "./board-selection.js";
 import { atom } from "nanostores";
 import { authState } from "@/stores/authStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
@@ -6,6 +6,7 @@ import { syncCommitted } from "@/stores/syncStore.js";
 import { getArticleIds, getCachedArticleMetadata, getLastSyncTime } from "@/db/storage.js";
 import { streamChat } from "@/api/openai.js";
 import { createAiSessionContext } from "../ai-session.js";
+import { beginAiJob } from "../ai-jobs.js";
 import { runtimeClosing, runtimeForeground } from "../foreground.js";
 import { boardArticleIds, streamSmartDigest } from "./board.mjs";
 import { generateBoard } from "./generate-board.js";
@@ -26,7 +27,9 @@ function config() {
   // while a later job starts a new conversation.
   const sessionContext = createAiSessionContext(s.aiBaseUrl);
   return { enabled: s.autoBoardEnabled !== false, aiReady: Boolean(s.aiApiKey),
-    inputPolicy: boardInputPolicy(s),
+    // Validate only inside the manager's guarded generation step. An invalid
+    // reserve must not break module startup, sync journaling or settings changes.
+    get inputPolicy() { return boardInputPolicy(s); },
     stream: (messages, options) => streamChat(messages, { ...options, configuration: s, sessionContext }),
     fingerprint: JSON.stringify(["board-v2", s.aiBaseUrl, s.aiModel, Boolean(s.showHiddenFeeds),
       s.hideDuplicateArticles !== false, s.duplicateMatch || "either",
@@ -65,16 +68,18 @@ export async function initializeBoardHistory({ refresh = true } = {}) {
       recoverIds: async (through) => (await getCachedArticleMetadata({ filter: "unread" }))
         .filter((row) => Date.parse(row.created_at || "") > through).map((row) => row.id),
       generate: generateBoard,
-      writeDigest: async (result, signal, publish, stream, policy) => {
+      beginInterval: (stop) => beginAiJob("interval", stop),
+      writeDigest: async (result, signal, publish, stream, policy, onSources) => {
         let text = "";
         await streamSmartDigest(result.topics, result.articles, {
-          policy, readBody: readBoardBody, stream, live: () => context === current && accountKey() === key,
+          policy, readBody: readBoardBody, stream, onSources, live: () => context === current && accountKey() === key,
           signal, onChunk: (chunk) => { text += chunk; publish(text); },
         });
         return text;
       },
       onChange: (state) => { if (context === current && accountKey() === key) reportHistory.set(state); },
     });
+    if (context !== current || accountKey() !== key) return;
     await current.manager.initialize({ baselineAt, knownIds });
     if (context !== current || accountKey() !== key) return;
     if (runtimeClosing.get()) await current.manager.pause();
@@ -90,12 +95,14 @@ export async function initializeBoardHistory({ refresh = true } = {}) {
 
 async function manualReport(retry) {
   const key = accountKey();
+  const expectedJobId = retry ? reportHistory.get().job?.id : undefined;
+  if (retry && !expectedJobId) return null;
   const manager = await initializeBoardHistory();
   if (!manager || runtimeClosing.get() || accountKey() !== key) return null;
-  if (!config().aiReady) { reportError(new Error("请先在设置中配置 AI 服务。")); return null; }
+  if (!config().aiReady && reportHistory.get().job?.stage !== "complete") { reportError(new Error("请先在设置中配置 AI 服务。")); return null; }
   await manager.resume({ autoStart: false });
   if (runtimeClosing.get() || accountKey() !== key) return null;
-  return manager.start({ force: true, retry });
+  return manager.start({ force: true, retry, expectedJobId });
 }
 export const generatePendingReport = () => manualReport(false);
 export const retryPendingReport = () => manualReport(true);
@@ -116,9 +123,11 @@ export async function saveBoardSnapshot(state, text = "") {
   };
   return manager.saveReport(report);
 }
-export async function saveBoardDigest(id, text) {
+export async function saveBoardDigest(id, text, sources, expectedAt) {
   const manager = await initializeBoardHistory();
-  await manager?.saveDigest(id, text);
+  const saved = await manager?.saveDigest(id, text, sources, expectedAt);
+  if (!saved) throw new Error("这份看板报告已过期、已删除或已变更。");
+  return saved;
 }
 export async function flushBoardHistory() {
   const failures = [];
@@ -149,10 +158,14 @@ authState.listen(() => {
   account = next;
   const previous = context;
   context = null;
+  // Stop the old transport synchronously before any work can populate the
+  // next account's article body cache. Disposal also drains outstanding writes.
+  const disposing = previous?.manager?.dispose({ clear: true });
+  clearBoardFullTextCache();
   reportHistory.set({ ...EMPTY });
   if (previous) retired = retired.catch(() => {}).then(async () => {
     await previous.ready.catch(() => {});
-    await previous.manager?.dispose({ clear: true });
+    await (disposing ?? previous.manager?.dispose({ clear: true }));
   });
   if (next) void initializeBoardHistory().catch((error) => reportError(error, next));
 });

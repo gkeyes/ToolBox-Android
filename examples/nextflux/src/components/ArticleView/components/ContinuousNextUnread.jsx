@@ -1,4 +1,6 @@
 import { openListArticle } from "@/lib/hashRoute.mjs";
+import { todayOrder } from "@/toolbox/today/order.js";
+import { backlogOrder } from "@/toolbox/backlog/order.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
@@ -16,8 +18,12 @@ import { CONTINUOUS_MAX_EXTRA, CONTINUOUS_PULL_TRIGGER, continuousPageOffset, fi
 export default function ContinuousNextUnread({ articleId, scrollAreaRef, surfaceRef, enabled, reduceMotion, onTransitionStateChange }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const articles = useStore(filteredArticles);
-  const nextUnread = useMemo(() => findNextUnreadArticle(articles, articleId), [articles, articleId]);
+  const today = useStore(todayOrder);
+  const backlog = useStore(backlogOrder);
+  const order = today ?? backlog?.reading ?? null;
+  const stored = useStore(filteredArticles);
+  const articles = order ?? stored;
+  const nextUnread = useMemo(() => findNextUnreadArticle(articles, articleId, order !== null), [articles, articleId, order]);
   const nextId = nextUnread?.id == null ? null : String(nextUnread.id);
   const nextBody = nextUnread?.bodyDigest ?? nextUnread?.content;
   const nextTitle = nextUnread?.titleText ?? nextUnread?.title;
@@ -187,6 +193,13 @@ export default function ContinuousNextUnread({ articleId, scrollAreaRef, surface
       onDone: async () => {
         const resolved = await prepared;
         if (transitionRef.current !== target) return;
+        // A folder may have closed while the next body was being prepared.
+        const latest = backlogOrder.get();
+        if ((backlog || latest) && (!latest?.current() ||
+            String(findNextUnreadArticle(latest.reading, articleId, true)?.id) !== target.id)) {
+          latestRef.current.abortHandoff();
+          return;
+        }
         const next = resolved ?? article;
         activeArticle.set(next);
         void openListArticle(navigate, next, handleMarkRead);

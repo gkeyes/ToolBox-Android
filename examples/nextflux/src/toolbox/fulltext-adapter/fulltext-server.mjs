@@ -20,17 +20,17 @@ async function restoreBaseline({ feedId, candidate, baselineRule, api }) {
     const verified = await api.getFeed(feedId);
     if ((verified.scraper_rules || "") !== (baselineRule || "")) throw fail("ROLLBACK_REFUSED", "verify");
   } else if ((latest.scraper_rules || "") !== (baselineRule || "")) {
-    throw fail("ROLLBACK_CONFLICT", "测试期间服务器规则又被修改，为避免覆盖他人的设置，已停止自动回滚。请到 Miniflux 核对当前规则。");
+    throw fail("ROLLBACK_CONFLICT", "测试期间服务器规则有变，已停止自动回滚以免覆盖。请到 Miniflux 核对。");
   }
 }
 
 const PENDING_MESSAGES = {
-  network: "上次测试的规则还没恢复：连不上 Miniflux。请检查网络后重新打开全文适配。",
-  server: "上次测试的规则还没恢复：Miniflux 拒绝了恢复，服务器上现在是测试规则。可以到 Miniflux 核对，或保留测试规则、不再恢复原规则。",
+  network: "无法连接 Miniflux，原规则尚未恢复。请检查网络后重开全文适配。",
+  server: "Miniflux 拒绝恢复原规则，仍在使用测试规则。可到 Miniflux 核对，或保留测试规则并放弃恢复。",
 };
 const ROLLBACK_FAILED_MESSAGES = {
-  network: "测试规则未能安全回滚，下次打开全文适配时会再试；也可以先到 Miniflux 核对规则。",
-  server: "测试规则未能回滚：Miniflux 拒绝了恢复。下次打开全文适配时会再试；也可以到 Miniflux 核对，或保留测试规则、不再恢复原规则。",
+  network: "原规则未能安全恢复，下次打开全文适配时会重试。也可先到 Miniflux 核对。",
+  server: "Miniflux 拒绝恢复原规则，下次打开全文适配时会重试。也可到 Miniflux 核对，或保留测试规则并放弃恢复。",
 };
 // A gateway in front of Miniflux answering for it (bad gateway, unavailable,
 // timeout) means Miniflux was not reached.
@@ -139,7 +139,7 @@ async function saveScraperRule({ feedId, candidate, baselineRule, api }) {
   const saved = await api.updateFeed(feedId, { scraper_rules: candidate });
   if ((saved?.scraper_rules || "") !== candidate) {
     const verify = await api.getFeed(feedId);
-    if ((verify.scraper_rules || "") !== candidate) throw fail("UNCONFIRMED", "服务器没有确认规则已保存，请重新载入核对。");
+    if ((verify.scraper_rules || "") !== candidate) throw fail("UNCONFIRMED", "服务器未确认保存结果，请重新载入核对。");
     return verify;
   }
   return saved;

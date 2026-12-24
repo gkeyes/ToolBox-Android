@@ -176,6 +176,86 @@ test("151 new unread items start a silent report, with later arrivals kept for t
   expect(pageErrors).toEqual([]);
 });
 
+test("an interrupted manual overview offers Continue after reload and sends only the remaining batch and merge", async ({ page }) => {
+  await prepareIntervals(page, { persistStorage: true });
+  await commitArticles(page, 1, 4);
+  await page.evaluate(() => {
+    const { network } = window.ToolBox;
+    const original = network.openStream;
+    const state = window.__intervalTest;
+    network.openStream = async (payload) => {
+      const { messages } = JSON.parse(payload.body);
+      if ([...messages[1].content.matchAll(/^\[\d+\] /gm)].length === 4) {
+        state.streams.set("split", JSON.stringify({ error: { code: "context_length_exceeded", message: "Synthetic split" } }));
+        return { status: 400, streamId: "split" };
+      }
+      state.hold = state.messages.length === 1;
+      return original(payload);
+    };
+    location.hash = "#/board";
+  });
+  await expect.poll(() => page.evaluate(() => Boolean(window.__intervalTest.release))).toBe(true);
+  const original = await page.evaluate(() => window.__intervalTest.messages.map(({ messages }) => messages[1].content));
+  expect(original).toHaveLength(2);
+  await page.reload(); // lose the process mid-request, before a clean shutdown
+  const panel = page.getByRole("region", { name: "今日报告进度" });
+  await expect(panel).toContainText("已分析 1/2 批");
+  await expect(panel).toContainText("可能计费");
+  await expect(page.getByRole("button", { name: "从头分析今日未读" })).toBeVisible();
+  const before = await page.evaluate(async () => {
+    const network = window.ToolBox.network;
+    const calls = window.__continued = [];
+    network.openStream = async (payload) => {
+      calls.push(JSON.parse(payload.body).messages[1].content);
+      return { status: 200, streamId: `continued-${calls.length}` };
+    };
+    network.readStream = async () => {
+      const content = JSON.stringify({ topics: [{ title: "恢复后报告", gist: "要点", summary: "一份完整的报告", articles: [1] }] });
+      const chunk = { choices: [{ delta: { content }, finish_reason: "stop" }] };
+      return { data: new TextEncoder().encode(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`), done: true };
+    };
+    network.cancelStream = async () => {};
+    return (await import("/src/toolbox/board/boardStore.js")).board.get().status;
+  });
+  expect(before).toBe("ready");
+  await panel.getByRole("button", { name: "继续生成" }).click();
+  await expect(page.locator(".nf-board-summary")).toContainText("分析 4 篇");
+  await expect(page.locator(".nf-board-card h3")).toHaveText("恢复后报告");
+  await expect(panel).toHaveCount(0);
+  const resumed = await page.evaluate(() => window.__continued);
+  expect(resumed).toHaveLength(2);
+  expect(resumed[0]).toBe(original[1]);
+  expect(resumed).not.toContain(original[0]);
+});
+
+test("an explicit interval stop survives sync and foreground resume until Continue is pressed", async ({ page }) => {
+  await prepareIntervals(page);
+  await page.evaluate(() => { window.__intervalTest.hold = true; });
+  await commitArticles(page, 1, 151);
+  await expect.poll(() => page.evaluate(() => Boolean(window.__intervalTest.release))).toBe(true);
+  expect(await page.evaluate(async () => {
+    const { aiJobs, stopAiJob } = await import("/src/toolbox/ai-jobs.js");
+    const jobs = aiJobs.get();
+    stopAiJob(jobs[0].id);
+    return jobs.map((job) => job.kind);
+  })).toEqual(["interval"]);
+  await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/board/historyStore.js")).reportHistory.get().job?.status)).toBe("stopped");
+  await page.evaluate(async () => {
+    window.__intervalTest.hold = false;
+    window.__intervalTest.release();
+    await (await (await import("/src/toolbox/board/historyStore.js")).initializeBoardHistory()).resume();
+  });
+  await commitArticles(page, 152, 1);
+  await page.evaluate(() => { location.hash = "#/board"; });
+  await visitHistory(page);
+  await expect(page.locator(".nf-board-auto-count")).toContainText("下期待分析 1 篇");
+  await expect(page.locator(".nf-board-auto-status")).toContainText("时段报告已停止");
+  expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(1);
+  await page.getByRole("button", { name: "继续生成", exact: true }).click();
+  await expect.poll(() => page.evaluate(async () => (await import("/src/toolbox/board/historyStore.js")).reportHistory.get().reports.length)).toBe(1);
+  expect(await page.evaluate(() => window.__intervalTest.messages.map((m) => m.kind))).toEqual(["articles", "articles", "digest"]);
+});
+
 test("reopening from the sidebar leaves an interval report without spending another AI request", async ({ page }) => {
   await prepareIntervals(page);
   await commitArticles(page, 1, 4);
@@ -199,7 +279,7 @@ test("an empty daily overview announces new unread articles and waits for an exp
   await expect(page.getByText("今天还没有未读文章。", { exact: true })).toBeVisible();
   await commitArticles(page, 1, 1);
   const update = page.getByRole("region", { name: "今日总览更新" });
-  await expect(update).toContainText("又有 1 篇新增未读");
+  await expect(update).toContainText("新增 1 篇未读");
   await expect(page.getByText("今天还没有未读文章。", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => window.__intervalTest.messages.length)).toBe(0);
   await update.getByRole("button", { name: "更新今日总览" }).click();
@@ -221,7 +301,7 @@ test("automatic reports can be disabled, and a failed manual report retries with
   await expect(automatic).toBeChecked();
   await dialog.getByText("自动生成时段报告", { exact: true }).click();
   await expect(automatic).not.toBeChecked();
-  await expect(dialog.getByText(/报告从生成完成起保存 48 小时/)).toBeVisible();
+  await expect(dialog.getByText(/报告完成后保存 48 小时，不自动将文章标为已读。.*「离开后继续运行」只适用于已启动的任务。定时收取新文章需另开后台同步/)).toBeVisible();
   await dialog.getByRole("button", { name: /关闭|Close/ }).first().click();
   await page.evaluate(async () => { await (await import("/src/toolbox/preferences.js")).flushPreferences(); });
   expect(await page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).autoBoardEnabled)).toBe(false);
@@ -232,7 +312,7 @@ test("automatic reports can be disabled, and a failed manual report retries with
   await page.evaluate(() => { window.__intervalTest.fail = true; });
   await page.getByRole("button", { name: "生成时段报告" }).click();
   await expect(page.getByRole("button", { name: "重试生成" })).toBeVisible();
-  await expect(page.locator(".nf-board-auto-status")).toContainText("这期报告尚未完成");
+  await expect(page.locator(".nf-board-auto-status")).toContainText("本期未完成，进度已保存");
   await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
   await page.evaluate(() => { window.__intervalTest.fail = false; });
   await page.getByRole("button", { name: "重试生成" }).click();
@@ -291,6 +371,38 @@ test("history badges count unread reports and remember only those actually displ
   await expect(tab).toHaveAccessibleName("历史报告");
 });
 
+test("entering History before storage is ready opens the saved report only if still selected", async ({ page }) => {
+  await prepareIntervals(page, { persistStorage: true });
+  await seedReport(page);
+  await page.addInitScript(() => {
+    // Delay only local history reads; the UI and the rest of the app can start.
+    const gate = new Promise(resolve => { window.releaseHistory = resolve; });
+    const storage = window.ToolBox.storage;
+    const getMany = storage.getMany.bind(storage);
+    storage.getMany = async keys => {
+      if (keys.some(key => key.startsWith("nextflux.board.history."))) await gate;
+      return getMany(keys);
+    };
+  });
+  for (const stay of [false, true]) {
+    await page.goto(`${PRODUCTION_URL}#/board`);
+    await page.reload();
+    await visitHistory(page);
+    await expect(page.getByText("正在读取报告历史…")).toBeVisible();
+    if (!stay) await page.getByRole("tab", { name: "今日报告" }).click();
+    await page.evaluate(() => window.releaseHistory());
+    const history = page.getByRole("tab", { name: /历史报告/ });
+    if (stay) {
+      await expect(page.locator(".nf-board-card h3")).toHaveText("之前保存的主题");
+      await expect(history).toHaveAccessibleName("历史报告");
+    } else {
+      await expect(history).toHaveAccessibleName("历史报告，1 份未读");
+      await expect(history).toHaveAttribute("aria-selected", "false");
+      await expect(page.locator(".nf-board-card h3")).toHaveCount(0);
+    }
+  }
+});
+
 test("saved daily reports survive reload, preview a cleaned source, and disappear at 48 hours while open", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.clock.install();
@@ -342,7 +454,7 @@ test("saved daily reports survive reload, preview a cleaned source, and disappea
   await expect(page.locator(".nf-board-digest")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "看板文章一键已读", exact: true })).toHaveCount(0);
   await expect(reportPicker(page)).toBeDisabled();
-  await expect(reportPicker(page)).toHaveText("还没有已生成的报告");
+  await expect(reportPicker(page)).toHaveText("暂无历史报告");
   await expect(page.getByRole("tab", { name: "今日报告", exact: true })).toBeVisible();
 });
 
@@ -495,11 +607,16 @@ test("board scope tabs keep one pill without overlap while touching, switching, 
   await page.evaluate(() => { location.hash = "#/board"; });
   await expect(page.getByText("今天还没有未读文章。", { exact: true })).toBeVisible();
   await seedReport(page, { id: "scope-style-report", kind: "interval" });
-  await page.evaluate(async () => {
+  // New reports are unseen. Creating the same ID again must not replace it or clear its badge.
+  const collision = await page.evaluate(async () => {
     const manager = await (await import("/src/toolbox/board/historyStore.js")).initializeBoardHistory();
     const report = await manager.readReport("scope-style-report");
-    await manager.saveReport({ ...report, unseen: true });
+    const code = await manager.saveReport({ ...report, unseen: false, digest: "duplicate" })
+      .then(() => null, (error) => error.code);
+    const saved = await manager.readReport(report.id);
+    return { code, unseen: saved.unseen, preserved: saved.digest === report.digest };
   });
+  expect(collision).toEqual({ code: "REPORT_STORAGE_CONFLICT", unseen: true, preserved: true });
   const navigation = page.locator(".nf-board-navigation");
   const today = navigation.getByRole("tab", { name: "今日报告", exact: true });
   const reports = navigation.getByRole("tab", { name: /历史报告/ });

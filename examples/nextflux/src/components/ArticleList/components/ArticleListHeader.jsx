@@ -1,4 +1,4 @@
-import { useParams } from "react-router";
+import { useLocation, useParams } from "react-router";
 import { useStore } from "@nanostores/react";
 import { SidebarTrigger } from "@/components/ui/sidebar.jsx";
 import { filter } from "@/stores/articlesStore.js";
@@ -93,7 +93,9 @@ function useTabsFit(ref, deps) {
 // title: one row — sidebar, 收藏 / 未读 N / 全部, actions. Inside a feed or
 // category, its name gets a compact row and the tabs sit below it. The count
 // appears only beside the active tab. Sync progress/errors show as a caption.
-export default function ArticleListHeader({ collapsed = false }) {
+export default function ArticleListHeader({ collapsed = false, today = null }) {
+  const { pathname } = useLocation();
+  const onToday = Boolean(today) || pathname === "/today" || pathname.startsWith("/today/");
   const { feedId, categoryId } = useParams();
   const activeFilter = useStore(filter);
   const feedList = useStore(feeds);
@@ -102,9 +104,9 @@ export default function ArticleListHeader({ collapsed = false }) {
   const progress = useStore(syncProgress);
   const syncError = useStore(error);
   const { t, i18n } = useTranslation();
-  const scoped = Boolean(feedId || categoryId);
+  const scoped = Boolean(onToday || feedId || categoryId);
   const filterTitle = activeFilter === "starred" || activeFilter === "unread" ? activeFilter : "all";
-  const title = scoped
+  const title = onToday ? t("today.title") : scoped
     ? (feedId ? feedList : categoryList).find((item) => item.id === parseInt(feedId || categoryId))?.title || ""
     : t("articleList." + filterTitle);
   const transientStatus = syncing ? progress || t("common.syncing") : syncError?.message;
@@ -131,7 +133,7 @@ export default function ArticleListHeader({ collapsed = false }) {
   const actions = (
     <div className="article-list-actions ml-auto flex shrink-0">
       {feedId && <FeedTitleFilterButton feedId={feedId} feedTitle={title} />}
-      <MarkAllReadButton />
+      <MarkAllReadButton today={today} />
       <MenuButton />
     </div>
   );

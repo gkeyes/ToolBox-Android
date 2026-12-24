@@ -26,6 +26,8 @@ export const router = createHashRouter(
       children: [
         ...["/", "feed/:feedId", "feed/:feedId/article/:articleId", "category/:categoryId",
           "category/:categoryId/article/:articleId", "article/:articleId"].map((path) => ({ path, element: <ArticleList /> })),
+        { path: "today", element: <ArticleList today /> },
+        { path: "today/article/:articleId", element: <ArticleList today /> },
         { path: "board", lazy: loadBoard },
         { path: "board/article/:articleId", lazy: loadBoard },
       ],

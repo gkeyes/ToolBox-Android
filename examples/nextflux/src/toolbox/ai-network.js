@@ -1,4 +1,4 @@
-import { isGpt62Model } from "./ai-context.mjs";
+import { isGpt62Model, modelLimits, resolveAiOutputLimit } from "./ai-context.mjs";
 import { modelProtocol, normalizeAiApiProtocol } from "./ai-protocol.mjs";
 
 export function assertAiUrl(baseUrl, resource = "chat/completions") {
@@ -25,6 +25,7 @@ const SAFE_PARAMETERS = new Set([
   "input", "max_output_tokens", "store", "instructions", "reasoning",
 ]);
 
+export class AiServiceError extends Error {}
 function safeError(code, status, parameter, detail) {
   const param = SAFE_PARAMETERS.has(parameter) ? parameter : "请求";
   const messages = {
@@ -63,7 +64,7 @@ function safeError(code, status, parameter, detail) {
     : status >= 500 ? `AI 服务端异常（HTTP ${status}），请稍后重试。`
     : `AI 服务请求失败（HTTP ${status}），请稍后重试。`;
   const safeDetail = typeof detail === "string" && /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/.test(detail) ? detail : "";
-  const error = new Error(status && !classified ? httpMessage :
+  const error = new AiServiceError(status && !classified ? httpMessage :
     (messages[code] || "无法连接 AI 服务，请检查网络和设置后重试。") +
     (classified ? `（${status ? `HTTP ${status} · ` : ""}${safeDetail ? `${safeDetail} · ` : ""}${code}）` : ""));
   error.code = status && !classified ? "HTTP_ERROR" : (Object.hasOwn(messages, code) ? code : "NETWORK_UNAVAILABLE");
@@ -84,6 +85,19 @@ function sessionMetadata(url, sessionContext) {
     throw safeError("INVALID_SESSION_CONTEXT");
   }
   return { [headerName]: id };
+}
+
+// The only place a generation length is chosen. Unset means that the actual
+// endpoint (not a per-feature estimate of the answer length) picks its default.
+export function completionBody(settings, messages, temperature = 0.3, limit = resolveAiOutputLimit(settings)) {
+  const model = settings.aiModel.trim().replace(/^openai\//i, "");
+  const body = { model: settings.aiModel, messages };
+  if (!/^(?:gpt-[5-9](?:[.-]|$)|o\d+(?:-|$))/i.test(model)) body.temperature = temperature;
+  if (limit !== undefined) {
+    if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError("Invalid output token limit");
+    body[/^(?:gpt-|o\d+(?:-|$))/i.test(model) ? "max_completion_tokens" : "max_tokens"] = limit;
+  }
+  return body;
 }
 
 function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
@@ -284,6 +298,20 @@ export function extractContentText(choice) {
   return textFragments(value).join("");
 }
 
+// A single JSON document has to fit in memory during decoding and parsing.
+// Bound that allocation independently from small HTTP error diagnostics. A
+// streamed completion can contain any number of these frames.
+const DOCUMENT_BYTES = 16 * 1024 * 1024;
+const FRAME_CHARS = DOCUMENT_BYTES / 2;
+const validCount = n => Number.isSafeInteger(n) && n >= 0;
+function reportedTokens(usage) {
+  if (validCount(usage?.total_tokens)) return usage.total_tokens;
+  const input = usage?.prompt_tokens ?? usage?.input_tokens;
+  const output = usage?.completion_tokens ?? usage?.output_tokens;
+  // Reasoning is already part of completion_tokens. Never add it again.
+  return validCount(input) && validCount(output) && validCount(input + output) ? input + output : undefined;
+}
+
 // Decode complete SSE events, preserving multibyte characters across native chunks.
 // onReasoning receives only provider-exposed reasoning fields; it never reconstructs
 // or invents hidden reasoning when the provider does not send them.
@@ -312,14 +340,25 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
     if (response.status < 200 || response.status >= 300) throw await httpError(network, streamId, response.status, signal);
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let pending = "";
+    let emptyReads = 0;
     let eventLines = [];
+    let eventLength = 0;
     let sawData = false;
-    let jsonErrorBody = "";
-    let jsonErrorOverflow = false;
+    let jsonBody = "";
+    let totalTokens;
+    const resultWithUsage = result => totalTokens === undefined ? result : { ...result, totalTokens };
 
     let complete = false;
     let finishedChoice = false;
     let finishReason = null;
+
+    // Only an explicit size limit permits the caller to split and resend.
+    const incompleteReason = response => {
+      const reason = response.incomplete_details?.reason;
+      if (reason === "max_output_tokens") return "length";
+      if (reason === "content_filter") return "content_filter";
+      throw safeError("INCOMPLETE_STREAM");
+    };
 
     // Some compatible gateways ignore stream:true and answer with one JSON
     // document. Accept the ordinary Chat Completions / Responses bodies, but
@@ -334,7 +373,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
         if (result.status && result.status !== "completed" && result.status !== "incomplete") return null;
         const text = plainResponsesText(result);
         if (text && typeof onDelta === "function") onDelta(text);
-        return { finishReason: result.status === "incomplete" ? "length" : "stop" };
+        return { finishReason: result.status === "incomplete" ? incompleteReason(result) : "stop" };
       }
       const choice = result.choices?.[0];
       if (!choice || (!choice.message && !choice.delta)) return null;
@@ -349,6 +388,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       if (!eventLines.length) return;
       const event = eventLines.join("\n");
       eventLines = [];
+      eventLength = 0;
 
       if (event.trim() === "[DONE]") {
         // Responses has explicit terminal events. A Chat sentinel alone
@@ -359,6 +399,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       }
       let json;
       try { json = JSON.parse(event); } catch { throw safeError("INVALID_RESPONSE"); }
+      if (!json || typeof json !== "object" || Array.isArray(json)) throw safeError("INVALID_RESPONSE");
       if (json?.error) throw providerError(json) || safeError("INVALID_RESPONSE");
       if (responses) {
         const type = json?.type;
@@ -386,18 +427,15 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
               Array.isArray(item.content) && item.content.some(part => part?.type === "refusal"))) {
             throw safeError("AI_REFUSAL");
           }
-          if (type === "response.incomplete") {
-            const reason = response.incomplete_details?.reason;
-            if (reason === "max_output_tokens") finishReason = "length";
-            else if (reason === "content_filter") finishReason = "content_filter";
-            else throw safeError("INCOMPLETE_STREAM");
-          } else finishReason = "stop";
+          finishReason = type === "response.incomplete" ? incompleteReason(response) : "stop";
+          totalTokens = reportedTokens(response.usage);
           complete = true;
         }
         // Ignore *.done snapshots, encrypted reasoning, and unrelated events;
         // output text must be streamed exactly once.
         return;
       }
+      totalTokens = reportedTokens(json.usage) ?? totalTokens;
       const choice = json.choices?.[0];
       const reasoning = extractReasoningText(choice);
       if (reasoning && typeof onReasoning === "function") onReasoning(reasoning);
@@ -408,16 +446,16 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
     const processLine = (line) => {
       if (!line) { dispatch(); return; }
       if (line.startsWith("data:")) {
+        const value = line.slice(5).replace(/^ /, "");
+        if (!value.trim()) return; // Heartbeat, not another buffered event line.
         sawData = true;
-        jsonErrorBody = "";
-        eventLines.push(line.slice(5).replace(/^ /, ""));
-      } else if (!sawData && !jsonErrorOverflow && (jsonErrorBody || line.trimStart().startsWith("{"))) {
-        // Some compatible gateways return an ordinary JSON error with HTTP 200.
-        // Keep only a small untrusted diagnostic buffer, never display its body.
-        if (jsonErrorBody.length + line.length + 1 > ERROR_BODY_BYTES) {
-          jsonErrorOverflow = true;
-          jsonErrorBody = "";
-        } else jsonErrorBody += line + "\n";
+        jsonBody = "";
+        eventLength += line.length + 1;
+        if (eventLength > FRAME_CHARS) throw safeError("QUOTA_EXCEEDED");
+        eventLines.push(value);
+      } else if (!sawData && (jsonBody || line.trimStart().startsWith("{"))) {
+        if (jsonBody.length + line.length + 1 > FRAME_CHARS) throw safeError("QUOTA_EXCEEDED");
+        jsonBody += line + "\n";
       }
     };
     while (!complete) {
@@ -425,27 +463,36 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       try { chunk = await waitForRead(network.readStream(streamId), signal); }
       catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
       if (signal?.aborted) throw safeError("CANCELLED");
+      emptyReads = chunk?.data?.byteLength || chunk?.done ? 0 : emptyReads + 1;
+      if (!chunk || emptyReads > 32) throw safeError("INCOMPLETE_STREAM");
 
-
-      try { pending += decoder.decode(chunk.data || new Uint8Array(), { stream: !chunk.done }); }
+      let text;
+      try { text = decoder.decode(chunk.data || new Uint8Array(), { stream: !chunk.done }); }
       catch { throw safeError("INVALID_RESPONSE"); }
-      let index;
-      while (!complete && (index = pending.indexOf("\n")) !== -1) {
-        processLine(pending.slice(0, index).replace(/\r$/, ""));
-        pending = pending.slice(index + 1);
+      // Scan each byte once, including gateways returning a long single line.
+      for (let start = 0; !complete && start < text.length;) {
+        const index = text.indexOf("\n", start);
+        const end = index < 0 ? text.length : index;
+        if (pending.length + end - start > FRAME_CHARS) throw safeError("QUOTA_EXCEEDED");
+        pending += text.slice(start, end);
+        if (index < 0) break;
+        processLine(pending.replace(/\r$/, ""));
+        pending = "";
+        start = end + 1;
       }
 
       if (chunk.done) {
         if (!complete && pending) processLine(pending.replace(/\r$/, ""));
         if (!complete) dispatch();
         if (!complete && !finishedChoice) {
-          if (!sawData && (jsonErrorBody || jsonErrorOverflow)) {
+          if (!sawData && jsonBody) {
             let body;
-            try { body = JSON.parse(jsonErrorBody); } catch { /* malformed response */ }
+            try { body = JSON.parse(jsonBody); } catch { /* malformed response */ }
             if (body) {
-              if (body.error) throw providerError(body) || safeError("INVALID_RESPONSE");
+              if (body.error) throw (jsonBody.length <= ERROR_BODY_BYTES && providerError(body)) || safeError("INVALID_RESPONSE");
+              totalTokens = reportedTokens(body.usage);
               const plain = acceptPlainResponse(body);
-              if (plain) return plain;
+              if (plain) return resultWithUsage(plain);
             }
             throw safeError("INVALID_RESPONSE");
           }
@@ -455,7 +502,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       }
     }
     // "length" means the provider cut the answer at its token limit.
-    return { finishReason };
+    return resultWithUsage({ finishReason });
   } finally {
     signal?.removeEventListener("abort", cancel);
     await cancel();
@@ -467,7 +514,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
 export const streamChatCompletion = streamAiCompletion;
 
 // GET /models is optional for compatible gateways. Keep manual model entry
-// available, cap the response, and never store model-list contents or tokens.
+// available. Retain only the ID, supported protocol and numeric token limits.
 export async function listAiModels(configuration, { signal } = {}) {
   const url = assertAiUrl(configuration.aiBaseUrl, "models");
   const apiKey = configuration.aiApiKey?.trim();
@@ -479,22 +526,25 @@ export async function listAiModels(configuration, { signal } = {}) {
     let response;
     try {
       response = await network.openStream({ url, method: "GET", timeoutMs: 20000,
-        maxResponseBytes: 1024 * 1024, headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } }, { signal });
+        maxResponseBytes: DOCUMENT_BYTES, headers: { Accept: "application/json", Authorization: `Bearer ${apiKey}` } }, { signal });
     } catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
     streamId = response.streamId;
     if (signal?.aborted) throw safeError("CANCELLED");
     if (response.status < 200 || response.status >= 300) throw await httpError(network, streamId, response.status, signal);
     const decoder = new TextDecoder("utf-8", { fatal: true });
-    let remaining = 1024 * 1024;
+    let remaining = DOCUMENT_BYTES;
     let text = "";
     let done = false;
-    for (let i = 0; i < 4096 && !done && remaining > 0; i++) {
+    let emptyReads = 0;
+    while (!done && remaining > 0) {
       let chunk;
       try { chunk = await waitForRead(network.readStream(streamId, { expectedChunkBytes: Math.min(remaining, 64 * 1024) }), signal); }
       catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
       if (signal?.aborted) throw safeError("CANCELLED");
       const data = chunk.data || new Uint8Array();
       if (!(data instanceof Uint8Array) || data.byteLength > remaining) throw safeError("INVALID_RESPONSE");
+      emptyReads = data.byteLength ? 0 : emptyReads + 1;
+      if (!chunk.done && emptyReads > 32) throw safeError("INCOMPLETE_STREAM");
       remaining -= data.byteLength;
       done = Boolean(chunk.done);
       try { text += decoder.decode(data, { stream: !done }); } catch { throw safeError("INVALID_RESPONSE"); }
@@ -510,8 +560,15 @@ export async function listAiModels(configuration, { signal } = {}) {
       const id = item?.id;
       if (typeof id !== "string" || !id.trim() || id.length > 256 || /[\x00-\x1f\x7f]/.test(id) ||
           nonTextTypes.has(item.type)) continue;
-      const protocol = modelProtocol(item);
-      if (!catalog.has(id) || (protocol && !catalog.get(id).protocol)) catalog.set(id, { id, protocol });
+      const existing = catalog.get(id);
+      const protocol = existing?.protocol ?? modelProtocol(item);
+      const limits = modelLimits(item);
+      const model = { ...existing, id, protocol };
+      for (const [key, value] of Object.entries(limits)) {
+        // Duplicated listings may advertise different routes for one model.
+        model[key] = Math.min(existing?.[key] ?? value, value);
+      }
+      catalog.set(id, model);
     }
     return [...catalog.values()].sort((a, b) => a.id.localeCompare(b.id));
   } finally {

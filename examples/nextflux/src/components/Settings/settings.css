@@ -182,11 +182,6 @@
   .button.nf-set-row .nf-tile svg { inline-size: 18px; block-size: 18px; margin: 0; }
   .button.nf-set-row .nf-set-row-chevron { inline-size: 16px; block-size: 16px; margin: 0; }
 
-  /* iOS grouped action row: centred tinted label in a white card. */
-  .button.nf-set-row.nf-set-action { justify-content: center; text-align: center; }
-  .button.nf-set-row.nf-set-action[data-tone="accent"] { --button-fg: var(--ds-accent); color: var(--ds-accent); }
-  .button.nf-set-row.nf-set-action[data-tone="danger"] { --button-fg: var(--ds-tone-danger-fg); color: var(--ds-tone-danger-fg); }
-
   /* Interactive rows: press scale + state layer. */
   .nf-set-row.is-pressable {
     cursor: var(--cursor-interactive, pointer);
@@ -449,8 +444,6 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 .nf-ai-actions > .button.nf-ai-reset {
   align-self: flex-end;
-  min-block-size: 44px;
-  font-size: var(--ds-text-caption);
 }
 .nf-ai-result {
   display: flex;
@@ -476,6 +469,16 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   block-size: 1lh;
 }
 .nf-ai-caption { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); margin: 0; }
+
+/* Preserve the full row hit area; only the command has a tinted face. */
+.button.nf-set-row.nf-set-action {
+  --action-inset: 6px 10px;
+  gap: 6px;
+  padding-inline: 20px;
+  font-size: var(--ds-text-body);
+}
+.button.nf-set-row.nf-set-action::before { border-radius: var(--ds-radius-button); }
+.button.nf-set-row.nf-set-action::after { content: none; }
 
 /* Keep the same insets in sheets and panes, even with long values or large type. */
 .settings-content .nf-set-group :is(.nf-field, .input, .textarea, .nf-set-row) {
@@ -524,16 +527,6 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   font-weight: 600;
 }
 .nf-ai-profiles .nf-set-row-value > span { text-align: start; }
-.settings-content .button.nf-ai-reset {
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  padding-inline: 8px;
-  gap: 4px;
-  font-size: var(--ds-text-section);
-  color: var(--ds-accent);
-  background: transparent;
-  box-shadow: none;
-}
 .nf-ai-fields { gap: 12px; padding-block: 14px; }
 /* Share the sheet's glass and the standard press sheen. The card already
    sits on a frosted surface, so neither shortcut needs another filter. */

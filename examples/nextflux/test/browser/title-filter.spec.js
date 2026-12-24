@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { expectAction } from "./inline-action.js";
 import { PRODUCTION_URL, STORED_SETTINGS, installNativeBoundary } from "./fixtures/startup-native.js";
 
 // Browser plugin not available in Actions; run the existing Playwright setup.
@@ -64,7 +65,9 @@ test("list and reader share server rules; clear removes only the managed line", 
   await expect(page.locator("header.article-list-header")).toHaveCount(0);
   await editor(page);
   await expect(page.getByLabel("屏蔽关键词", { exact: true })).toHaveValue("广告|C++");
-  await page.getByRole("dialog").getByRole("button", { name: "清空", exact: true }).click();
+  const clear = page.getByRole("dialog").getByRole("button", { name: "清空", exact: true });
+  await expectAction(clear);
+  await clear.click();
   await save(page);
   await expect.poll(() => page.evaluate(() => filterFixture.remote[42])).toEqual(original);
   const writes = await page.evaluate(() => filterFixture.calls.filter(call => call.method === "PUT"));

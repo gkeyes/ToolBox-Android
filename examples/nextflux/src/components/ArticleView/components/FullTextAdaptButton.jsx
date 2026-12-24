@@ -79,7 +79,7 @@ export default function FullTextAdaptButton() {
     // A cancelled (closed) run must never touch a later run's state.
     const cancelled=()=>{ if(run.signal.aborted) throw {code:"CANCELLED"}; };
     try{
-      if(!settings.aiApiKey) throw new Error("请先在 NextFlux 设置中配置 AI API Key。");
+      if(!settings.aiApiKey) throw new Error("请先在 AI 设置中填写 API Key。");
       assertNoPendingRollback(await replayRollbacks({auth:authState.get(),api:minifluxAPI}),feedId);
       const [remote,source]=await Promise.all([minifluxAPI.getFeed(feedId),fetchSourceSnapshot(article.url)]);
       cancelled();
@@ -94,7 +94,7 @@ export default function FullTextAdaptButton() {
       cancelled();
       flushStream();
       const local=inspectSelector(source.html,suggestion.rule);
-      if(!local.matches) throw new Error("AI 规则在原网页中没有匹配到内容，请重新生成。");
+      if(!local.matches) throw new Error("AI 规则未匹配到原网页内容，请重新生成。");
       setCandidate({...suggestion,local}); setPhase("candidate");
     }catch(e){
       if(run.signal.aborted) return;
@@ -113,7 +113,7 @@ export default function FullTextAdaptButton() {
     const run=controller.current;
     setDropping(true);
     try{ await rollbackJournal(authState.get())?.clear(feedId); }
-    catch{ setDropping(false); if(!run?.signal.aborted) setError("没能放弃这次恢复，请重试。"); return; }
+    catch{ setDropping(false); if(!run?.signal.aborted) setError("取消恢复失败，请重试。"); return; }
     if(run?.signal.aborted){ setDropping(false); return; }
     start();
   }
@@ -160,30 +160,45 @@ export default function FullTextAdaptButton() {
       <Tooltip.Content showArrow><Tooltip.Arrow/>全文适配</Tooltip.Content></Tooltip>
     <CustomModal open={open} onOpenChange={next=>{if(!next)close();}} title="AI 全文适配" footer={footer} locked={locked}>
       <div className="nf-fulltext-adapt">
-        <p className="nf-fulltext-note">{feed?.title||baseline?.title||"当前订阅"} · AI 只接收压缩后的网页结构，不发送登录凭据。</p>
+        <p className="nf-fulltext-note">{feed?.title||baseline?.title||"当前订阅"} · AI 会收到文章链接、标题、订阅名、采集规则和压缩后的网页结构，不含 Miniflux 登录凭据。</p>
 
         {(phase==="loading"||phase==="ai")&&<div className="nf-fulltext-status" role="status">
           <span className="nf-fulltext-spinner" aria-hidden="true"/>
-          <span>{phase==="loading"?"正在读取服务器规则和原网页结构…":"正在流式生成 Miniflux Scraper Rule…"}</span>
+          <span>{phase==="loading"?"正在读取服务器规则和网页结构…":"正在生成 Miniflux 采集规则…"}</span>
         </div>}
 
-        {phase==="ai"&&miniMax&&!aiReasoning&&<p className="nf-fulltext-note">等待 MiniMax 返回独立思考内容；如果当前模型/接口未返回 reasoning 字段，这一区域不会出现。</p>}
+        {phase==="ai"&&miniMax&&!aiReasoning&&<p className="nf-fulltext-note">仅当 MiniMax 返回 reasoning 字段时显示思考内容。</p>}
 
         {aiReasoning&&<details className="nf-fulltext-stream-card" open={phase==="ai"}>
-          <summary>AI 思考 · 流式</summary>
+          <summary className="nf-disclosure">AI 思考 · 流式</summary>
           <pre className="nf-fulltext-stream">{aiReasoning}</pre>
         </details>}
 
         {aiOutput&&<details className="nf-fulltext-stream-card" open>
-          <summary>AI 输出 · 流式</summary>
+          <summary className="nf-disclosure">AI 输出 · 流式</summary>
           <pre className="nf-fulltext-stream">{aiOutput}</pre>
         </details>}
 
-        {phase==="error"&&owed&&<div className="nf-fulltext-card"><strong>{owed.failure==="server"?"服务器上现在的测试规则":"上次测试的规则（可能还在服务器上）"}</strong><code className="nf-fulltext-rule">{owed.candidate}</code><strong>待恢复的原规则</strong><code className="nf-fulltext-rule">{owed.baselineRule||UNSET_RULE}</code>{confirmKeep&&<p className="nf-fulltext-note">保留测试规则后，原规则不会再自动恢复，这一步不能撤销。</p>}</div>}
+        {phase==="error"&&owed&&<div className="nf-fulltext-card"><strong>{owed.failure==="server"?"服务器当前的测试规则":"上次测试规则（可能仍在服务器上）"}</strong><code className="nf-fulltext-rule">{owed.candidate}</code><strong>待恢复的原规则</strong><code className="nf-fulltext-rule">{owed.baselineRule||UNSET_RULE}</code>{confirmKeep&&<p className="nf-fulltext-note">保留测试规则后不再自动恢复原规则。此操作不可撤销。</p>}</div>}
         {baseline&&!(phase==="error"&&owed)&&<div className="nf-fulltext-card"><strong>当前服务器采集规则</strong><code className="nf-fulltext-rule">{baseline.scraper_rules||UNSET_RULE}</code></div>}
-        {candidate&&<div className="nf-fulltext-card"><strong>AI 候选规则</strong><code className="nf-fulltext-rule">{candidate.rule}</code><p className="nf-fulltext-note">{candidate.reason||"已根据网页结构生成。"}{candidate.confidence!=null?` · 置信度 ${Math.round(candidate.confidence*100)}%`:""}</p><p className="nf-fulltext-note">本地结构匹配 {candidate.local.matches} 个节点，约 {candidate.local.textChars} 字 · P {candidate.local.paragraphs} · BR {candidate.local.breaks} · 列表 {candidate.local.listItems} · 标题 {candidate.local.headings} · 图注 {candidate.local.captions}。</p></div>}
-        {tested&&<div className="nf-fulltext-card"><strong>Miniflux 实测结果</strong><div className="nf-fulltext-metrics"><span className="nf-fulltext-metric"><b>{tested.metrics.textChars}</b>字</span><span className="nf-fulltext-metric"><b>{tested.metrics.paragraphs}</b>P段</span><span className="nf-fulltext-metric"><b>{tested.metrics.breaks+tested.metrics.meaningfulNewlines}</b>换行</span><span className="nf-fulltext-metric"><b>{tested.metrics.listItems}</b>列表</span><span className="nf-fulltext-metric"><b>{tested.metrics.headings}</b>标题</span><span className="nf-fulltext-metric"><b>{tested.metrics.images}</b>图</span></div>{tested.metrics.needsRepair&&<p className="nf-fulltext-note" style={{color:"var(--warning, #b7791f)"}}>{tested.metrics.normalizationMode==="restore-lines"?"正文内容已抓取，但 HTML 段落结构较稀疏。阅读规范化层会保留原始换行；建议再让 AI 优化一次规则，优先获得原生 P/BR/列表结构。":"正文内容已抓取，但段落结构已被压平。阅读规范化层只会恢复高置信度的小标题边界，无法凭空还原全部原始段落；建议让 AI 重新选择更语义化的正文容器。"}</p>}<p className="nf-fulltext-note">当前正文约 {current.textChars} 字。测试时规则已临时写入 Miniflux 并安全回滚；只有点击“应用此规则”才永久保存。</p><div className="nf-fulltext-preview">{tested.metrics.sample}</div><Button variant="ghost" size="sm" onPress={()=>start({rule:candidate.rule,metrics:tested.metrics})}>让 AI 再优化</Button></div>}
-        {phase==="done"&&<div className="nf-fulltext-card"><strong>规则已应用</strong><p className="nf-fulltext-note">以后点击正文栏现有的“全文”按钮，Miniflux 会直接使用这条 scraper_rules；新条目自动全文仍由订阅的 crawler 开关决定。</p></div>}
+        {candidate&&<div className="nf-fulltext-card">
+          <strong>AI 候选规则</strong><code className="nf-fulltext-rule">{candidate.rule}</code>
+          <p className="nf-fulltext-note">{candidate.reason||"已根据网页结构生成。"}{candidate.confidence!=null?` · 置信度 ${Math.round(candidate.confidence*100)}%`:""}</p>
+          <details className="nf-fulltext-stream-card">
+            <summary className="nf-disclosure">本地匹配 {candidate.local.matches} 个节点，约 {candidate.local.textChars} 字</summary>
+            <p className="nf-fulltext-note">段落 {candidate.local.paragraphs} · 换行 {candidate.local.breaks} · 列表 {candidate.local.listItems} · 标题 {candidate.local.headings} · 图注 {candidate.local.captions}</p>
+          </details>
+        </div>}
+        {tested&&<div className="nf-fulltext-card">
+          <strong>Miniflux 实测结果</strong>
+          <div className="nf-fulltext-metrics"><span className="nf-fulltext-metric"><b>{tested.metrics.textChars}</b>字</span><span className="nf-fulltext-metric"><b>{tested.metrics.paragraphs}</b>段</span><span className="nf-fulltext-metric"><b>{tested.metrics.breaks+tested.metrics.meaningfulNewlines}</b>换行</span><span className="nf-fulltext-metric"><b>{tested.metrics.listItems}</b>列表</span><span className="nf-fulltext-metric"><b>{tested.metrics.headings}</b>标题</span><span className="nf-fulltext-metric"><b>{tested.metrics.images}</b>图</span></div>
+          {tested.metrics.needsRepair&&<p className="nf-fulltext-note" style={{color:"var(--warning, #b7791f)"}}>{tested.metrics.normalizationMode==="restore-lines"?"段落标记少，阅读时保留原换行。可让 AI 优先保留段落、换行和列表。":"正文已合段，只能按可辨认的小标题分段，无法全部还原。可让 AI 重选正文区域。"}</p>}
+          {phase==="tested"&&<p className="nf-fulltext-note">当前正文约 {current.textChars} 字。测试已结束，服务器已恢复原规则。点「应用此规则」才会永久保存。</p>}
+          <div className="nf-fulltext-preview">{tested.metrics.sample}</div>
+          <p className="nf-fulltext-note">再优化会向 AI 发送候选规则和测试结果，含上方正文片段。</p>
+          <Button variant="ghost" className="nf-action" size="sm" onPress={()=>start({rule:candidate.rule,metrics:tested.metrics})}>让 AI 再优化</Button>
+        </div>}
+        {phase==="done"&&<div className="nf-fulltext-card"><strong>规则已应用</strong><p className="nf-fulltext-note">阅读模式将使用此规则。新文章是否自动抓取全文，仍由订阅的「抓取原始内容」开关决定。</p></div>}
         {error&&<p role="alert" className="nf-fulltext-note" style={{color:"var(--danger)"}}>{error}</p>}
       </div>
     </CustomModal>

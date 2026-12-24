@@ -6,6 +6,7 @@ import { backgroundHealth, backgroundIntervalMs } from "./background-policy.mjs"
 import { continuousSync, nativeTimerEffective } from "./background-state.js";
 import { runtimeForeground, runtimeClosing } from "./foreground.js";
 import { checkWatchedFeeds } from "./feed-notifications.js";
+import { aiJobs, aiRuntime, aiNoticeBlocked, watchAiJobs } from "./ai-jobs.js";
 
 export { continuousSync };
 export const backgroundSyncHealth = atom(backgroundHealth());
@@ -176,22 +177,99 @@ function setHealth(event, now = Date.now()) {
   return next;
 }
 
-async function findSession() {
-  const sessions = await api().listSessions();
-  const current = sessionId
-    ? sessions.find((session) => session.sessionId === sessionId)
-    : null;
-  sessionId = current?.sessionId || sessions[0]?.sessionId || null;
-  return sessionId;
+// ToolBox has one session per tool. Calling start again *changes* its restore
+// flags, so all ownership transfers run in the same queue as RSS timer changes.
+const transient = { restoreAfterProcessDeath: false, restoreAfterReboot: false };
+let temporaryId = null;
+let pendingNotices = 0;
+const needsLease = () => aiJobs.get().length > 0 && settingsState.get().aiBackground === true && !runtimeClosing.get();
+const aiLabels = { today: "今日合并", bulk: "全部未读整理", summary: "文章摘要", board: "看板分析", digest: "长文", interval: "时段报告" };
+
+async function releaseTemporary() {
+  if (!temporaryId) return;
+  try { await api().stop(temporaryId); }
+  catch (error) {
+    if (error?.code !== "NOT_FOUND") {
+      aiRuntime.set("releaseFailed");
+      return;
+    }
+  }
+  temporaryId = null;
+}
+
+async function reconcileAi(verify = false) {
+  if (runtimeClosing.get()) return releaseTemporary();
+  if (continuousSync.get()) {
+    aiRuntime.set(aiJobs.get().length && sessionId ? "shared" : needsLease() ? "unavailable" : "idle");
+    return;
+  }
+  if (!needsLease()) {
+    // Stopping the last session can destroy the WebView. A different job may
+    // have finished during the preceding RPC and queued its own notification.
+    if (pendingNotices) return;
+    await releaseTemporary();
+    if (!temporaryId) aiRuntime.set("idle");
+    return;
+  }
+  try {
+    if (verify && temporaryId && !await api().status(temporaryId)) {
+      // Respect a manual stop in ToolBox. Do not immediately restart it.
+      temporaryId = null;
+      aiRuntime.set("unavailable");
+      return;
+    }
+    if (!temporaryId) {
+      if (aiRuntime.get() === "unavailable") return;
+      aiRuntime.set("starting");
+      temporaryId = (await api().start(transient)).sessionId;
+      if (runtimeClosing.get()) return releaseTemporary();
+    }
+    if (!needsLease()) {
+      // The event queued while start was pending will notify before release.
+      return;
+    }
+    aiRuntime.set("active");
+    if (api().updateActivity) {
+      await api().updateActivity({ sessionId: temporaryId, text: `${aiJobs.get().length} 项 AI 任务进行中`,
+        detail: "打开 NextFlux 查看或停止", updatedAt: Date.now() }).catch(() => {});
+    }
+  } catch {
+    aiRuntime.set("unavailable");
+    if (runtimeForeground.get()) toast.error("仅在 NextFlux 内切页可继续。请检查 ToolBox 后台保障和小工具后台权限。");
+  }
+}
+
+function queueAi(completed, current, verify = false) {
+  // Decide at completion, not after an unrelated native RPC eventually settles.
+  const notify = Object.hasOwn(aiLabels, completed) && settingsState.get().aiCompletionAlerts === true && !runtimeForeground.get();
+  if (notify) pendingNotices++;
+  return trackWork(changeSession(async () => {
+    if (notify) {
+      try {
+        if (current() && !runtimeClosing.get() && !runtimeForeground.get() && settingsState.get().aiCompletionAlerts === true) {
+          await toolbox().notifications.post(`ai-${completed}`, `${aiLabels[completed]}已完成`, "打开 NextFlux 查看结果。");
+          if (current()) aiNoticeBlocked.set(false);
+        }
+      } catch { if (current()) aiNoticeBlocked.set(true); }
+      finally { pendingNotices--; }
+    }
+    await reconcileAi(verify);
+  }));
 }
 
 async function ensureSession() {
-  if (await findSession()) return sessionId;
+  const sessions = await api().listSessions();
+  const existing = sessions.find(item => item.sessionId === sessionId) || sessions[0];
+  if (existing && !temporaryId && existing.restoreAfterReboot !== false && existing.restoreAfterProcessDeath !== false) {
+    sessionId = existing.sessionId;
+    return sessionId;
+  }
   const session = await api().start({
     restoreAfterProcessDeath: true,
     restoreAfterReboot: true,
   });
   sessionId = session.sessionId;
+  temporaryId = null;
   return sessionId;
 }
 
@@ -231,6 +309,7 @@ async function verifyNativeSession() {
     if (revision !== sessionRevision || timer !== timerRevision || sessionId !== id) return false;
     if (!current) {
       sessionId = null;
+      if (aiJobs.get().length) aiRuntime.set("unavailable");
       interrupted("后台会话已结束，前台同步会继续。");
       return false;
     }
@@ -312,6 +391,7 @@ async function restoreContinuousSync() {
 }
 
 async function initializeBackgroundWork() {
+  if (!initialized) watchAiJobs(queueAi);
   if (!api()) return;
   if (!initialized) {
     initialized = true;
@@ -341,7 +421,12 @@ async function initializeBackgroundWork() {
       })();
       trackWork(work);
     });
-    settingsState.listen((value) => {
+    settingsState.listen((value, previous) => {
+      if (value?.aiBackground !== previous?.aiBackground) {
+        if (value.aiBackground === true) aiRuntime.set("idle");
+        void queueAi();
+      }
+      if (value?.aiCompletionAlerts !== previous?.aiCompletionAlerts) aiNoticeBlocked.set(false);
       const nextInterval = String(value?.syncInterval ?? "");
       if (nextInterval === observedInterval) return;
       observedInterval = nextInterval;
@@ -350,16 +435,24 @@ async function initializeBackgroundWork() {
       const work = refreshTimer().then(interval => interval && correctEstimate()).catch(() => {
         if (revision !== sessionRevision) return;
         interrupted("后台同步间隔未更新，前台同步会继续。");
-        toast.error("后台同步间隔未更新，前台同步会继续。请重新开启后台同步。");
+        toast.error("后台同步间隔未更新，请重开后台同步。前台同步不受影响。");
       });
       trackWork(work);
     });
     runtimeForeground.listen((visible) => {
       if (visible && continuousSync.get() && !runtimeClosing.get()) trackWork(verifyNativeSession());
+      else if (visible && temporaryId) void queueAi(null, null, true);
     });
   }
   try {
     await restoreContinuousSync();
+    // A tool reload can preserve the native session while discarding JS.
+    // A transient AI lease must never silently become a sync subscription.
+    if (!continuousSync.get() && !temporaryId && settingsState.get().aiBackground === true) {
+      const sessions = await api().listSessions().catch(() => []);
+      temporaryId = sessions.find(s => s.restoreAfterProcessDeath === false && s.restoreAfterReboot === false)?.sessionId || null;
+      if (temporaryId || aiJobs.get().length) await reconcileAi();
+    }
   } catch {
     sessionId = null;
     nativeTimerEffective.set(false);
@@ -388,23 +481,52 @@ async function startContinuousSyncWork() {
     await writeEnabledIntent(true);
     continuousSync.set(true);
     setHealth({ type: "enabled" });
+    await reconcileAi();
   } catch {
     try {
       await api().cancelTimer(TIMER_KEY);
     } catch { /* Ignore cleanup failures after a failed start. */ }
-    if (sessionId) {
-      try { await api().stop(sessionId); } catch { /* Native service retains its stop action. */ }
-      sessionId = null;
-    }
     continuousSync.set(false);
+    if (sessionId || temporaryId) await relinquishSync();
     invalidateSession();
     setHealth({ type: "stopped" });
-    throw new Error("未能开启后台同步，请开启小工具的后台运行权限和宿主后台保障。");
+    throw new Error("后台同步启动失败。请开启 ToolBox 后台保障和小工具后台运行权限。");
   }
 }
 
 export function stopContinuousSync() {
   return trackWork(changeSession(stopContinuousSyncWork));
+}
+
+async function relinquishSync() {
+  if (sessionId && pendingNotices && !needsLease() && !runtimeClosing.get()) {
+    // The timer is already cancelled. Let the final queued notice close it.
+    temporaryId = sessionId;
+    sessionId = null;
+    return;
+  }
+  if (needsLease()) {
+    try {
+      temporaryId = (await api().start(transient)).sessionId;
+      sessionId = null;
+      await reconcileAi();
+      return;
+    } catch { aiRuntime.set("unavailable"); }
+  }
+  const id = sessionId || temporaryId;
+  const sessions = id ? [{ sessionId: id }] : await api().listSessions().catch(() => []);
+  sessionId = temporaryId = null;
+  for (const session of sessions) {
+    try { await api().stop(session.sessionId); }
+    catch (error) {
+      if (error?.code !== "NOT_FOUND") {
+        temporaryId = session.sessionId;
+        aiRuntime.set("releaseFailed");
+        throw error;
+      }
+    }
+  }
+  if (!needsLease()) aiRuntime.set("idle");
 }
 
 async function stopContinuousSyncWork() {
@@ -419,15 +541,7 @@ async function stopContinuousSyncWork() {
   } catch (error) {
     if (error?.code !== "NOT_FOUND") cleanupError = error;
   }
-  const sessions = sessionId ? [{ sessionId }] : await api().listSessions().catch(() => []);
-  for (const session of sessions) {
-    try {
-      await api().stop(session.sessionId);
-    } catch (error) {
-      if (error?.code !== "NOT_FOUND" && !cleanupError) cleanupError = error;
-    }
-  }
-  sessionId = null;
+  try { await relinquishSync(); } catch (error) { cleanupError ||= error; }
   setHealth({ type: "stopped" });
   if (cleanupError) throw cleanupError;
 }

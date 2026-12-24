@@ -44,6 +44,7 @@
 .sidebar-row .nf-sb-a[data-k="unread"]  { background: linear-gradient(165deg, #4FA3FF 0%, #1F6FEB 55%, #1554C4 100%); }
 .sidebar-row .nf-sb-a[data-k="starred"] { background: linear-gradient(165deg, #FFCF4A 0%, #FFA41B 55%, #F08A00 100%); }
 .sidebar-row .nf-sb-a[data-k="all"]     { background: linear-gradient(165deg, #5BD6C9 0%, #20A9A0 55%, #138A86 100%); }
+.sidebar-row .nf-sb-a[data-k="today"]   { background: linear-gradient(165deg, #FF8194, #F54660 55%, #CE264A); }
 .sidebar-row .nf-sb-a[data-k="board"]   { background: linear-gradient(160deg, #FFB547 0%, #FF7A59 48%, #F2477E 100%); }
 .nf-sb-a.is-new { --nf-sb-dot: #2F6BD8; }
 /* The glyph's horizon line is at y 16 of 24: the sun shows only above it. */
@@ -74,6 +75,7 @@
 .sidebar-row .nf-sb-b[data-k="unread"]  { background: linear-gradient(150deg, #3B7BFF, #1B3FB8); --nf-sb-sh: rgb(27 63 184 / 0.55); }
 .sidebar-row .nf-sb-b[data-k="starred"] { background: linear-gradient(150deg, #F3B23C, #C2650A); --nf-sb-sh: rgb(194 101 10 / 0.5); }
 .sidebar-row .nf-sb-b[data-k="all"]     { background: linear-gradient(150deg, #6D7A90, #343C4D); --nf-sb-sh: rgb(52 60 77 / 0.5); }
+.sidebar-row .nf-sb-b[data-k="today"]   { background: linear-gradient(150deg, #F45371, #AD1647); --nf-sb-sh: rgb(173 22 71 / 0.5); }
 .sidebar-row .nf-sb-b[data-k="board"]   { background: linear-gradient(145deg, #4B46E8 0%, #6A3BE4 50%, #9B3FE0 100%); --nf-sb-sh: rgb(106 59 228 / 0.55); }
 .nf-sb-b.is-new { --nf-sb-dot: #FFC53D; }
 /* Each sparkle turns about its own centre: (19, 5.2) for B, (10.4, 13.4) for C. */
@@ -97,6 +99,7 @@
 .sidebar-row .nf-sb-c[data-k="unread"]  { --nf-sb-c: 47 107 216;  --nf-sb-cl: 120 165 255; }
 .sidebar-row .nf-sb-c[data-k="starred"] { --nf-sb-c: 222 146 0;   --nf-sb-cl: 255 196 72; }
 .sidebar-row .nf-sb-c[data-k="all"]     { --nf-sb-c: 88 100 118;  --nf-sb-cl: 168 180 198; }
+.sidebar-row .nf-sb-c[data-k="today"]   { --nf-sb-c: 205 45 83; --nf-sb-cl: 255 141 164; }
 .sidebar-row .nf-sb-c[data-k="board"]   { --nf-sb-c: 128 82 236;  --nf-sb-cl: 178 150 255; }
 .sidebar-row .sidebar-row-icon.nf-sb-c {
   --nf-sb-t: var(--nf-sb-c);

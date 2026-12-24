@@ -1,10 +1,13 @@
 import { setPersistentEngine } from "@nanostores/persistent";
+import { normalizeAiLimits } from "./ai-context.mjs";
 import { normalizeAiProfiles, projectAiProfiles } from "./ai-profiles.mjs";
 
 const PREFS_KEY = "nextflux.preferences.v1";
 const AI_KEY = "nextflux.ai-key.v1";
 const AI_PROFILES_KEY = "nextflux.ai-profiles.v1";
 const SPEECH_KEY = "nextflux.speech-key.v1";
+// Consent to the old 160-character preview cannot authorize a longer one.
+export const TODAY_MERGE_CHARS = 300;
 const KEYS = new Set(["settings", "theme", "categoryExpanded", "language", "boardViewMode"]);
 const PLAIN_STRING_KEYS = new Set(["language", "boardViewMode"]);
 const values = Object.create(null);
@@ -32,10 +35,23 @@ function sameSettings(previous, next) {
   if (!previous) return false;
   // Backups may explicitly store auto; it is equivalent to the omitted field
   // used by older preferences and the current canonical encoding.
-  const before = { aiContextWindow: "auto", aiApiProtocol: "chat-completions", ...JSON.parse(previous) };
-  const after = { aiContextWindow: "auto", aiApiProtocol: "chat-completions", ...JSON.parse(next) };
+  const defaults = { ...normalizeAiLimits(), aiApiProtocol: "chat-completions" };
+  const before = { ...defaults, ...JSON.parse(previous) };
+  const after = { ...defaults, ...JSON.parse(next) };
   const keys = Object.keys(after);
   return keys.length === Object.keys(before).length && keys.every((key) => before[key] === after[key] || (key === "aiProfileRecord" && JSON.stringify(before[key]) === JSON.stringify(after[key])));
+}
+
+// Only the legacy non-secret projection (including aiContextWindow) belongs
+// in ordinary preferences. Do not import a different connection's metadata.
+function stripSecureFields(settings) {
+  delete settings.aiApiKey;
+  delete settings.aiProfileRecord;
+  delete settings.aiProfileUnavailable;
+  delete settings.aiModelContext;
+  delete settings.aiModelOutput;
+  delete settings.aiOutputLimit;
+  delete settings.speechApiKey;
 }
 
 function persist() {
@@ -46,10 +62,7 @@ function persist() {
     const settings = JSON.parse(snapshot.settings);
     aiKey = typeof settings.aiApiKey === "string" ? settings.aiApiKey : "";
     speechKey = typeof settings.speechApiKey === "string" ? settings.speechApiKey : "";
-    delete settings.aiApiKey;
-    delete settings.aiProfileRecord;
-    delete settings.aiProfileUnavailable;
-    delete settings.speechApiKey;
+    stripSecureFields(settings);
     snapshot.settings = JSON.stringify(settings);
   }
   const operation = pending.then(async () => {
@@ -133,8 +146,12 @@ export function initializePreferences(api = globalThis.ToolBox) {
     savedAiKey = typeof secret === "string" ? secret : "";
     savedSpeechKey = typeof speechSecret === "string" ? speechSecret : "";
     const settings = JSON.parse(values.settings || "{}");
-    delete settings.aiProfileRecord; // never trust a profile from ordinary storage
-    delete settings.aiProfileUnavailable;
+    // Discard obsolete consent in memory so a mount alone schedules no write.
+    if (settings.autoTodayMerge !== true || settings.autoTodayMergeChars !== TODAY_MERGE_CHARS) {
+      delete settings.autoTodayMerge;
+      delete settings.autoTodayMergeChars;
+    }
+    stripSecureFields(settings);
     settings.aiApiKey = savedAiKey;
     if (profileSecret != null) {
       try {

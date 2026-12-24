@@ -206,14 +206,14 @@ test("旧间隔失败不覆盖最后选择的 15 分钟", { timeout: 3000 }, asy
 
 // Exercise the production session queue and actual timer callbacks, with a fake
 // wall clock. No OS timers or network requests are needed.
-async function activityFixture(t) {
+async function activityFixture(t, sync = true) {
   const previous = globalThis.window;
   t.after(() => { if (previous === undefined) delete globalThis.window; else globalThis.window = previous; });
   const clock = { now: Date.UTC(2026, 1, 1) };
   t.mock.method(Date, "now", () => clock.now);
   const calls = [], timers = [], saved = new Map();
   const task = { claim: () => null, minutes: "5", report: async () => {} };
-  let tick, settingsChanged;
+  let tick, settingsChanged, visibility;
   const host = {
     listSessions: async () => [], start: async () => ({ sessionId: "reader" }), stop: async () => {},
     status: async () => ({ sessionId: "reader" }),
@@ -225,11 +225,11 @@ async function activityFixture(t) {
     background: host, storage: { get: async k => saved.get(k), set: async (k, value) => saved.set(k, value) },
   } };
   const app = await isolate(
-    'export * from "./toolbox/background.js";',
+    'export * from "./toolbox/background.js"; export * from "./toolbox/ai-jobs.js";',
     /settingsStore\.js$|syncStore\.js$|foreground\.js$|feed-notifications\.js$|^sonner$/,
     {
-      settingsState: { get: () => ({ syncInterval: task.minutes }), listen: fn => { settingsChanged = fn; } },
-      runtimeClosing: { get: () => false }, runtimeForeground: { listen: () => {} },
+      settingsState: { get: () => ({ syncInterval: task.minutes, ...task.settings }), listen: fn => { settingsChanged = fn; } },
+      runtimeClosing: { get: () => !!task.closing }, runtimeForeground: { get: () => !task.away, listen: fn => { visibility = fn; } },
       claimAutoSync: () => task.claim(),
       notificationOptionsForSync: () => ({}),
       checkWatchedFeeds: async () => { throw new Error("independent notification error"); },
@@ -237,12 +237,172 @@ async function activityFixture(t) {
     }
   );
   await app.initializeBackground();
-  await app.startContinuousSync();
+  if (sync) await app.startContinuousSync();
   await app.flushBackgroundWork();
   const fire = (firedAt = clock.now) => tick({ key: "nextflux.sync", firedAt });
   const change = minutes => settingsChanged({ syncInterval: task.minutes = minutes });
-  return { app, host, clock, task, calls, timers, saved, fire, change };
+  const settings = (values) => {
+    const before = { syncInterval: task.minutes, ...task.settings };
+    task.settings = { ...task.settings, ...values };
+    settingsChanged({ ...before, ...values }, before);
+  };
+  const foreground = visible => { task.away = !visible; visibility(visible); };
+  return { app, host, clock, task, calls, timers, saved, fire, change, settings, foreground };
 }
+
+async function jobFixture(t) {
+  const f = await activityFixture(t, false);
+  const events = [];
+  let session;
+  f.host.start = async flags => { events.push(["start", flags]); return session = { sessionId: "reader", ...flags }; };
+  f.host.listSessions = async () => session ? [session] : [];
+  f.host.stop = async id => { events.push(["stop", id]); session = null; };
+  globalThis.window.ToolBox.notifications = { post: async (...args) => { events.push(["notice", ...args]); } };
+  return { ...f, events, drain: f.app.flushBackgroundWork };
+}
+
+test("AI jobs work by default without new host sessions, permissions or alerts", async t => {
+  const { app, events, drain, foreground, calls } = await jobFixture(t);
+  const finish = app.beginAiJob("summary", () => {}, "private title");
+  foreground(false);
+  await drain();
+  assert.equal(app.aiJobs.get().length, 1);
+  finish("done");
+  await drain();
+  assert.deepEqual([events, calls, app.aiJobs.get()], [[], [], []]);
+});
+
+test("transient lease covers overlapping AI jobs; a private, single completion precedes teardown", async t => {
+  const { app, events, drain, foreground, calls, settings, timers } = await jobFixture(t);
+  settings({ aiBackground: true, aiCompletionAlerts: true });
+  const first = app.beginAiJob("summary", () => {}, "private title");
+  const second = app.beginAiJob("today", () => {});
+  await drain();
+  assert.equal(app.aiRuntime.get(), "active");
+  assert.deepEqual(events, [["start", { restoreAfterProcessDeath: false, restoreAfterReboot: false }]]);
+  first("done");
+  foreground(false);
+  await drain();
+  assert.equal(events.length, 1);
+  second("done"); second("done");
+  await drain();
+  assert.deepEqual(events.map(([type]) => type), ["start", "notice", "stop"]);
+  assert.doesNotMatch(JSON.stringify({ events, calls }), /private title/);
+  assert.deepEqual(timers, []);
+  assert.equal(app.aiRuntime.get(), "idle");
+});
+
+test("simultaneous AI completions post both notices before stopping the final WebView", async t => {
+  const { app, events, drain, foreground, settings } = await jobFixture(t);
+  settings({ aiBackground: true, aiCompletionAlerts: true });
+  const first = app.beginAiJob("summary", () => {});
+  const second = app.beginAiJob("board", () => {});
+  await drain();
+  foreground(false);
+  first("done"); second("done");
+  await drain();
+  assert.deepEqual(events.map(([type, id]) => type === "notice" ? id : type), ["start", "ai-summary", "ai-board", "stop"]);
+});
+
+test("a native AI session that starts during runtime close is released without an alert", async t => {
+  const { app, host, events, task, settings, foreground, drain } = await jobFixture(t);
+  const gate = Promise.withResolvers(), starting = Promise.withResolvers();
+  host.start = () => { starting.resolve(); return gate.promise; };
+  settings({ aiBackground: true, aiCompletionAlerts: true });
+  const finish = app.beginAiJob("summary", () => {});
+  await starting.promise;
+  task.closing = true;
+  foreground(false);
+  gate.resolve({ sessionId: "late" });
+  await drain();
+  assert.deepEqual(events, [["stop", "late"]]);
+  finish("done");
+  await drain();
+  assert.deepEqual(events, [["stop", "late"]]);
+});
+
+test("AI and continuous sync hand off one session without losing the timer or restoring paid work on boot", async t => {
+  const { app, events, settings, drain, timers, saved } = await jobFixture(t);
+  settings({ aiBackground: true });
+  const first = app.beginAiJob("digest", () => {});
+  await drain();
+  await app.startContinuousSync();
+  assert.equal(app.aiRuntime.get(), "shared");
+  first("done");
+  await drain();
+  assert.equal(app.continuousSync.get(), true);
+  assert.deepEqual(timers, [300000]);
+  const second = app.beginAiJob("interval", () => {});
+  await drain();
+  await app.stopContinuousSync();
+  assert.equal(app.aiRuntime.get(), "active");
+  assert.equal(saved.get("nextflux.background-sync.v1").enabled, false);
+  assert.deepEqual(events.map(([type, flags]) => [type, flags.restoreAfterReboot]), [["start", false], ["start", true], ["start", false]]);
+  second("cancelled");
+  await drain();
+  assert.deepEqual(events.at(-1), ["stop", "reader"]);
+});
+
+test("late native start, explicit stop, and stale completions cannot leak a lease or post success", async t => {
+  const { app, events, host, settings, foreground, drain } = await jobFixture(t);
+  settings({ aiBackground: true, aiCompletionAlerts: true });
+  const gate = Promise.withResolvers(), starting = Promise.withResolvers();
+  host.start = () => { starting.resolve(); return gate.promise; };
+  let stopped = 0;
+  const finish = app.beginAiJob("bulk", () => { stopped++; });
+  await starting.promise;
+  foreground(false);
+  const [{ id }] = app.aiJobs.get();
+  app.stopAiJob(id); app.stopAiJob(id);
+  finish("done");
+  gate.resolve({ sessionId: "late" });
+  await drain();
+  assert.equal(stopped, 1);
+  assert.deepEqual(events, [["stop", "late"]]);
+});
+
+test("changing accounts drops queued alerts and callbacks, not same-account metadata changes", async t => {
+  const { app, events, drain, foreground, settings } = await jobFixture(t);
+  settings({ aiCompletionAlerts: true });
+  let switchUser, stopped = 0;
+  app.bindAiAccount({ listen: fn => { switchUser = fn; } });
+  foreground(false);
+  const auth = { serverUrl: 'fixture', userId: 1 };
+  const a = app.beginAiJob("summary", () => { stopped++; });
+  const b = app.beginAiJob("digest", () => { stopped++; });
+  switchUser({ ...auth, userId: "1" }, auth);
+  assert.equal(app.aiJobs.get().length, 2);
+  a("done");
+  switchUser({ ...auth, userId: 2 }, auth);
+  b("done");
+  await drain();
+  assert.equal(stopped, 1);
+  assert.deepEqual(events, []);
+  assert.deepEqual(app.aiJobs.get(), []);
+});
+
+test("permission denial, missing notifications and an external stop do not cancel or automatically restart work", async t => {
+  const { app, events, host, drain, settings, foreground } = await jobFixture(t);
+  const start = host.start;
+  host.start = async () => { throw new Error("denied"); };
+  settings({ aiBackground: true, aiCompletionAlerts: true });
+  const finish = app.beginAiJob("board", () => assert.fail("unexpected stop"));
+  await drain();
+  assert.equal(app.aiRuntime.get(), "unavailable");
+  assert.equal(app.aiJobs.get().length, 1);
+  host.start = start;
+  settings({ aiBackground: false }); await drain();
+  settings({ aiBackground: true }); await drain();
+  host.status = async () => null;
+  foreground(false); foreground(true); await drain();
+  assert.equal(app.aiRuntime.get(), "unavailable");
+  foreground(false);
+  globalThis.window.ToolBox.notifications = undefined;
+  finish("done");
+  await drain();
+  assert.equal(app.aiNoticeBlocked.get(), true);
+  assert.equal(events.length, 1);
+});
 
 test("任务中心只报告已提交同步，使用真实完成时间与原生触发时间", async t => {
   const { app, task, calls, clock, fire, timers } = await activityFixture(t);

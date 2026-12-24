@@ -33,9 +33,11 @@ function ArticleCardCover({ imageUrl, imageSources }) {
             : "w-14 h-14 shrink-0 self-center rounded-[var(--ds-radius-small)]",
         )}
       >
-        <div className="flex flex-col items-center justify-center h-full gap-1 text-muted">
-          <ImageOff className="size-4 text-muted" />
-          <button type="button" className="text-[11px] leading-none text-accent min-h-8 px-1" onClick={(event) => { event.preventDefault(); event.stopPropagation(); retry(); }}>重试图片</button>
+        <div className="flex items-center justify-center h-full">
+          <button type="button" className="nf-action nf-cover-retry" data-small={cardImageSize !== "large" || undefined}
+            onClick={(event) => { event.preventDefault(); event.stopPropagation(); retry(); }}>
+            <ImageOff className="size-4" aria-hidden="true" />重试图片
+          </button>
         </div>
       </div>
     );

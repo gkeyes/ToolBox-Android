@@ -16,10 +16,10 @@ const stubs = {
   "@/api/openai.js": `export const streamChat = (messages, options) => globalThis.__board.stream(messages, options);`,
   "./historyStore.js": `import { atom } from "nanostores";
     export const reportHistory = atom({reports: []});
-    export const initializeBoardHistory = async () => null;
+    export const initializeBoardHistory = async () => globalThis.__board.manager;
     export const readBoardReport = (id) => globalThis.__board.readReport(id);
     export const saveBoardSnapshot = (state, text) => globalThis.__board.saveSnapshot(state, text);
-    export const saveBoardDigest = (id, text) => globalThis.__board.saveDigest(id, text);`,
+    export const saveBoardDigest = (id, text, sources) => globalThis.__board.saveDigest(id, text, sources);`,
 };
 const hooks = `
 const stubs = ${JSON.stringify(stubs)};
@@ -42,15 +42,20 @@ globalThis.__board = {
   // onRead, when set, runs right after the articles are read; readDelay
   // (ms), when set, holds the read back that long. reads counts them.
   reports: new Map(),
+  manager: {
+    async getManual() { return structuredClone(this.manual); },
+    async saveManual(manual) { this.manual = manual; },
+    async clearManual(id) { if (this.manual?.id === id) this.manual = null; },
+  },
   readReport: async (id) => globalThis.__board.reports.get(id),
   saveSnapshot: async (state, text) => {
     const report = { ...state, id: state.reportId, completedAt: state.at, expiresAt: state.at + 172800000, digest: text };
     globalThis.__board.reports.set(report.id, report);
     return report;
   },
-  saveDigest: async (id, text) => {
+  saveDigest: async (id, text, digestSources) => {
     const report = globalThis.__board.reports.get(id);
-    if (report) globalThis.__board.reports.set(id, { ...report, digest: text });
+    if (report) globalThis.__board.reports.set(id, { ...report, digest: text, digestSources });
   },
   reads: 0,
   readDelay: 0,
@@ -72,6 +77,7 @@ const waitCall = () => new Promise((resolve) => { next = (call) => { next = null
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 const { settingsState } = await import("@/stores/settingsStore.js");
 const { authState } = await import("@/stores/authStore.js");
+const { aiJobs, stopAiJob, watchAiJobs } = await import("../src/toolbox/ai-jobs.js");
 const { board, boardOpen, boardStream, boardReadState, digest, flushBoardWork, markBoardAsRead, openBoard, refreshBoard, showBoardReport, showTodayBoard, writeDigest } = await import("../src/toolbox/board/boardStore.js");
 const { PROMPT_BUDGET, boardArticleIds, startOfDay } = await import("../src/toolbox/board/board.mjs");
 const emitSync = () => globalThis.__board.syncCommitted.set({ outcome: "committed", newEntryIds: rows.map((row) => row.id), syncedAt: new Date().toISOString() });
@@ -220,7 +226,7 @@ test("a reply stopped at the token limit before one whole topic asks once more f
   last.resolve({ finishReason: "length" });
   await tick(); await tick();
   const before = calls.length;
-  assert.match(board.get().error, /太长，在写完第一个主题之前就被截断/);
+  assert.match(board.get().error, /回答过长，首个主题未写完就被截断/);
   assert.doesNotMatch(board.get().error, /无法识别/);
   // Both replies stay: the first beside the second.
   assert.deepEqual(board.get().raw, { thinking: "", text: '{"topics":[{"title":"乙","articles":[2],"summ', first: { thinking: "", text: '{"topics":[{"title":"甲","articles":[1],"summary":"写' } });
@@ -903,8 +909,142 @@ test("digest persistence waits for the initial report snapshot and keeps its ori
   await release(); await generating; await writing; await flushing;
   const report = globalThis.__board.reports.get(state.reportId);
   assert.equal(report.digest, "保存的完整文章 [1]");
+  assert.deepEqual(report.digestSources, [1]);
+  assert.deepEqual(digest.get().sourceNumbers, [1]);
   assert.equal(report.completedAt, state.at);
   assert.equal(report.expiresAt, state.at + 172800000);
+});
+
+test("a truncated rewrite leaves the saved digest and its citation set intact", async (t) => {
+  let attempts = 0;
+  boardFixture(t, 2, async (messages, options) => {
+    if (!messages[1].content.startsWith("主题")) return answerTopics(options, [1]);
+    options.onChunk(++attempts === 1 ? "原稿 [1]" : "不完整");
+    return { finishReason: attempts === 1 ? "stop" : "length" };
+  });
+  await refreshBoard();
+  await writeDigest();
+  await writeDigest({ again: true });
+  assert.equal(digest.get().status, "error");
+  const saved = globalThis.__board.reports.get(board.get().reportId);
+  assert.equal(saved.digest, "原稿 [1]");
+  assert.deepEqual(saved.digestSources, [1]);
+  assert.equal(attempts, 2);
+});
+
+test("two reports with the same timestamp keep independent streams, citations and off-view saves", { timeout: 5000 }, async (t) => {
+  boardFixture(t, 3, async (_messages, options) => answerTopics(options, [1]));
+  await refreshBoard();
+  const today = board.get();
+  const reports = globalThis.__board.reports;
+  const historical = { ...reports.get(today.reportId), kind: "interval", id: "same-time", digest: "原历史长文 [2]",
+    topics: [{ title: "旧时段", articles: [2] }] };
+  reports.set(historical.id, historical);
+  const completions = [];
+  watchAiJobs((kind) => { if (kind) completions.push(kind); });
+  t.after(() => watchAiJobs(null));
+  const streams = [];
+  globalThis.__board.stream = async (_messages, options) => new Promise((resolve) => streams.push({ ...options, resolve }));
+  const first = writeDigest();
+  await tick();
+  streams[0].onChunk("第一份 [1]");
+  await showBoardReport(today.reportId);
+  assert.equal(digest.get().text, "第一份 [1]");
+  assert.equal(writeDigest({ again: true }), first);
+  await showBoardReport(historical.id);
+  assert.equal(digest.get().text, historical.digest);
+  const second = writeDigest({ again: true });
+  await tick();
+  streams[1].onChunk("第二份 [2]");
+  assert.equal(writeDigest({ again: true }), second);
+  assert.deepEqual(aiJobs.get().map((job) => job.kind), ["digest", "digest"]);
+  assert.equal(await markBoardAsRead(), 1);
+  await sync();
+  await showTodayBoard();
+  assert.equal(digest.get().text, "第一份 [1]");
+  assert.equal(digest.get().status, "streaming");
+  assert.deepEqual(digest.get().sourceNumbers, [1]);
+  streams[1].onChunk(" 后台写完");
+  streams[1].resolve();
+  await second;
+  assert.equal(digest.get().text, "第一份 [1]");
+  assert.equal(reports.get(historical.id).digest, "第二份 [2] 后台写完");
+  assert.deepEqual(reports.get(historical.id).digestSources, [2]);
+  await showBoardReport(historical.id);
+  streams[0].onChunk(" 正文结束");
+  streams[0].resolve();
+  await first;
+  assert.equal(digest.get().text, "第二份 [2] 后台写完");
+  assert.equal(reports.get(today.reportId).digest, "第一份 [1] 正文结束");
+  await openBoard(false);
+  await openBoard(true);
+  assert.equal(digest.get().text, "第一份 [1] 正文结束");
+  assert.deepEqual(digest.get().sourceNumbers, [1]);
+  assert.deepEqual(completions, ["digest", "digest"]);
+  assert.equal(streams.length, 2);
+  assert.equal(streams.some((stream) => stream.signal.aborted), false);
+  assert.deepEqual(aiJobs.get(), []);
+});
+
+test("refreshing Today detaches the old digest; an explicit stop targets only its own writer and ignores late output", { timeout: 5000 }, async (t) => {
+  const streams = [];
+  boardFixture(t, 3, async (messages, options) => {
+    if (!messages[1].content.startsWith("主题")) return answerTopics(options, [1]);
+    return new Promise((resolve) => streams.push({ ...options, resolve }));
+  });
+  await refreshBoard();
+  const old = board.get().reportId;
+  const first = writeDigest();
+  await tick();
+  const [oldJob] = aiJobs.get();
+  streams[0].onChunk("旧版开头");
+  await refreshBoard();
+  const selected = board.get().reportId;
+  assert.notEqual(selected, old);
+  assert.equal(streams[0].signal.aborted, false);
+  assert.equal(digest.get().status, "idle");
+  const second = writeDigest();
+  await tick();
+  streams[1].onChunk("新版开头");
+  await showBoardReport(old);
+  assert.equal(digest.get().text, "旧版开头");
+  const completions = [];
+  watchAiJobs((kind) => { if (kind) completions.push(kind); });
+  t.after(() => watchAiJobs(null));
+  stopAiJob(oldJob.id);
+  await first;
+  assert.equal(streams[0].signal.aborted, true);
+  assert.equal(streams[1].signal.aborted, false);
+  assert.match(digest.get().error, /已停止/);
+  streams[0].onChunk("晚到的旧输出"); streams[0].resolve();
+  await showTodayBoard();
+  assert.equal(digest.get().text, "新版开头");
+  streams[1].resolve(); await second;
+  assert.deepEqual(completions, ["digest"]);
+  assert.equal(globalThis.__board.reports.get(old).digest, undefined);
+  assert.equal(globalThis.__board.reports.get(selected).digest, "新版开头");
+  assert.equal(streams.length, 2);
+});
+
+test("server switch on the same user ID aborts detached writers and discards late results", async (t) => {
+  let stream;
+  boardFixture(t, 2, async (messages, options) => {
+    if (!messages[1].content.startsWith("主题")) return answerTopics(options, [1]);
+    return new Promise((resolve) => { stream = { ...options, resolve }; });
+  });
+  await refreshBoard();
+  const id = board.get().reportId;
+  const pending = writeDigest();
+  await tick();
+  stream.onChunk("上一个账户");
+  await openBoard(false);
+  authState.set({ ...authState.get(), serverUrl: "https://next-account.example" });
+  await pending;
+  stream.onChunk("旧内容"); stream.resolve();
+  assert.equal(stream.signal.aborted, true);
+  assert.equal(digest.get().text, "");
+  assert.deepEqual(aiJobs.get(), []);
+  assert.equal(globalThis.__board.reports.get(id).digest, undefined);
 });
 
 test("opening during an automatic report stays on today without starting another AI request", async (t) => {

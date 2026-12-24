@@ -100,7 +100,7 @@ function FontSelector({ label, icon, settingName, settingValue }) {
         ))}
       </MenuRow>
       <div aria-live="polite" className="nf-set-row-foot">
-        {fontStatus.loading && "正在按阅读内容加载字体，暂用系统字体…"}
+        {fontStatus.loading && "正在按需加载字体，暂用系统字体…"}
         {!fontStatus.loading && fontStatus.error && <>
           <span>{fontStatus.error}</span>
           <Button size="sm" variant="secondary" className="ml-2" onPress={() => { loadFont(settingValue).catch(() => {}); window.dispatchEvent(new Event("nextflux:retry-font")); }}>重试字体</Button>

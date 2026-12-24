@@ -74,11 +74,14 @@ export default function AISummary({ article, onClose, onGenerate, onStop }) {
             </Modal.Header>
             <Modal.Body className="nextflux-summary-body">
               {state?.loading && <div className="nextflux-summary-status" role="status">
-                <Spinner size="sm" color="current" /><span>正在生成摘要…</span>
+                <Spinner size="sm" color="current" /><span>关闭面板后仍会生成摘要。</span>
               </div>}
+              {state?.interrupted && <p className="nextflux-summary-empty" role="status">
+                {fullText ? "已停止，以下是部分摘要。" : "上次未完成，请手动生成摘要。"}
+              </p>}
+              {state?.unsaved && <p className="ds-banner ds-tone-danger" role="alert">摘要未保存，退出后可能丢失。</p>}
               {state?.error && <p className="ds-banner ds-tone-danger" role="alert">{state.error}</p>}
               {fullText && <div className="nextflux-summary-text" style={{ fontSize: `${fontSize / 16}rem` }}>{formatted}</div>}
-              {!state?.loading && !state?.error && !fullText && <p className="nextflux-summary-empty">点击生成按钮，提炼这篇文章的要点。</p>}
             </Modal.Body>
           </div>
           {/* Keep active audio controls in the same surface, without overlap. */}

@@ -11,6 +11,8 @@ import {
   ClockArrowDown,
   ClockArrowUp,
   CopyMinus,
+  Download,
+  Square,
   FolderOpen,
   RefreshCw,
   CalendarDays,
@@ -66,7 +68,7 @@ function OfflineCacheSettings() {
     setPending("caching");
     try {
       try { await flushPreferences(); }
-      catch { toast.error("缓存设置尚未保存，请重新选择数量后重试。"); return; }
+      catch { toast.error("缓存设置未保存，请重选数量后重试。"); return; }
       const result = await forceSync();
       if (result?.outcome === "committed") toast.success("最近文章缓存已更新");
     } catch {
@@ -80,12 +82,12 @@ function OfflineCacheSettings() {
   return (
     <ItemWrapper
       title="离线缓存"
-      footer="按服务器收录顺序保留最近文章的正文；部分订阅只提供摘要。未读和收藏额外保留，总条数可能超过所选数量。旧的已读非收藏缓存会滚动清理，服务器文章不受影响。图片和音视频仍需联网。调整数量后下次同步生效，也可立即缓存；关闭后沿用原有同步方式。"
+      footer="缓存最近收录的正文或摘要。未读和收藏额外保留，可能超出所选数量。只清理已读且未收藏的旧缓存，不删服务器文章。图片和音视频仍需联网。下次同步生效，也可立即缓存。关闭后恢复原同步方式。"
     >
       <MenuRow
         label="最近文章"
         icon={<SettingIcon variant="blue"><HardDriveDownload /></SettingIcon>}
-        description={syncing ? "同步完成后可调整数量" : "每次同步自动更新"}
+        description={syncing ? "同步后可调整数量" : limit > 1000 ? "每次同步（含后台）都重新下载，数量越多越耗流量和空间。" : "每次同步自动更新"}
         value={options.find((option) => option.value === String(limit)).label}
         ariaLabel="最近文章缓存数量"
         selectedKeys={new Set([String(limit)])}
@@ -101,15 +103,15 @@ function OfflineCacheSettings() {
       </MenuRow>
       <Button
         variant="ghost"
-        className="nf-set-row is-pressable nf-set-action"
+        className="nf-set-row is-pressable nf-set-action nf-action"
         data-tone="accent"
         isDisabled={Boolean(pending) || syncing || !online || limit === 0}
         isPending={pending === "caching"}
         onPress={cacheNow}
-      >立即缓存</Button>
+      ><Download size={16} aria-hidden="true" />立即缓存</Button>
       {(pending === "saving" || syncing || !online) && (
         <p className="nf-set-footnote" role="status" aria-live="polite">
-          {pending === "saving" ? "正在保存缓存设置…" : syncing ? progress || "正在缓存文章…" : "当前离线，联网后可更新；已缓存的正文仍可阅读。"}
+          {pending === "saving" ? "正在保存缓存设置…" : syncing ? progress || "正在缓存文章…" : "已离线。已缓存的正文仍可阅读，联网后可更新。"}
         </p>
       )}
     </ItemWrapper>
@@ -140,7 +142,7 @@ export default function General() {
         <div className="ds-group-card">
           <Button
             variant="ghost"
-            className="nf-set-row is-pressable nf-set-action"
+            className="nf-set-row is-pressable nf-set-action nf-action"
             data-tone={activeBackground ? "danger" : "accent"}
             isPending={changingBackground}
             onPress={async () => {
@@ -149,9 +151,12 @@ export default function General() {
               catch (error) { toast.error(error.message || "后台同步操作失败，请重试。"); }
               finally { setChangingBackground(false); }
             }}
-          >{activeBackground ? "停止后台同步" : "离开页面后继续同步"}</Button>
+          >
+            {activeBackground ? <Square size={16} aria-hidden="true" /> : <RefreshCw size={16} aria-hidden="true" />}
+            {activeBackground ? "停止后台同步" : "离开页面后继续同步"}
+          </Button>
         </div>
-        <p className="nf-set-footnote">后台同步使用持续通知，可随时停止。开启时会立即同步一次；同步间隔设为“手动”时，后台固定每 15 分钟同步。</p>
+          <p className="nf-set-footnote">立即同步并显示常驻通知，可随时停止。设为「手动」时，后台仍每 15 分钟同步。</p>
       </div>
       <OfflineCacheSettings />
       <ItemWrapper title={t("settings.general.feeds")}>

@@ -1,5 +1,6 @@
 import { useStore } from "@nanostores/react";
 import { filter } from "@/stores/articlesStore.js";
+import { todayUnread } from "@/stores/todayStore.js";
 import { totalStarredCount, totalUnreadCount } from "@/stores/feedsStore.js";
 import {
   SidebarGroup,
@@ -21,7 +22,10 @@ const ArticlesGroup = () => {
   const $totalStarredCount = useStore(totalStarredCount);
   const { isMobile, setOpenMobile } = useSidebar();
   const { feedId, categoryId } = useParams();
-  const onBoard = useLocation().pathname.startsWith("/board");
+  const { pathname } = useLocation();
+  const onBoard = pathname.startsWith("/board");
+  const onToday = pathname === "/today" || pathname.startsWith("/today/");
+  const todayCount = useStore(todayUnread);
   // 根据筛选条件获取显示文本和计数
   const getDisplayInfo = () => {
     switch ($filter) {
@@ -52,7 +56,7 @@ const ArticlesGroup = () => {
       <SidebarGroupLabel>{t("common.article")}</SidebarGroupLabel>
       <SidebarMenu>
         <SidebarMenuItem className="nf-count-item" data-count={count ? "true" : undefined} style={{ "--nf-count-chars": String(count || "").length }}>
-          <SidebarMenuButton asChild size="lg" isActive={!feedId && !categoryId && !onBoard}>
+          <SidebarMenuButton asChild size="lg" isActive={!feedId && !categoryId && !onBoard && !onToday}>
             <Link to="/" onClick={() => isMobile && setOpenMobile(false)}>
               {icon}
               <span className="font-semibold">{text}</span>
@@ -61,6 +65,15 @@ const ArticlesGroup = () => {
           <SidebarMenuBadge className="h-12">
             {count !== 0 && count}
           </SidebarMenuBadge>
+        </SidebarMenuItem>
+        <SidebarMenuItem className="nf-count-item" data-count={todayCount ? "true" : undefined} style={{ "--nf-count-chars": String(todayCount || "").length }}>
+          <SidebarMenuButton asChild size="lg" isActive={onToday}>
+            <Link to="/today" onClick={() => isMobile && setOpenMobile(false)}>
+              <SidebarBadge kind="today" />
+              <span className="font-semibold">{t("today.title")}</span>
+            </Link>
+          </SidebarMenuButton>
+          <SidebarMenuBadge className="h-12">{todayCount > 0 && todayCount}</SidebarMenuBadge>
         </SidebarMenuItem>
         <SidebarMenuItem>
           <SidebarMenuButton asChild size="lg" isActive={onBoard}>

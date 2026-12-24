@@ -55,7 +55,7 @@ export const UPDATED_AI_SECRET = "startup-regression-updated-ai-secret";
 export const SPEECH_SECRET = "startup-regression-speech-secret";
 
 export async function installNativeBoundary(page, {
-  denySecure = false, failAuthRead = false, url = PRODUCTION_URL,
+  denySecure = false, failAuthRead = false, url = PRODUCTION_URL, simulateBackground = false,
   auth = null, cacheRoot = null, cacheEntries = [], settings = STORED_SETTINGS, persistStorage = false,
 } = {}) {
   const allowedOrigin = new URL(url).origin;
@@ -66,7 +66,7 @@ export async function installNativeBoundary(page, {
       await route.abort("blockedbyclient");
     }
   });
-  await page.addInitScript(({ denySecure, failAuthRead, storedSettings, storedTheme, storedCategoryExpanded, aiSecret, speechSecret, auth, cacheRoot, cacheEntries, persistStorage }) => {
+  await page.addInitScript(({ denySecure, failAuthRead, storedSettings, storedTheme, storedCategoryExpanded, aiSecret, speechSecret, auth, cacheRoot, cacheEntries, persistStorage, simulateBackground }) => {
     const preferences = {
       settings: JSON.stringify(storedSettings),
       theme: JSON.stringify(storedTheme),
@@ -129,6 +129,8 @@ export async function installNativeBoundary(page, {
       ready: async () => {},
       runtime: {
         onStateChanged(callback) {
+          let revision = 1;
+          window.__startupNative.setRuntime = (foreground, closing = false) => callback({ generation: 1, revision: ++revision, foreground, closing });
           callback({ generation: 1, revision: 1, foreground: true, closing: false });
           return () => {};
         },
@@ -207,8 +209,20 @@ export async function installNativeBoundary(page, {
         },
       },
     };
+    if (simulateBackground) {
+      const events = window.__startupNative.events = [];
+      let session;
+      window.ToolBox.background = {
+        onTimer() {}, onRestore() {}, listSessions: async () => session ? [session] : [],
+        start: async flags => { events.push(["start", flags]); return session = { ...flags, sessionId: "mock" }; },
+        updateActivity: async value => { events.push(["status", value]); },
+        status: async () => session,
+        stop: async () => { events.push(["stop"]); session = null; },
+      };
+      window.ToolBox.notifications = { post: async (...args) => { events.push(["notice", ...args]); } };
+    }
   }, {
-    denySecure, failAuthRead, storedSettings: settings,
+    denySecure, failAuthRead, storedSettings: settings, simulateBackground,
     storedTheme: STORED_THEME, storedCategoryExpanded: STORED_CATEGORY_EXPANDED,
     aiSecret: AI_SECRET, speechSecret: SPEECH_SECRET, auth, cacheRoot, cacheEntries, persistStorage,
   });

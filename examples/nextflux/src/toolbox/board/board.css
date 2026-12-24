@@ -63,7 +63,15 @@
   overflow-wrap: anywhere;
 }
 .nf-board-progress .nf-board-live { padding: 0 6px 6px; }
-.nf-board-link { min-block-size: 44px; color: var(--accent); cursor: pointer; }
+.nf-board-update > .nf-action { flex: none; }
+.nf-board-link {
+  display: flex; align-items: center; gap: 12px; min-block-size: 44px;
+  padding-inline: 14px; border-radius: var(--ds-radius-control);
+  font-size: var(--ds-text-subhead); font-weight: 600;
+  background: var(--surface); cursor: pointer; list-style: none;
+}
+.nf-board-link::-webkit-details-marker { display: none; }
+.nf-board-link:active { background: var(--ds-state-layer); }
 .nf-board-start { display: grid; justify-items: center; gap: 12px; padding: 10vh 12px 0; text-align: center; }
 .nf-board-start h2 { margin: 0; font-size: 1.125rem; font-weight: 600; }
 .nf-board-start p { margin: 0 0 4px; color: var(--ds-text-secondary); font-size: .875rem; }
@@ -77,15 +85,7 @@
   overflow-wrap: anywhere;
 }
 .nf-board-overview .nf-board-summary span + span::before { content: "·"; margin-inline-end: 6px; }
-.nf-board-raw summary { line-height: 44px; }
-.nf-board-overview .button {
-  min-block-size: 44px;
-  block-size: auto;
-  padding-inline: 6px;
-  white-space: normal;
-  color: var(--accent);
-}
-.nf-board-overview .button svg { margin: 0; flex: none; }
+.nf-board-overview .nf-action { margin-inline-start: auto; }
 @media (prefers-reduced-motion: reduce) {
   .nf-board-progress .nf-board-spinner { animation: none; }
 }
@@ -205,13 +205,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 .nf-board-auto-count, .nf-board-period { display: flex; flex-wrap: wrap; gap: 0 10px; }
 .nf-board-period { justify-content: center; }
 .nf-board-auto > p { flex-basis: 100%; }
-.nf-board-auto > .button {
-  min-block-size: 44px;
-  block-size: auto;
-  padding-inline: 6px;
-  color: var(--accent);
-  white-space: normal;
-}
 @container (max-width: 20rem) {
   .nf-board-switch > span { display: none; }
   .nf-board-auto-count { gap: 0 6px; }
@@ -458,7 +451,9 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   border-radius: 50%;
   background: currentColor;
 }
-.nf-board-stat-dot.is-critical { color: var(--danger, #e8613d); }
+.nf-board-page { --nf-must-ink: #785019; --nf-must-paper: #f9efd9; }
+.dark .nf-board-page { --nf-must-ink: #f1ce95; --nf-must-paper: #403423; }
+.nf-board-stat-dot.is-critical { color: var(--nf-must-ink); }
 .nf-board-stat-dot.is-high { color: var(--accent); }
 .nf-board-stat-dot.is-medium { color: var(--ds-text-secondary, var(--muted)); }
 
@@ -485,17 +480,21 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   font-weight: 600;
 }
 
-/* Lead spotlight & importance-graded editorial cards. */
-.nf-board-card.is-lead {
-  background: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--accent) 8%, var(--surface)) 0%,
-    var(--surface) 46%
-  );
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent), 0 2px 10px rgb(0 0 0 / 0.05);
-}
-.nf-board-card[data-importance="5"] {
-  box-shadow: inset 3px 0 0 var(--danger, #e8613d), 0 2px 10px rgb(0 0 0 / 0.05);
+/* Keep the priority mark in the title flow so long headings can use the full line. */
+.nf-board-heading { min-inline-size: 0; line-height: 1.4; overflow-wrap: anywhere; }
+.nf-board-heading h3 { display: inline; }
+.nf-board-card.is-lead h3 { font-weight: 700; }
+.nf-board-must-read { display: inline-block; margin-inline-start: 6px; vertical-align: .1em; }
+.nf-board-must-read,
+.nf-board-brief-level.is-critical {
+  color: var(--nf-must-ink);
+  background: var(--nf-must-paper);
+  padding: 1px 6px;
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.45;
+  border-radius: 5px;
+  white-space: nowrap;
 }
 .nf-board-meta-row {
   display: flex;
@@ -514,10 +513,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   font-weight: 700;
   background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 8%, transparent);
   color: var(--ds-text-secondary, var(--muted));
-}
-.nf-board-importance.is-critical {
-  color: var(--danger, #e8613d);
-  background: color-mix(in srgb, var(--danger, #e8613d) 12%, transparent);
 }
 .nf-board-importance.is-high {
   color: var(--accent);
@@ -569,8 +564,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 
 .nf-board-card p.nf-board-gist {
   margin-block-start: 8px;
-  padding-inline-start: 10px;
-  border-inline-start: 2.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
   font-size: 0.9375rem;
   font-weight: 600;
   line-height: 1.5;
@@ -643,7 +636,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   padding: 1px 6px;
   border-radius: 999px;
 }
-.nf-board-brief-level.is-critical { color: var(--danger, #e8613d); background: color-mix(in srgb, var(--danger, #e8613d) 12%, transparent); }
 .nf-board-brief-level.is-high { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .nf-board-brief-level.is-medium,
 .nf-board-brief-level.is-low { color: var(--ds-text-secondary, var(--muted)); background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 8%, transparent); }
@@ -698,8 +690,8 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   flex: none;
 }
 .nf-board-timeline-dot.is-critical {
-  background: var(--danger, #e8613d);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger, #e8613d) 20%, transparent);
+  background: var(--nf-must-ink);
+  box-shadow: 0 0 0 3px var(--nf-must-paper);
 }
 .nf-board-timeline-dot.is-medium,
 .nf-board-timeline-dot.is-low {

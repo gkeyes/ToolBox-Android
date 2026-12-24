@@ -29,7 +29,26 @@ import { useTranslation } from "react-i18next";
 import { useSwipeGesture } from "@/hooks/useSwipeGesture";
 import { useParams } from "react-router";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { isModalOpen } from "@/stores/modalStore";
+import { isModalOpen, settingsStartPage, settingsModalOpen } from "@/stores/modalStore";
+import { aiJobs } from "@/toolbox/ai-jobs.js";
+import { Sparkles, ChevronRight } from "lucide-react";
+
+const AiActivity = () => {
+  const jobs = useStore(aiJobs);
+  const { t } = useTranslation();
+  const { isMobile, setOpenMobile } = useSidebar();
+  if (!jobs.length) return null;
+  return <button type="button" className="sidebar-pref ds-row w-full text-left" data-ai-running={jobs.length}
+    onClick={() => {
+      settingsStartPage.set("ai");
+      settingsModalOpen.set(true);
+      if (isMobile) setOpenMobile(false);
+    }}>
+    <Sparkles className="sidebar-pref-icon" aria-hidden="true" />
+    <span className="truncate flex-1 ds-body ds-tnum">{t("aiJobs.running", { count: jobs.length })}</span>
+    <ChevronRight className="size-4 text-muted" aria-hidden="true" />
+  </button>;
+};
 
 // Sync progress changes once per fetched page; only this line subscribes to it.
 const SyncStatusLine = () => {
@@ -116,6 +135,7 @@ const FeedListSidebar = () => {
       </SidebarContent>
       <SidebarFooter className="sidebar-footer">
         <div className="sidebar-sync-card">
+          <AiActivity />
           <SidebarBackgroundSync />
           <SidebarFeedNotifications />
         </div>

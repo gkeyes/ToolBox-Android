@@ -8,6 +8,9 @@ const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, mil
 
 export function isRetryablePageError(error) {
   if (!error) return false;
+  // An explicit server cooldown is not a page-size problem. Return it to the
+  // sync owner instead of shrinking and retrying before Retry-After expires.
+  if (error.retryAt > Date.now()) return false;
   if (error.code === "QUOTA_EXCEEDED" || error.code === "NETWORK_TIMEOUT" || error.code === "NETWORK_UNAVAILABLE") return true;
   return error.code === "HTTP_ERROR" && RETRYABLE_HTTP.has(Number(error.response?.status ?? error.status));
 }

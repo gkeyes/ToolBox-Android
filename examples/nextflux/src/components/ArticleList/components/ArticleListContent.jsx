@@ -2,6 +2,8 @@ import { selectSettings } from "@/lib/selectSettings.mjs";
 import { openListArticle } from "@/lib/hashRoute.mjs";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import ArticleCard from "./ArticleCard";
+import { BacklogProgress, BacklogToolbar, TodayGroup, TodayToolbar } from "./TodayControls.jsx";
+import { backlogStreaming } from "@/toolbox/backlog/view.js";
 import ResumeReading from "./ResumeReading.jsx";
 import { useLocation, useNavigate, useParams } from "react-router";
 import {
@@ -11,6 +13,7 @@ import {
   loadingMore,
   loading,
   getArticleQueryGeneration,
+  queryTotal,
   unreadRebuild,
   filteredArticles,
 } from "@/stores/articlesStore.js";
@@ -67,7 +70,7 @@ function dayLabel(value, t, language, todayStart) {
 // Virtuoso calls itemContent for every mounted row when data changes. Do
 // calendar work inside the memoized row; neighbours matter only by date.
 const ArticleItem = memo(({ article, index, staggerUntil, active, onOpen, feedTitle, observeRead,
-  previousDate, date, nextDate, last, todayStart, t, language }) => {
+  previousDate, date, nextDate, last, todayStart, t, language, folder, child }) => {
   const key = dayKey(date);
   const startsDay = index === 0 || dayKey(previousDate) !== key;
   const dayEnd = last || dayKey(nextDate) !== key;
@@ -77,19 +80,24 @@ const ArticleItem = memo(({ article, index, staggerUntil, active, onOpen, feedTi
   return (
     <div
       className={cn("article-list-item", day && "has-day", dayEnd && "day-end", stagger && "ds-stagger-item")}
+      data-backlog-folder={folder ? article.key : undefined}
+      data-backlog-child={child || undefined}
       style={stagger ? { animationDelay: `calc(var(--ds-stagger-step) * ${index})` } : undefined}
     >
       {day && <div className="article-day" role="heading" aria-level={2}><span>{day}</span></div>}
-      <ArticleCard article={article} active={active} onOpen={onOpen} feedTitle={feedTitle} observeRead={observeRead} />
+      {folder ? <TodayGroup today={folder} group={article} /> :
+        <ArticleCard article={article} active={active} onOpen={onOpen} feedTitle={feedTitle} observeRead={observeRead} />}
     </div>
   );
 });
 ArticleItem.displayName = "ArticleItem";
 
-const ListHeader = () => (
+const ListHeader = ({ context: { today, backlog, loading, live } }) => (
   <>
     <div className="vlist-header" aria-hidden="true" />
-    <ResumeReading />
+    {today ? !loading && <TodayToolbar today={today} /> : <ResumeReading />}
+    {live && <BacklogProgress inList />}
+    {!loading && (backlog?.count > 0 || backlog?.original) && <BacklogToolbar backlog={backlog} />}
   </>
 );
 // While a source loads, the same list stays mounted and shows the spinner in
@@ -107,36 +115,44 @@ const ListEmpty = ({ context: { t, loading: isLoading } }) => isLoading ? (
 );
 // No rows, no footer: an empty 96px footer drew at the top and was pushed down
 // when the rows arrived.
-const ListFooter = ({ context: { feedId, categoryId, $filter, $isSyncing, $loadingMore, t, count } }) => count > 0 && (
-  <div className="vlist-footer h-24 pt-3 px-4">
+const ListFooter = ({ context: { today, feedId, categoryId, $filter, $isSyncing, $loadingMore, t, count } }) => count > 0 && (
+  <div className="vlist-footer h-24 pt-3 px-4" data-today={today ? "true" : undefined}>
     {(
       <Button
         size="md"
         variant="secondary"
-        isDisabled={$filter === "starred"}
+        isDisabled={$filter === "starred" || Boolean(today && (!today.unread || today.saving || $isSyncing))}
         fullWidth
         onPress={() => {
-          if (feedId) handleMarkAllRead("feed", feedId);
+          if (today) today.onReadAll();
+          else if (feedId) handleMarkAllRead("feed", feedId);
           else if (categoryId) handleMarkAllRead("category", categoryId);
           else handleMarkAllRead();
         }}
       >
         {$isSyncing || $loadingMore ? <Loader2 className="size-4 animate-spin" /> : <CheckCheck className="size-4" />}
-        {t("articleList.markAllRead")}
+        {today ? t("today.readAll", { count: today.unread }) : t("articleList.markAllRead")}
       </Button>
     )}
   </div>
 );
 const listComponents = { Header: ListHeader, Footer: ListFooter, EmptyPlaceholder: ListEmpty };
 const EMPTY = [];
-const computeArticleKey = (_index, article) => article.id;
+const computeArticleKey = (_index, article) => article.id ?? article.key;
+const anchorId = row => row.id ?? row.members[0].id;
+// An expanded story is one chronological block. The cards still display their
+// own publication times; only the day separators follow the first member.
+const sectionDate = (row, backlog, field) => {
+  const folder = backlog?.children.has(row?.id) ? backlog.grouped.get(row.id) : row;
+  return (folder?.members?.[0] ?? row)?.[field];
+};
 
 // Marks the list data-narrow when a card's content would be 10rem or less
 // (the list less about 64px of row and card padding), so ios27.css can stack
 // the meta row at large text. A size container on the list did the same in
 // CSS but made every list layout 40-100% slower (recheck-127 P3-3); this
 // reads the width only when it changes.
-function useNarrowCards() {
+function useNarrowCards(today) {
   const ref = useRef(null);
   useLayoutEffect(() => {
     const element = ref.current;
@@ -149,18 +165,21 @@ function useNarrowCards() {
     const apply = () => {
       const narrow = element.clientWidth <= probe.offsetWidth + 64;
       if ((element.dataset.narrow === "true") !== narrow) element.dataset.narrow = narrow ? "true" : "false";
+      if (today) element.dataset.todayWide = String(element.clientWidth >= probe.offsetWidth * 2.25);
     };
     apply();
     const observer = new ResizeObserver(apply);
     observer.observe(element);
     observer.observe(probe);
     return () => { observer.disconnect(); probe.remove(); };
-  }, []);
+  }, [today]);
   return ref;
 }
 
 export default function ArticleListContent({
   articles,
+  today,
+  backlog,
   setVisibleRange,
   virtuosoRef,
   onCollapsedChange,
@@ -176,7 +195,8 @@ export default function ArticleListContent({
   // Only the split pane scrolls its list to follow the reader.
   const index = useMemo(() => {
     if (isSinglePane || resuming || Number.isNaN(activeId)) return -1;
-    return articles.findIndex(article => article.id === activeId);
+    return articles.findIndex(article => article.id === activeId ||
+      (!article.expanded && article.members?.some(member => member.id === activeId)));
   }, [articles, activeId, isSinglePane, resuming]);
   const $loading = useStore(loading);
   const $loadingMore = useStore(loadingMore);
@@ -194,13 +214,38 @@ export default function ArticleListContent({
   const pageRequests = useRef(null);
   const listScroller = useRef(null);
   const readObserver = useRef(null);
+  const onToday = Boolean(today);
+  const streaming = useStore(backlogStreaming);
+  const live = streaming && !onToday && !feedId && !categoryId && $filter === "unread" && !$loading;
+  const guarded = onToday || Boolean(backlog) || live;
+  const readPolicy = useRef(null);
+  const lastGesture = useRef(-Infinity);
+  const observation = today?.observation ?? backlog?.observation;
+  useLayoutEffect(() => {
+    readPolicy.current = { guarded, backlog, covered: (backlog || live) && isSinglePane && !!articleId };
+  });
+  // Expanding, merging and restoring the virtual viewport can all move a
+  // previously visible card through the top without a reading gesture.
+  useLayoutEffect(() => {
+    lastGesture.current = -Infinity;
+    readObserver.current?.reset();
+  }, [observation, guarded && isSinglePane, live]);
   if (!readObserver.current) {
     readObserver.current = createReadObserver({
       getRoot: () => listScroller.current ?? document.querySelector(".v-list"),
-      onRead: (article) => { void handleMarkRead(article); },
+      onRead: (article) => {
+        const policy = readPolicy.current;
+        if (policy.covered || (policy.guarded && performance.now() - lastGesture.current >= 1500)) return;
+        const view = policy.backlog;
+        if (view && (!view.current() || !view.reading.some(row => row.id === article.id))) return;
+        void handleMarkRead(article);
+      },
     });
   }
-  const observeRead = useCallback((element, article) => readObserver.current.observe(element, article), []);
+  // Re-observe unchanged mounted cards after a reset; otherwise the browser
+  // won't report that a card stayed visible while the layout changed.
+  const observeRead = useCallback((element, article) => readObserver.current.observe(element, article),
+    [observation, guarded && isSinglePane, live]);
   useEffect(() => () => readObserver.current?.dispose(), []);
   if (!pageRequests.current) pageRequests.current = createArticleRequestGate();
   const collapsedRef = useRef(false);
@@ -268,20 +313,25 @@ export default function ArticleListContent({
 
   const pendingAnchor = useRef(null);
   const restoredIndex = useRef(null);
-  useLayoutEffect(() => unreadRebuild.listen(generation => {
+  const capture = useCallback((generation = getArticleQueryGeneration()) => {
     const list = listScroller.current;
     if (!list?.scrollTop) return;
     const top = list.getBoundingClientRect().top;
-    for (const card of list.querySelectorAll("[data-article-id]")) {
+    for (const card of list.querySelectorAll("[data-article-id],[data-backlog-folder]")) {
       const offset = card.getBoundingClientRect().top - top;
       if (offset < 0) continue;
-      const rows = filteredArticles.get();
-      const id = Number(card.dataset.articleId);
-      const start = rows.findIndex(item => item.id === id);
+      const rows = backlog ? articles : filteredArticles.get();
+      const key = card.dataset.backlogFolder;
+      const start = rows.findIndex(item => key ? item.key === key : item.id === Number(card.dataset.articleId));
       if (start >= 0) pendingAnchor.current = { generation, offset, start, rows };
       break;
     }
-  }), []);
+  }, [articles, backlog]);
+  useLayoutEffect(() => {
+    if (backlog) backlog.capture.current = capture;
+    const stop = unreadRebuild.listen(capture);
+    return () => { stop(); if (backlog) backlog.capture.current = null; };
+  }, [capture, backlog]);
 
   useLayoutEffect(() => {
     restoredIndex.current = null;
@@ -289,21 +339,23 @@ export default function ArticleListContent({
     pendingAnchor.current = null;
     const list = listScroller.current;
     if (!list || !anchor || anchor.generation !== getArticleQueryGeneration() || !articles.length) return;
-    let target = articles.findIndex(row => row.id === anchor.rows[anchor.start].id);
+    const previous = anchor.rows[anchor.start];
+    let target = articles.findIndex(row => (previous.key && row.key === previous.key) || row.id === anchorId(previous));
+    if (target < 0) target = articles.findIndex(row => row.members?.some(item => item.id === anchorId(previous)));
     if (target < 0) {
       // The anchor itself was removed. Prefer its next surviving neighbour.
       const positions = new Map();
-      articles.forEach((row, i) => positions.set(row.id, i));
+      articles.forEach((row, i) => positions.set(anchorId(row), i));
       target = articles.length - 1;
       for (let i = anchor.start + 1; i < anchor.rows.length; i++) {
-        const position = positions.get(anchor.rows[i].id);
+        const position = positions.get(anchorId(anchor.rows[i]));
         if (position !== undefined) { target = position; break; }
       }
     }
     restoredIndex.current = index;
     readObserver.current.reset();
-    const id = articles[target].id;
-    const selector = '[data-article-id="' + id + '"]';
+    const row = articles[target];
+    const selector = row.key ? `[data-backlog-folder="${row.key}"]` : `[data-article-id="${row.id}"]`;
     // Virtuoso positions by estimated row height. Correct after measurement
     // for variable-height cards and date headers, without smooth scrolling.
     virtuosoRef.current?.scrollToIndex({ index: target, align: "start", offset: -anchor.offset });
@@ -342,7 +394,10 @@ export default function ArticleListContent({
   }, []);
 
   const handleEndReached = useCallback(async () => {
-    if (!hasMore.get() || loading.get()) return;
+    if (onToday || !hasMore.get() || loading.get()) return;
+    // A single huge folder may already cover the entire query. Leave the
+    // ordinary pages available for a later split or switch to original order.
+    if (backlog && !backlog.original && backlog.represented === queryTotal.get()) return;
     const generation = getArticleQueryGeneration();
     const request = pageRequests.current.acquire(generation);
     if (!request) return;
@@ -355,7 +410,14 @@ export default function ArticleListContent({
       } else if (categoryId) {
         await loadArticles(categoryId, "category", nextPage, true);
       } else {
-        await loadArticles(null, null, nextPage, true);
+        // An entire raw page can consist of siblings already represented by
+        // earlier folders. Virtuoso won't fire endReached again for unchanged
+        // data length, so keep advancing the same stable cursor in this case.
+        let result = await loadArticles(null, null, nextPage, true);
+        while (backlog && !backlog.original && result?.isMore && backlog.current() &&
+            result.articles.every(row => backlog.grouped.has(row.id))) {
+          result = await loadArticles(null, null, currentPage.get() + 1, true);
+        }
       }
     } catch (failure) {
       if (pageRequests.current.isCurrent(request, getArticleQueryGeneration())) toast.error(failure.message || "加载文章失败，请刷新后重试。");
@@ -363,7 +425,7 @@ export default function ArticleListContent({
       if (pageRequests.current.isCurrent(request, getArticleQueryGeneration())) loadingMore.set(false);
       pageRequests.current.release(request);
     }
-  }, [feedId, categoryId]);
+  }, [feedId, categoryId, onToday, backlog]);
 
   const handleNearBottom = useCallback((atBottom) => {
     // Ignore Virtuoso's initial unmeasured bottom state. A short first page is
@@ -371,10 +433,12 @@ export default function ArticleListContent({
     if (atBottom && listScroller.current?.scrollTop > 0) void handleEndReached();
   }, [handleEndReached]);
 
-  const narrowRef = useNarrowCards();
+  const narrowRef = useNarrowCards(guarded);
   return (
     <div className="article-list-body min-h-0 flex-1">
-        <div ref={narrowRef} className="article-list-content h-full">
+        <div ref={narrowRef} className="article-list-content h-full"
+          onTouchMove={guarded ? () => { lastGesture.current = performance.now(); } : undefined}
+          onWheel={guarded ? () => { lastGesture.current = performance.now(); } : undefined}>
           <Virtuoso
             ref={virtuosoRef}
             scrollerRef={setListScroller}
@@ -384,6 +448,9 @@ export default function ArticleListContent({
             computeItemKey={computeArticleKey}
             rangeChanged={setVisibleRange}
             context={{
+              today,
+              backlog,
+              live,
               feedId,
               categoryId,
               $filter,
@@ -395,17 +462,30 @@ export default function ArticleListContent({
             }}
             totalCount={$loading ? 0 : articles.length}
             endReached={handleEndReached}
+            atTopStateChange={today?.onTop}
             atBottomThreshold={600}
             atBottomStateChange={handleNearBottom}
             components={listComponents}
-            itemContent={(index, article) => (
+            itemContent={(index, article) => today ? (
+              <div className={cn("article-list-item", !index && "has-day", index === articles.length - 1 && "day-end")}
+                data-today-child={today.children.has(article.id) || undefined}
+                data-today-folder={article.key}>
+                {article.members ? <TodayGroup group={article} today={today} /> : (
+                  <ArticleCard article={article} active={article.id === activeId} onOpen={openArticle}
+                    feedTitle={feedTitles.get(article.feedId)} observeRead={observeRead}
+                    onMarkAbove={today.filter === "starred" ? null : today.onAbove} />
+                )}
+              </div>
+            ) : (
               <ArticleItem
-                key={article.id}
+                key={article.id ?? article.key}
                 article={article}
+                folder={article.members ? backlog : undefined}
+                child={backlog?.children.has(article.id)}
                 index={index}
-                previousDate={articles[index - 1]?.[dateField]}
-                date={article[dateField]}
-                nextDate={articles[index + 1]?.[dateField]}
+                previousDate={sectionDate(articles[index - 1], backlog, dateField)}
+                date={sectionDate(article, backlog, dateField)}
+                nextDate={sectionDate(articles[index + 1], backlog, dateField)}
                 last={index === articles.length - 1}
                 todayStart={new Date().setHours(0, 0, 0, 0)}
                 t={t}

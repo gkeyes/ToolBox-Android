@@ -8,7 +8,6 @@ import { debounce } from "../src/lib/debounce.mjs";
 import { toggleStarAcknowledged } from "../src/toolbox/star-toggle.mjs";
 import { initializePreferences, setPreference, flushPreferences } from "../src/toolbox/preferences.js";
 import { decodeSettings, settingsState, updateSettings } from "../src/stores/settingsStore.js";
-import { aiSummaries, setSummaryLoading, appendSummaryChunk, finishCancelledSummary } from "../src/stores/aiStore.js";
 
 const ACCOUNT = { serverUrl: "https://miniflux.example", userId: "7" };
 const FEED = { id: 7, title: "订阅", url: "https://example.test/feed", site_url: "https://example.test", categoryId: 2 };
@@ -77,12 +76,14 @@ test("hotkey routes are read from the hash on demand", () => {
 
   const categories = [{ id: "1", feeds: [{ id: 10 }, { id: 11 }] }, { id: "2", feeds: [{ id: 20 }] }];
   const items = sidebarItems(categories, { 1: true }, false);
-  assert.deepEqual(items.map((item) => item.path), ["/", "/category/1", "/feed/10", "/feed/11", "/category/2"]);
+  assert.deepEqual(items.map((item) => item.path), ["/", "/today", "/category/1", "/feed/10", "/feed/11", "/category/2"]);
+  assert.equal(adjacentSidebarPath(items, parseHashRoute("#/today/article/7"), -1), "/");
+  assert.equal(adjacentSidebarPath(items, parseHashRoute("#/"), 1), "/today");
   assert.equal(adjacentSidebarPath(items, parseHashRoute("#/feed/10"), 1), "/feed/11");
   assert.equal(adjacentSidebarPath(items, parseHashRoute("#/feed/10"), -1), "/category/1");
   assert.equal(adjacentSidebarPath(items, parseHashRoute("#/"), -1), null);
   // A collapsed category follows the default-expanded setting.
-  assert.equal(sidebarItems(categories, {}, true).length, 6);
+  assert.equal(sidebarItems(categories, {}, true).length, 7);
 });
 
 function fakeObserverClass() {
@@ -175,19 +176,6 @@ test("settings decode falls back to defaults and slider commits share one write"
   await updateSettings({ fontSize: 20 });
   assert.equal(writes.length, 3, "updateSettings writes immediately by default");
   assert.equal(settingsState.get().fontSize, 20);
-});
-
-test("a cancelled AI summary is not an error and leaves no stale entry", () => {
-  setSummaryLoading(1);
-  finishCancelledSummary(1);
-  assert.equal(aiSummaries.get()[1], undefined, "switching articles removes the unfinished summary");
-  setSummaryLoading(2);
-  appendSummaryChunk(2, "部分摘要");
-  finishCancelledSummary(2, { keepPartial: true });
-  assert.deepEqual(aiSummaries.get()[2], { loading: false, summary: "部分摘要", error: null });
-  setSummaryLoading(3);
-  finishCancelledSummary(3, { keepPartial: true });
-  assert.equal(aiSummaries.get()[3], undefined, "a stop before any text leaves nothing behind");
 });
 
 test("an acknowledged star toggle is committed even when the confirming read fails", async () => {

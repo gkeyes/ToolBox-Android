@@ -8,6 +8,7 @@
 @import "./design/glass-buttons.css";
 @import "./design/lens-host.css";
 @import "./design/panel-glass.css";
+@import "./design/inline-actions.css";
 
 @config '../tailwind.config.js';
 

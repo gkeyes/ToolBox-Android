@@ -1,6 +1,7 @@
 import { selectSettings } from "@/lib/selectSettings.mjs";
 import { useStore } from "@nanostores/react";
 import { useTranslation } from "react-i18next";
+import { ChevronRight } from "lucide-react";
 import FeedIcon from "@/components/ui/FeedIcon.jsx";
 import { generateReadableDate } from "@/lib/format.js";
 import { safeContentUrl } from "@/toolbox/content.js";
@@ -35,6 +36,8 @@ export default function ArticleHeader({
   const safeUrl = safeContentUrl(article.url);
   const alignCenter = titleAlignType === "center";
   const suggestSummary = wordCount > 500;
+  const feedLink = interactive && Boolean(onFeedClick);
+  const Source = feedLink ? "button" : "span";
 
   return (
     <header
@@ -47,21 +50,16 @@ export default function ArticleHeader({
           alignCenter ? "justify-center" : "",
         )}
       >
-        {interactive ? (
-          <button
-            type="button"
-            onClick={onFeedClick}
-            className="nextflux-article-feed-button flex items-center gap-1 hover:cursor-pointer focus:outline-none"
-          >
-            <FeedIcon feedId={feedId} />
-            <span>{feedTitle}</span>
-          </button>
-        ) : (
-          <>
-            <FeedIcon feedId={feedId} />
-            <span>{feedTitle}</span>
-          </>
-        )}
+        <Source
+          type={feedLink ? "button" : undefined}
+          onClick={feedLink ? onFeedClick : undefined}
+          className={feedLink ? "nextflux-article-feed-button nf-action" : "nextflux-feed-preview"}
+          data-tone="neutral"
+        >
+          <FeedIcon feedId={feedId} />
+          <span>{feedTitle}</span>
+          {feedLink && <ChevronRight size={14} aria-hidden="true" />}
+        </Source>
       </div>
 
       <h1

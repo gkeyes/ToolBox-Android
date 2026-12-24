@@ -3,6 +3,7 @@ import { atom, map } from "nanostores";
 import { filter } from "./articleFilter.js";
 import { runAccountOperation, runAccountScopeOperation, registerAccountRecovery, onAccountInvalidated } from "./syncStore.js";
 import { createAutoReadQueue } from "../toolbox/auto-read.js";
+import { backlogOrder } from "../toolbox/backlog/order.js";
 import {
   getFeeds, getArticleMetadata, getCachedArticleMetadata, getArticleIds,
   getArticleCounts, openArticleQuery, readArticleQueryPage, closeArticleQuery,
@@ -94,6 +95,13 @@ function queryOptions(sourceId, type) {
 const signature = (options) => JSON.stringify(options);
 const isCurrent = (session, sourceId, type) => querySession === session &&
   session.generation === queryGeneration && session.signature === signature(queryOptions(sourceId, type));
+
+// Route parameters can change one render before StandardList opens its query.
+// Never project a previous feed's cards into the new global unread session.
+export function currentUnreadGeneration() {
+  return querySession?.queryId && !querySession.sourceId && !loading.get() && filter.get() === "unread" &&
+    isCurrent(querySession, null, null) ? queryGeneration : null;
+}
 
 // A query owns a stable ID sequence. State changes never recalculate an offset
 // against a newly shortened unread list, and old routes cannot publish pages.
@@ -197,7 +205,7 @@ async function saveAcknowledged(patches, check) {
       const articles = await getCachedArticleMetadata({ ids: patches.map((patch) => patch.id) });
       publishUpdates({ ...recovered, articles }, recoveryCheck);
     });
-    const recoveryFailure = new Error("服务器已保存，但本地缓存保存失败；下次操作会先重试本地保存。", { cause: failure });
+    const recoveryFailure = new Error("服务器已保存，写入本地缓存失败。下次操作前会重试写入缓存。", { cause: failure });
     recoveryFailure.code = "LOCAL_STATE_PENDING";
     throw recoveryFailure;
   }
@@ -256,7 +264,7 @@ async function writeReadBatches(selectIds, check, checkWrite = check) {
   } catch (cause) {
     const message = cause?.message || "标记已读失败，请重试。";
     const failure = new Error(markedCount && cause?.code !== "ACCOUNT_CHANGED"
-      ? `已确认 ${markedCount} 篇标为已读，其余未能确认完成。${message}` : message, { cause });
+      ? `已确认 ${markedCount} 篇标为已读，其余待确认。${message}` : message, { cause });
     if (typeof cause?.code === "string") failure.code = cause.code;
     failure.markedCount = markedCount;
     failure.serverConfirmedCount = serverConfirmedCount;
@@ -265,15 +273,22 @@ async function writeReadBatches(selectIds, check, checkWrite = check) {
 }
 
 // A board may only acknowledge its own cached selection.
-export async function markArticlesAsRead(articleIds) {
+export async function markArticlesAsRead(articleIds, checkCurrent) {
   const selected = validatedSelection(articleIds);
   if (!selected.length) return 0;
   for (const id of selected) autoReadQueue.cancelUnsent(id);
-  return runAccountOperation((check) => writeReadBatches(async () => {
-    const unread = new Set(await getArticleIds({ ids: selected, filter: "unread" }));
-    check();
-    return selected.filter((id) => unread.has(id));
-  }, check), { priority: "manual" });
+  return runAccountOperation((check) => {
+    const checkWrite = () => {
+      check();
+      if (checkCurrent?.() === false) throw Object.assign(new Error("列表已改变，已停止标记。"), { code: "CANCELLED" });
+    };
+    checkWrite.beforeRequest = checkWrite;
+    return writeReadBatches(async () => {
+      const unread = new Set(await getArticleIds({ ids: selected, filter: "unread" }));
+      checkWrite();
+      return selected.filter((id) => unread.has(id));
+    }, check, checkCurrent ? checkWrite : check);
+  }, { priority: "manual" });
 }
 
 // Unlike board rows, these feed entries can be absent from the local cache.
@@ -361,14 +376,15 @@ export function markAllAsRead(type = "all", id = null) {
 function markRangeAsRead(articleId, direction) {
   // Freeze the visible range at the tap, before waiting on the account queue.
   const generation = queryGeneration;
-  const visible = filteredArticles.get();
+  const backlog = backlogOrder.get();
+  const visible = backlog?.reading ?? filteredArticles.get();
   const index = visible.findIndex((article) => article.id === Number(articleId));
   if (index < 0) return Promise.resolve(0);
   const selected = (direction === "above" ? visible.slice(0, index + 1) : visible.slice(index)).map((article) => article.id);
   return runAccountOperation(async (check) => {
     const checkWrite = () => {
       check();
-      if (queryGeneration !== generation) {
+      if (queryGeneration !== generation || (backlog && !backlog.current())) {
         throw Object.assign(new Error("文章列表已切换，已停止标记。"), { code: "CANCELLED" });
       }
     };

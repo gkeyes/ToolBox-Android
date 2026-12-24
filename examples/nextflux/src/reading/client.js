@@ -13,7 +13,7 @@ export function startProgressiveReading({ html, baseUrl, title, apply, onMetadat
   const fail = (message) => {
     if (cancelled) return;
     cancel();
-    onError(new Error(message || "正文加载失败，请返回文章列表后重试，或复制文章链接阅读。"));
+    onError(new Error(message || "正文加载失败，请返回列表重试，或复制链接阅读。"));
   };
   const mount = () => {
     frame = null;

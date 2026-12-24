@@ -84,9 +84,9 @@ export default function SearchResults({
   }, [keyword, type, initialIndex]);
 
   const error = failed && (
-    <div role="alert" className="flex shrink-0 items-center justify-center gap-3 px-3">
+    <div role="alert" className="flex flex-wrap shrink-0 items-center justify-center gap-x-3 px-3">
       <span>{t("search.failed")}</span>
-      <button type="button" className="min-h-11 px-3 font-medium text-accent" onClick={onRetry}>
+      <button type="button" className="nf-action" onClick={onRetry}>
         {t("search.retry")}
       </button>
     </div>

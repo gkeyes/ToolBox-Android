@@ -34,7 +34,7 @@ test("sidebar notifications count existing watches, reflect sync state and expan
   await expect(details).toBeVisible();
   await expect(details.getByRole("listitem")).toHaveText(["关注的订阅一", "关注的订阅二"]);
   await expect(details.getByText("接收通知的订阅源", { exact: true })).toBeVisible();
-  await expect(details.getByText("只通知开启之后新到的未读文章；你正在看 NextFlux 时不弹通知。", { exact: true })).toBeVisible();
+  await expect(details.getByText("只通知开启后新增的未读文章。使用 NextFlux 时不弹通知。", { exact: true })).toBeVisible();
 
   await page.evaluate(() => window.sidebarNotificationsFixture.setSync(true));
   await expect(paused).toBeHidden();

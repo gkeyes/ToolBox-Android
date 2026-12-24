@@ -97,20 +97,17 @@
 .article-video-unavailable > span { font-size: 13px; }
 .article-video-spinner { animation: article-video-spin .9s linear infinite; }
 
-.article-video-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; padding: 4px 8px; }
-.article-video-actions > button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: inherit; font-size: 12px; cursor: pointer; }
-.article-video-actions > button > svg { width: 15px; height: 15px; }
-.article-video-actions > button:active { background: var(--ds-tone-neutral-bg, var(--default)); }
-.article-video-actions > button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.article-video-actions > .article-video-close { margin-right: auto; }
-.article-video-actions:has(.article-video-expand) > button {
-  min-width: 44px;
-  padding: 0 5px;
-  gap: 4px;
-  transition: background-color 150ms, transform 180ms cubic-bezier(.2,.8,.2,1);
+.article-video-actions, .article-audio-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px;
 }
-.article-video-actions > .article-video-expand { color: var(--accent); font-weight: 600; }
-.article-video-actions > button:active { transform: scale(.96); }
+.article-video-actions { justify-content: flex-end; padding: 4px 8px; }
+.article-audio-actions { margin-block-start: 8px; }
+:is(.article-video-actions, .article-audio-actions) > .nf-action {
+  font-size: var(--ds-text-section); padding-inline: 9px; gap: 4px;
+}
+:is(.article-video-actions, .article-audio-actions) > button > svg { width: 15px; height: 15px; }
+.article-video-actions > .article-video-close { margin-inline-end: auto; }
+.article-video-actions:has(.article-video-expand) > button { padding-inline: 6px; }
 @media (prefers-reduced-motion: no-preference) {
   .article-video-stage:is(:fullscreen, [popover]) .article-video-exit { animation: nf-video-enter 200ms cubic-bezier(.2,.8,.2,1); }
 }
@@ -119,6 +116,6 @@
 
 @keyframes article-video-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .article-video-play, .article-video-actions:has(.article-video-expand) > button, .article-video-launch:active .article-video-play { transition: none; transform: none; }
+  .article-video-play, .article-video-launch:active .article-video-play { transition: none; transform: none; }
   .article-video-spinner { animation: none; }
 }

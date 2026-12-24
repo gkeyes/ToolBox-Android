@@ -20,8 +20,11 @@ export function createNetworkPriorityGate() {
       };
     },
     async waitForForeground(check = async () => {}) {
-      while (foreground > 0) {
+      while (true) {
         await check();
+        // A foreground owner can finish (or arrive) during the async check.
+        // Inspect ownership immediately before registering, never miss a wake.
+        if (!foreground) return;
         await new Promise((resolve) => {
           const timer = setTimeout(() => {
             waiters.delete(resume);
@@ -35,7 +38,6 @@ export function createNetworkPriorityGate() {
           waiters.add(resume);
         });
       }
-      await check();
     },
     get foregroundCount() { return foreground; },
   };

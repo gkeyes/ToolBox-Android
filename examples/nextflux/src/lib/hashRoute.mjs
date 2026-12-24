@@ -24,10 +24,10 @@ export function returnToList(navigate) {
   navigate(parseHashRoute(window.location.hash).basePath || "/");
 }
 
-// Sidebar order used by the p/n shortcuts: all, then each category followed by
+// Sidebar order used by the p/n shortcuts: all, today, then each category followed by
 // its feeds while that category is expanded.
 export function sidebarItems(feedsByCategory, expandedState, defaultExpand) {
-  const items = [{ type: "all", id: "all", path: "/" }];
+  const items = [{ type: "all", id: "all", path: "/" }, { type: "today", id: "today", path: "/today" }];
   for (const category of feedsByCategory) {
     const isExpanded = expandedState[category.id] ?? defaultExpand;
     items.push({ type: "category", id: category.id, path: `/category/${category.id}`, isExpanded });
@@ -39,7 +39,8 @@ export function sidebarItems(feedsByCategory, expandedState, defaultExpand) {
   return items;
 }
 
-export function currentSidebarIndex(items, { feedId, categoryId }) {
+export function currentSidebarIndex(items, { feedId, categoryId, basePath }) {
+  if (basePath === "/today") return items.findIndex(item => item.type === "today");
   if (feedId) return items.findIndex((item) => item.type === "feed" && item.id === parseInt(feedId));
   if (categoryId) return items.findIndex((item) => item.type === "category" && String(item.id) === String(categoryId));
   return 0;

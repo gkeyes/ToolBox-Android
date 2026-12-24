@@ -8,7 +8,7 @@ const preparePreview = process.env.GITHUB_ACTIONS === "true" && process.env.NEXT
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["reading.spec.js", "controls.spec.js", "sidebar-notifications.spec.js", "title-filter.spec.js", "article-navigation.spec.js", "media-compat.spec.js", "startup.spec.js", "packaged-startup.spec.js", "touch-press.spec.js", "gallery-swipe.spec.js", "board.spec.js", "interval-board.spec.js"],
+  testMatch: ["reading.spec.js", "controls.spec.js", "sidebar-notifications.spec.js", "title-filter.spec.js", "article-navigation.spec.js", "media-compat.spec.js", "startup.spec.js", "packaged-startup.spec.js", "touch-press.spec.js", "gallery-swipe.spec.js", "board.spec.js", "interval-board.spec.js", "today.spec.js", "backlog.spec.js"],
   fullyParallel: false,
   // Files have isolated browser contexts. Keep tests within each file ordered.
   workers: process.env.CI ? 2 : 1,
@@ -23,6 +23,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4175",
     browserName: "chromium",
+    ...(process.env.NEXTFLUX_CHROMIUM ? { launchOptions: { executablePath: process.env.NEXTFLUX_CHROMIUM } } : {}),
     viewport: { width: 400, height: 900 },
     hasTouch: true,
     deviceScaleFactor: 1,

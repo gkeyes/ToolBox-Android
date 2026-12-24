@@ -1,9 +1,9 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { atom } from "nanostores";
-import { deferPreferenceWrites, flushPreferences, persistAiProfiles } from "../toolbox/preferences.js";
+import { deferPreferenceWrites, flushPreferences, persistAiProfiles, TODAY_MERGE_CHARS } from "../toolbox/preferences.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
-import { normalizeAiContextWindow } from "../toolbox/ai-context.mjs";
+import { normalizeAiLimits } from "../toolbox/ai-context.mjs";
 import { projectAiProfiles, profilesFromSettings } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
 
@@ -58,8 +58,11 @@ const defaultValue = {
   aiBaseUrl: "https://api.openai.com/v1",
   aiModel: "gpt-4o-mini",
   aiApiProtocol: "chat-completions",
-  aiContextWindow: "auto",
+  ...normalizeAiLimits(),
   autoBoardEnabled: true,
+  aiBackground: false,
+  aiCompletionAlerts: false,
+  autoTodayMerge: false,
   speechApiKey: "",
   speechRegion: "global",
   speechModel: "speech-2.8-turbo",
@@ -88,8 +91,9 @@ export function decodeSettings(str) {
   let storedValue;
   try { storedValue = JSON.parse(str); } catch { return { ...defaultValue }; }
   if (!storedValue || typeof storedValue !== "object" || Array.isArray(storedValue)) return { ...defaultValue };
+  const { autoTodayMergeChars, ...values } = storedValue;
   return {
-    ...defaultValue, ...storedValue,
+    ...defaultValue, ...values,
     sidebarWidth: sidebarWidthRem(storedValue.sidebarWidth),
     listWidthScale: Number.isFinite(storedValue.listWidthScale) && storedValue.listWidthScale >= 0.8 && storedValue.listWidthScale <= 1.4
       ? storedValue.listWidthScale : defaultValue.listWidthScale,
@@ -97,9 +101,12 @@ export function decodeSettings(str) {
       ? storedValue.summaryFontSize : defaultValue.summaryFontSize,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
     aiApiProtocol: normalizeAiApiProtocol(storedValue.aiApiProtocol),
-    aiContextWindow: normalizeAiContextWindow(storedValue.aiContextWindow),
+    ...normalizeAiLimits(storedValue),
     rememberReading: storedValue.rememberReading !== false,
     autoBoardEnabled: storedValue.autoBoardEnabled !== false,
+    aiBackground: storedValue.aiBackground === true,
+    aiCompletionAlerts: storedValue.aiCompletionAlerts === true,
+    autoTodayMerge: storedValue.autoTodayMerge === true && autoTodayMergeChars === TODAY_MERGE_CHARS,
   };
 }
 
@@ -112,7 +119,13 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         if ((key === "listWidthScale" || key === "sidebarWidth") && value[key] === defaultValue[key]) return acc;
         if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
-        if (key === "aiContextWindow" && value[key] === "auto") return acc;
+        if ((key === "aiBackground" || key === "aiCompletionAlerts") && value[key] !== true) return acc;
+        if (key === "autoTodayMerge") {
+          if (value[key] !== true) return acc;
+          acc.autoTodayMergeChars = TODAY_MERGE_CHARS;
+        }
+        if ((key === "aiContextWindow" || key === "aiOutputLimit") && value[key] === "auto") return acc;
+        if ((key === "aiModelContext" || key === "aiModelOutput") && value[key] == null) return acc;
         if (key === "aiApiProtocol" && value[key] === "chat-completions") return acc;
         if ((key === "aiProfileRecord" || key === "aiProfileUnavailable") && !value[key]) return acc;
         acc[key] = value[key];

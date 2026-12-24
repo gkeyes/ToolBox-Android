@@ -31,10 +31,10 @@ function browserErrorMessage(error) {
     case "UNSUPPORTED":
     case "NOT_FOUND": return "应用内浏览器不可用，请重试或复制链接。";
     case "INVALID_SESSION":
-    case "SESSION_ENDED": return "当前阅读会话已结束，请重新打开 NextFlux 后重试。";
-    case "INVALID_REQUEST": return "此链接无法在应用内浏览器中打开，请检查链接地址。";
-    case "SYSTEM_PERMISSION_DENIED": return "应用内浏览器无法启动，请重新打开 NextFlux 后重试。";
-    default: return "应用内浏览器未能打开，请重试或复制链接。";
+    case "SESSION_ENDED": return "阅读会话已结束，请重开 NextFlux 再试。";
+    case "INVALID_REQUEST": return "应用内浏览器无法打开此链接，请检查地址。";
+    case "SYSTEM_PERMISSION_DENIED": return "应用内浏览器启动失败，请重开 NextFlux 再试。";
+    default: return "应用内浏览器打开失败，请重试或复制链接。";
   }
 }
 
@@ -78,7 +78,7 @@ export function showLinkActions(value) {
   title.textContent = "打开原文链接";
   const explanation = document.createElement("p");
   explanation.id = "toolbox-link-explanation";
-  explanation.textContent = "在 ToolBox 内打开网页，也可以复制或分享链接。";
+  explanation.textContent = "可在 ToolBox 内打开、复制或分享链接。";
   const address = document.createElement("p");
   address.className = "toolbox-link-address";
   address.textContent = url.href;

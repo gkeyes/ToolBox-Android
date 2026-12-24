@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
+import { mergeMeter } from "../src/toolbox/ai-usage.mjs";
 
 const encode = (value) => new TextEncoder().encode(value);
 const turn = () => new Promise((resolve) => setImmediate(resolve));
@@ -380,11 +381,75 @@ test("GET models uses the draft endpoint/key and deduplicates model IDs without 
   assert.deepEqual(await listAiModels(draft), ["a-model", "z-model", "中文模型"].sort((a,b) => a.localeCompare(b)).map(id => ({ id, protocol: null })));
   assert.deepEqual(f.state.opens[0], {
     url: "https://example.test/compat/v1/models", method: "GET", timeoutMs: 20000,
-    maxResponseBytes: 1024 * 1024, headers: { Accept: "application/json", Authorization: "Bearer synthetic-secret-key" },
+    maxResponseBytes: 16 * 1024 * 1024, headers: { Accept: "application/json", Authorization: "Bearer synthetic-secret-key" },
   });
   assert.deepEqual(f.state.cancels, ["ai-error-test"]);
   assert.equal(draft.aiModel, "original");
 });
+test("large catalog parses beyond 4096 short reads without leaking untrusted model attributes", async t => {
+  const f = fixture(t, { status: 200, chunkSize: 211, value: { data: [
+    { id: "large", context_window: 4194304, description: "x".repeat(1100000), price: 3 },
+    { id: "large", max_output_tokens: "393216", recommended_api: "responses" },
+    { id: "large", context_length: 8000000, max_output_tokens: -1 },
+  ] } });
+  assert.deepEqual(await listAiModels({ aiBaseUrl: "https://example.test/v1", aiApiKey: "fake" }),
+    [{ id: "large", protocol: "responses", aiModelContext: 4194304, aiModelOutput: 393216 }]);
+  assert.ok(f.state.reads.length > 4096);
+});
+
+test("JSON fallback accepts long Chat and Responses replies; usage is counted once, not including reasoning twice", async t => {
+  const content = "🌿正文".repeat(32000);
+  for (const protocol of ["chat", "responses"]) await t.test(protocol, async t => {
+    const value = protocol === "chat" ? {
+      choices: [{ message: { content }, finish_reason: "stop" }], usage: { prompt_tokens: 400, completion_tokens: 100, completion_tokens_details: { reasoning_tokens: 90 } },
+    } : { status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: content }] }], usage: { input_tokens: 400, output_tokens: 100 } };
+    const f = fixture(t, { value, status: 200, chunkSize: 331 });
+    assert.deepEqual(await f.run({ protocol }), { finishReason: "stop", totalTokens: 500 });
+    assert.equal(f.state.content.join(""), content);
+    assert.equal(f.state.cancels.length, 1);
+  });
+});
+
+test("stream usage accepts a terminal Chat chunk or Responses event, and incomplete accounting stays hidden", async t => {
+  let now = 10;
+  const meter = mergeMeter(() => now);
+  for (const protocol of ["chat", "responses"]) await t.test(protocol, async t => {
+    const usage = { total_tokens: 500 };
+    const events = protocol === "chat" ? [
+      { choices: [{ delta: { content: "ok" }, finish_reason: "stop" }], usage }, { choices: [], usage },
+    ] : [{ type: "response.output_text.delta", delta: "ok" }, { type: "response.completed", response: { status: "completed", usage } }];
+    const f = fixture(t, { status: 200, bytes: encode(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join("")), chunkSize: 11 });
+    meter.start(); meter.record(await f.run({ protocol }));
+  });
+  now += 2160;
+  assert.deepEqual(meter.snapshot(), { requests: 2, seconds: 2.2, tokens: 1000 });
+  meter.start(); meter.record({ totalTokens: "negative" });
+  assert.equal(meter.snapshot().tokens, null);
+});
+
+test("empty bridge reads stop, SSE heartbeats are ignored and null events fail safely", async t => {
+  const stalled = fixture(t, { status: 200, chunkSize: 0 });
+  await assert.rejects(stalled.run(), { code: "INCOMPLETE_STREAM" });
+  assert.equal(stalled.state.reads.length, 33);
+  assert.equal(stalled.state.cancels.length, 1);
+  const live = fixture(t, { status: 200, bytes: encode("data:  \n\n".repeat(1024) + new TextDecoder().decode(successStream)) });
+  assert.equal((await live.run()).finishReason, "stop");
+  assert.deepEqual(live.state.content, ["完成"]);
+  await assert.rejects(fixture(t, { status: 200, bytes: encode("data: null\n\n") }).run(), { code: "INVALID_RESPONSE" });
+});
+
+test("malformed unbounded line and multiline event are cancelled before parsing; long streams are not capped in aggregate", async t => {
+  for (const frame of ["x".repeat(9000000), ("data: " + "x".repeat(64000) + "\n").repeat(140)]) {
+    const f = fixture(t, { status: 200, bytes: encode(frame), chunkSize: 65536 });
+    await assert.rejects(f.run(), { code: "QUOTA_EXCEEDED" });
+    assert.equal(f.state.cancels.length, 1);
+  }
+  const chunk = `data: ${JSON.stringify({ choices: [{ delta: { content: "x".repeat(65536) } }] })}\n\n`;
+  const f = fixture(t, { status: 200, bytes: encode(chunk.repeat(140) + "data: [DONE]\n\n"), chunkSize: 65536 });
+  await f.run();
+  assert.equal(f.state.content.length, 140);
+});
+
 test("model-list failure uses the same safe diagnostics", async t => {
   const f = fixture(t, { status: 429, value: { error: { code: "insufficient_quota", message: "private-provider-message synthetic-secret-key" } } });
   await assert.rejects(listAiModels({ aiBaseUrl: "https://example.test/v1", aiApiKey: "synthetic-secret-key" }), error => {
@@ -497,6 +562,20 @@ test("Responses sends the native text input shape, requests no server-side stora
     body: JSON.stringify({ model: body.model, input: messages, stream: true, store: false, max_output_tokens: 2000 }),
   }]);
   assert.deepEqual(f.state.cancels, ["ai-error-test"]);
+});
+
+test("non-streaming Responses distinguishes output exhaustion from filtering and unknown interruptions", async t => {
+  for (const reason of ["content_filter", "max_output_tokens", "other", undefined]) {
+    await t.test(String(reason), async t => {
+      const f = fixture(t, { status: 200, value: { object: "response", status: "incomplete", output_text: "[]", incomplete_details: { reason } } });
+      const run = f.run({ protocol: "responses" });
+      if (reason === "content_filter") assert.equal((await run).finishReason, "content_filter");
+      else if (reason === "max_output_tokens") assert.equal((await run).finishReason, "length");
+      else await assert.rejects(run, { code: "INCOMPLETE_STREAM" });
+      assert.equal(f.state.opens.length, 1);
+      assert.equal(f.state.cancels.length, 1);
+    });
+  }
 });
 
 test("Responses preserves known incomplete reasons but rejects missing and mismatched terminal events", async t => {

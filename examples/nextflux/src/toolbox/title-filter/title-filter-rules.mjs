@@ -56,14 +56,14 @@ function decodeManagedRule(line) {
 }
 
 export function inspectTitleRules(raw) {
-  if (typeof raw !== "string") throw filterError("UNSUPPORTED", "服务器尚不支持仅标题过滤，请将 Miniflux 更新至 2.2.10 或更新版本。原有规则未改动。");
+  if (typeof raw !== "string") throw filterError("UNSUPPORTED", "仅按标题过滤需 Miniflux 2.2.10 或更高版本。请更新服务器，原规则未改动。");
   const lines = raw.split("\n");
   const marked = lines.map((line, index) => ({ line, index })).filter(item => item.line.includes(MARKER));
-  if (marked.length > 1) throw filterError("CUSTOM_RULE", "检测到多条已修改的标题关键词规则，请先在 Miniflux 中整理；不会覆盖现有规则。");
+  if (marked.length > 1) throw filterError("CUSTOM_RULE", "多条标题关键词规则已修改，请先在 Miniflux 中整理。现有规则不会被覆盖。");
   if (!marked.length) return { raw, words: [], line: null, index: -1, otherCount: lines.filter(line => line.trim()).length };
   const entry = marked[0];
   const words = decodeManagedRule(entry.line.trim());
-  if (!words) throw filterError("CUSTOM_RULE", "这条关键词规则已被改成复杂正则，无法安全转换回关键词；请在 Miniflux 中编辑，原规则会保留。");
+  if (!words) throw filterError("CUSTOM_RULE", "规则已改为复杂正则，无法安全转回关键词。原规则已保留，请在 Miniflux 中编辑。");
   return { raw, words, line: entry.line.trim(), index: entry.index, otherCount: lines.filter((line, index) => line.trim() && index !== entry.index).length };
 }
 
@@ -115,7 +115,7 @@ export async function saveTitleKeywords({ feedId, text, baselineLine, api, check
   ensureCurrent();
   const current = inspectFeed(latest, feedId);
   if (current.line !== baselineLine && current.line !== (requested || null)) {
-    throw filterError("CONFLICT", "关键词已在其他页面修改。输入仍保留，请重新载入最新规则后再编辑。");
+    throw filterError("CONFLICT", "关键词已在其他页面修改。输入已保留，请重新载入规则再编辑。");
   }
   const next = replaceTitleKeywords(current.raw, text);
   if (next === current.raw) return { feed: latest, words: inspectTitleRules(next).words, changed: false };
@@ -123,7 +123,7 @@ export async function saveTitleKeywords({ feedId, text, baselineLine, api, check
   const saved = await api.write({ [FILTER_FIELD]: next });
   ensureCurrent();
   if (!saved || Number(saved.id) !== Number(feedId) || saved[FILTER_FIELD] !== next) {
-    throw filterError("UNCONFIRMED", "服务器未确认保存结果，请重新载入核对；不会把未确认的规则显示为已保存。");
+    throw filterError("UNCONFIRMED", "服务器未确认结果，规则未标为已保存。请重新载入核对。");
   }
   return { feed: saved, words: inspectTitleRules(next).words, changed: true };
 }

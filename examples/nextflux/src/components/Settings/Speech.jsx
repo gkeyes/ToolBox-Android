@@ -54,14 +54,14 @@ export default function Speech() {
               type="password"
               value={localApiKey}
               onChange={(event) => setLocalApiKey(event.target.value)}
-              placeholder={canReuseAiKey ? "留空则复用 AI 设置中的 MiniMax Key" : "填写 MiniMax API Key / Token Plan Key"}
+              placeholder={canReuseAiKey ? "留空复用 AI 设置中的密钥" : "填写 MiniMax API Key / Token Plan Key"}
               autoComplete="off"
               spellCheck="false"
             />
             <Description>
               {canReuseAiKey
-                ? "当前 AI 服务也是 MiniMax 官方地址，留空会复用其密钥；单独填写后优先使用这里的密钥。"
-                : "密钥只保存在 ToolBox 安全存储中。不会把其他 AI 服务的密钥转发给 MiniMax。"}
+                ? "优先使用此处的密钥，留空则沿用当前 MiniMax 官方服务的密钥。"
+                : "密钥仅存于 ToolBox 安全存储。其他 AI 服务的密钥不会发给 MiniMax。"}
             </Description>
           </TextField>
         </div>
@@ -75,7 +75,7 @@ export default function Speech() {
               autoComplete="off"
               spellCheck="false"
             />
-            <Description>默认使用 MiniMax 男性主持人音色；也可以填写 presenter_female、audiobook_male_1、audiobook_female_1，或你自己的克隆/设计音色 ID。</Description>
+            <Description>默认男主持人。可填自有音色 ID（克隆或设计），也可用 presenter_female、audiobook_male_1 或 audiobook_female_1。</Description>
           </TextField>
         </div>
       </ItemWrapper>
@@ -87,7 +87,7 @@ export default function Speech() {
           settingName="speechRegion"
           settingValue={speechRegion}
           options={[{ value: "global", label: "国际" }, { value: "cn", label: "中国大陆" }]}
-          description="只连接 MiniMax 官方语音端点。Token Plan 国际站通常选择“国际”。"
+          description="仅连接 MiniMax 官方语音服务。Token Plan 国际站通常选「国际」。"
         />
         <SelItem
           label="语音模型"
@@ -95,14 +95,14 @@ export default function Speech() {
           settingName="speechModel"
           settingValue={speechModel}
           options={[{ value: "speech-2.8-turbo", label: "2.8 Turbo" }, { value: "speech-2.8-hd", label: "2.8 HD" }]}
-          description="Turbo 优先降低文章开始播放的等待；HD 更偏重音质。"
+          description="Turbo 优先速度，HD 优先音质。"
         />
         <SwitchItem
           label="预生成下一段"
           icon={<SettingIcon variant="green"><ListStart /></SettingIcon>}
           settingName="speechPrefetch"
           settingValue={speechPrefetch}
-          description="播放当前段时提前生成下一段，减少长文章中途停顿；同一时间只预取一段。"
+          description="只预取下一段，减少停顿。"
         />
         <SwitchItem
           label="先朗读文章标题"
@@ -121,11 +121,11 @@ export default function Speech() {
           min={0.85}
           max={1.5}
           step={0.05}
-          description="使用本地播放倍速，不会为了改速度重新请求 MiniMax。正文播放器也可以快速切换常用倍速。"
+          description="本地调速，不额外请求 MiniMax。播放器也可切换倍速。"
         />
         <SettingRow
           icon={<SettingIcon variant="blue"><Volume2 /></SettingIcon>}
-          label={<span className="nf-set-row-sub">长文章按自然句分段。首段生成完成即开始播放，后续按需生成；停止朗读会取消未完成请求并释放本次音频缓存。</span>}
+          label={<span className="nf-set-row-sub">按句分段，边生成边播放。停止朗读会取消未完成的请求，并清除本次音频缓存。</span>}
         />
       </ItemWrapper>
 

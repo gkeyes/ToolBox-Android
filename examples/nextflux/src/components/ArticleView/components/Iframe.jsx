@@ -96,7 +96,7 @@ export default function Iframe({ domNode, sources, posterSources }) {
           if (["CANCELLED", "ACCOUNT_CHANGED", "PERMISSION_DENIED", "NOT_DECLARED", "UNSUPPORTED"].includes(error.code)) break;
         }
       }
-      if (generation.current === currentGeneration) setStatus(failure?.message || `设备无法播放此${label}格式，请使用链接播放。`);
+      if (generation.current === currentGeneration) setStatus(failure?.message || `设备不支持此${label}格式，请用链接播放。`);
     } finally {
       if (generation.current === currentGeneration) { loadingRef.current = false; setLoading(false); setProgress(null); controllerRef.current = null; }
     }
@@ -127,9 +127,9 @@ export default function Iframe({ domNode, sources, posterSources }) {
     loadingRef.current = false;
     setEmbedded(false); setLoading(false);
     setStatus(["PERMISSION_DENIED", "NOT_DECLARED"].includes(error?.code)
-      ? "请在小工具权限中开启浏览器权限后重试。"
+      ? "请在小工具权限中开启浏览器后重试。"
       : error?.code === "UNSUPPORTED"
-        ? "请更新 ToolBox 后在正文播放，也可在浏览器中观看。"
+        ? "更新 ToolBox 后可在正文播放，也可用浏览器观看。"
         : "播放器加载失败，请重试，或在浏览器中观看。");
   };
   const streamFailure = (error) => {
@@ -145,7 +145,7 @@ export default function Iframe({ domNode, sources, posterSources }) {
     }
   };
   const playbackError = () => {
-    if (media && handleRef.current?.url === media.url && handleRef.current.isActive?.() !== false) void load(media.index + 1, new Error(`设备无法播放此${label}格式，请使用链接播放。`));
+    if (media && handleRef.current?.url === media.url && handleRef.current.isActive?.() !== false) void load(media.index + 1, new Error(`设备不支持此${label}格式，请用链接播放。`));
   };
   const act = async (action) => {
     setStatus("");
@@ -164,8 +164,12 @@ export default function Iframe({ domNode, sources, posterSources }) {
         if (!window.ToolBox?.share?.text) throw new Error("share unavailable");
         await window.ToolBox.share.text(link);
       }
-    } catch { setStatus(action === "open" ? "无法在浏览器中打开，请复制链接后重试。" : action === "copy" ? "无法复制链接，请检查剪贴板写入权限后重试。" : "无法分享链接，请检查分享权限后重试。"); }
+    } catch { setStatus(action === "open" ? "浏览器打开失败，请复制链接重试。" : action === "copy" ? "复制失败，请检查剪贴板写入权限后重试。" : "分享失败，请检查分享权限后重试。"); }
   };
+  const linkActions = url && <>
+    <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("copy")}><Link2 aria-hidden="true" />复制链接</button>
+    <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("share")}><Share2 aria-hidden="true" />分享链接</button>
+  </>;
   if (kind !== "audio") return (
     <div ref={posterRef} className="article-video-card not-prose">
       <div className="article-video-frame">
@@ -200,13 +204,12 @@ export default function Iframe({ domNode, sources, posterSources }) {
         </div>
       </div>
       {url && <div className="article-video-actions">
-        {activeVideo && <button type="button" className="article-video-expand" aria-label="全屏播放" onClick={async () => {
+        {activeVideo && <button type="button" className="nf-action article-video-expand" aria-label="全屏播放" onClick={async () => {
           if (!await expandVideoStage(stageRef.current)) setStatus("当前环境不支持全屏，请更新 ToolBox 和 WebView。");
         }}><Maximize aria-hidden="true" />全屏</button>}
-        {(loading || media || stream || embedded) && <button type="button" className="article-video-close" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" />{loading ? "取消" : "收起"}</button>}
-        {youtube && <button type="button" disabled={!playbackAllowed} onClick={() => act("open")}><ExternalLink aria-hidden="true" />在浏览器中观看</button>}
-        <button type="button" onClick={() => act("copy")}><Link2 aria-hidden="true" />复制链接</button>
-        <button type="button" onClick={() => act("share")}><Share2 aria-hidden="true" />分享链接</button>
+        {(loading || media || stream || embedded) && <button type="button" className="nf-action article-video-close" data-tone="neutral" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" />{loading ? "取消" : "收起"}</button>}
+        {youtube && <button type="button" className="nf-action" disabled={!playbackAllowed} onClick={() => act("open")}><ExternalLink aria-hidden="true" />在浏览器中观看</button>}
+        {linkActions}
       </div>}
       {embedded && loading && <p role="status" className="article-video-status">正在加载播放器…</p>}
       {loading && progress && <p role="status" className="article-video-status">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
@@ -215,8 +218,15 @@ export default function Iframe({ domNode, sources, posterSources }) {
   );
   return (
     <div className="my-4 rounded-xl bg-default p-4 text-sm not-prose">
-      {stream ? <><StreamingMedia source={stream.source} kind={kind} onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} /><button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : media ? <><audio controls preload="metadata" className="w-full" src={media.url} onError={playbackError} ref={keepMediaInline} /><button type="button" className="text-accent min-h-12" onClick={close}>关闭媒体</button></> : <p>{canLoad ? `${label}可按需加载${hlsSources.length || window.ToolBox?.network?.openMedia ? "，支持流式播放" : "，下载完成后可播放"}。` : `${label}需要在浏览器中播放。`}{url ? "也可复制或分享链接。" : "没有可用的媒体链接。"}</p>}
-      {url && <div className="flex flex-wrap gap-4 mt-3">{canLoad && !media && !stream && <button type="button" disabled={loading} className="text-accent min-h-12" onClick={start}>{loading ? "正在加载…" : `加载${label}`}</button>}{loading && <button type="button" className="text-accent min-h-12" onClick={close}>取消加载</button>}<button type="button" className="text-accent min-h-12" onClick={() => act("copy")}>复制链接</button><button type="button" className="text-accent min-h-12" onClick={() => act("share")}>分享链接</button></div>}
+      {stream ? <StreamingMedia source={stream.source} kind={kind} onReady={() => { if (stream.generation === generation.current) { loadingRef.current = false; setLoading(false); } }} onFailure={streamFailure} />
+        : media ? <audio controls preload="metadata" className="w-full" src={media.url} onError={playbackError} ref={keepMediaInline} />
+        : <p>{canLoad ? `${label}按需加载${hlsSources.length || window.ToolBox?.network?.openMedia ? "，支持流式播放" : "，下载后播放"}。` : `${label}需用浏览器播放。`}{url ? "可复制或分享链接。" : "暂无可用链接。"}</p>}
+      {(url || media || stream) && <div className="article-audio-actions">
+        {(media || stream) && <button type="button" className="nf-action" data-tone="neutral" onClick={close}><X aria-hidden="true" />关闭媒体</button>}
+        {url && canLoad && !media && !stream && <button type="button" disabled={loading} className="nf-action" onClick={start}><Play aria-hidden="true" />{loading ? "正在加载…" : `加载${label}`}</button>}
+        {url && loading && <button type="button" className="nf-action" data-tone="neutral" onClick={close}>取消加载</button>}
+        {linkActions}
+      </div>}
       {loading && progress && <p role="status" className="mt-2 text-muted">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
       {status && <p role="status" className="mt-2 text-muted">{status}</p>}
     </div>

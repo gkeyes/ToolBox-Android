@@ -94,7 +94,7 @@ export default defineConfig({
         if (controlComponents.includes(file)) {
           const resolved = source.startsWith("@/") ? path.join(sourceRoot, source.slice(2)) : source;
           if (path.dirname(resolved) === path.join(sourceRoot, "components/Settings") &&
-              /^(General|Appearance|Readability|AI|About|Shortcuts)\.jsx$/.test(path.basename(resolved))) {
+              /^(General|Appearance|Readability|AI|Experiments|About|Shortcuts)\.jsx$/.test(path.basename(resolved))) {
             return path.join(fixture, "controls-settings-panel.jsx");
           }
           if (controlBoundaries.has(resolved) || resolved === path.join(fixture, "stores.js")) {

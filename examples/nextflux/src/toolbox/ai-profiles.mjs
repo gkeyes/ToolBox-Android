@@ -1,8 +1,6 @@
-import { normalizeAiContextWindow } from "./ai-context.mjs";
+import { boardInputPolicy, normalizeAiLimits, resolveAiOutputLimit } from "./ai-context.mjs";
 import { normalizeAiApiProtocol } from "./ai-protocol.mjs";
 import { resolveSummaryPrompt } from "./summary-prompt.mjs";
-
-export const MAX_AI_PROFILES = 16;
 
 export function modelFields(value = {}) {
   return {
@@ -10,9 +8,36 @@ export function modelFields(value = {}) {
     aiBaseUrl: typeof value.aiBaseUrl === "string" ? value.aiBaseUrl : "https://api.openai.com/v1",
     aiModel: typeof value.aiModel === "string" ? value.aiModel : "gpt-4o-mini",
     aiApiProtocol: normalizeAiApiProtocol(value.aiApiProtocol),
-    aiContextWindow: normalizeAiContextWindow(value.aiContextWindow),
+    ...normalizeAiLimits(value),
     aiPrompt: typeof value.aiPrompt === "string" ? resolveSummaryPrompt(value.aiPrompt) : resolveSummaryPrompt(),
   };
+}
+
+// Capabilities belong to this connection and exact model, not the profile
+// name. A catalog refresh replaces only the two reported numbers; it must not
+// erase a user's choice of a smaller window or a specific output limit.
+export function editProfileField(profile, field, value, catalogItem) {
+  const next = { ...profile, [field]: value };
+  if (!["aiModel", "aiBaseUrl", "aiApiKey"].includes(field)) return next;
+  if (value.trim() !== profile[field].trim()) Object.assign(next, normalizeAiLimits());
+  if (field === "aiModel" && catalogItem?.id === value.trim()) {
+    const { aiModelContext, aiModelOutput } = normalizeAiLimits(catalogItem);
+    Object.assign(next, { aiModelContext, aiModelOutput });
+  }
+  return next;
+}
+
+export function validateProfileLimits(draft) {
+  const limits = normalizeAiLimits(draft);
+  for (const [field, label] of [["aiContextWindow", "上下文"], ["aiOutputLimit", "输出上限"]]) {
+    if (draft[field] != null && draft[field] !== "auto" && limits[field] === "auto") {
+      throw new Error(`请为${label}填写有效的正整数 token 数。`);
+    }
+  }
+  if (limits.aiOutputLimit === "max" && !resolveAiOutputLimit(draft)) {
+    throw new Error("未识别最大输出，请选择服务端默认或自定义输出上限。");
+  }
+  boardInputPolicy(draft);
 }
 
 export function newAiProfile(id = Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, "0")).join("")) {
@@ -28,7 +53,7 @@ function normalizeProfile(profile) {
 
 export function normalizeAiProfiles(record) {
   if (!record || record.version !== 1 || !Array.isArray(record.profiles) ||
-      !record.profiles.length || record.profiles.length > MAX_AI_PROFILES) {
+      !record.profiles.length) {
     throw new Error("AI 配置记录无法读取。");
   }
   const profiles = record.profiles.map(normalizeProfile);
@@ -50,6 +75,7 @@ export function projectAiProfiles(record) {
 }
 
 export function saveProfile(record, draft) {
+  validateProfileLimits(draft);
   const profile = normalizeProfile({ ...draft, name: draft.name.trim() || draft.aiModel.trim() || "模型配置",
     aiApiKey: draft.aiApiKey.trim(), aiBaseUrl: draft.aiBaseUrl.trim(), aiModel: draft.aiModel.trim() });
   const exists = record.profiles.some(p => p.id === profile.id);

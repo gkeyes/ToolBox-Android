@@ -44,14 +44,24 @@ function GlassBoard() {
   </>;
 }
 
+function TodayCalendar() {
+  return <Svg>
+    <rect x="3.5" y="5" width="17" height="15.5" rx="3" />
+    <path d="M8 3v4m8-4v4M4 10h16" />
+    <circle cx="12" cy="15.2" r="2.5" fill="currentColor" stroke="none" />
+  </Svg>;
+}
+
 const GLYPHS = {
   a: {
+    today: TodayCalendar,
     unread: () => <Svg><path d="M5 8h8M5 12.5h14M5 17h10" /><circle cx="18.2" cy="7.2" r="3" fill="#fff" stroke="none" /></Svg>,
     starred: () => <Svg><path d={STAR} fill="#fff" strokeWidth="1.6" /></Svg>,
     all: () => <Svg><path d="M12 4.2l8 4-8 4-8-4z" fill="#fff" /><path d="M4 12.2l8 4 8-4" /><path d="M4 16.2l8 4 8-4" opacity=".8" /></Svg>,
     board: SunriseBoard,
   },
   b: {
+    today: TodayCalendar,
     unread: () => <Svg><rect x="5.5" y="4" width="13" height="16" rx="2.6" fill="#fff" fillOpacity=".22" /><path d="M8.8 9h6.4M8.8 12.4h6.4M8.8 15.8h3.8" /><circle cx="18" cy="5.2" r="2.7" fill="#FFD66B" stroke="none" /></Svg>,
     starred: () => <Svg><path d={STAR} fill="#fff" fillOpacity=".3" strokeWidth="1.8" /></Svg>,
     all: () => <Svg><path d="M4.5 13.5l2-6.4A2 2 0 0 1 8.4 5.7h7.2a2 2 0 0 1 1.9 1.4l2 6.4v4.3a2 2 0 0 1-2 2h-11a2 2 0 0 1-2-2z" fill="#fff" fillOpacity=".22" /><path d="M4.5 13.5h4.2l1.4 2h3.8l1.4-2h4.2" /></Svg>,
@@ -63,6 +73,7 @@ const GLYPHS = {
     </>,
   },
   c: {
+    today: TodayCalendar,
     unread: () => <Svg><circle cx="6" cy="7" r="2.3" fill="currentColor" stroke="none" /><circle cx="6" cy="12.3" r="1.4" strokeWidth="1.6" opacity=".55" /><circle cx="6" cy="17.6" r="1.4" strokeWidth="1.6" opacity=".55" /><path d="M10.5 7h9" /><path d="M10.5 12.3h9M10.5 17.6h6" opacity=".55" /></Svg>,
     starred: () => <Svg><path d={STAR} fill="currentColor" fillOpacity=".22" /></Svg>,
     all: () => <Svg><rect x="4.5" y="4.5" width="6.3" height="6.3" rx="1.8" fill="currentColor" fillOpacity=".22" /><rect x="13.2" y="4.5" width="6.3" height="6.3" rx="1.8" /><rect x="4.5" y="13.2" width="6.3" height="6.3" rx="1.8" /><rect x="13.2" y="13.2" width="6.3" height="6.3" rx="1.8" fill="currentColor" fillOpacity=".22" /></Svg>,
@@ -70,10 +81,9 @@ const GLYPHS = {
   },
 };
 
-const CLASSIC = { unread: UnreadIcon, starred: StarredIcon, all: AllIcon };
+const CLASSIC = { unread: UnreadIcon, starred: StarredIcon, all: AllIcon, today: TodayCalendar };
 
-// The tile in front of 未读 / 收藏 / 全部 / 今日看板. `kind` is the filter name
-// or "board"; the board tile also shows when a board is new or being written.
+// Only the board tile shows when a board is new or being written.
 export default function SidebarBadge({ kind }) {
   const style = sidebarIconStyle(useStore(settingsState).sidebarIconStyle);
   const state = useStore(board);

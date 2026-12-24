@@ -1,4 +1,5 @@
 import { atom } from "nanostores";
+import { authState as summaryAuth } from "@/stores/authStore.js";
 
 // Fixture data only; no account, database, token, server or native bridge.
 export const activeArticle = atom({ id: 42, feedId: 1, title: "Fixture article", url: "https://example.invalid/article", status: "read", starred: 1 });
@@ -7,6 +8,7 @@ export const fullTextLoadingId = atom(null);
 export const hasIntegrations = atom(false);
 export const settingsState = atom({ aiApiKey: "fixture", floatingSidebar: false });
 export const settingsModalOpen = atom(false);
+export const settingsStartPage = atom(null);
 export const currentThemeMode = atom("light");
 export const themeState = atom({ lightTheme: "default" });
 export const authState = atom({});
@@ -21,11 +23,24 @@ export const handleMarkRead = (article) => calls.push(["read", article.id]);
 export const handleToggleStar = (article) => calls.push(["star", article.id]);
 export const handleToggleContent = (article) => calls.push(["content", article.id]);
 export const shareText = async (text) => calls.push(["share", text]);
-// The UI owns cancellation and stale-run protection. Keep callbacks available
+// The store owns cancellation and stale-run protection. Keep callbacks available
 // after abort so tests can deliver a late provider event without masking a bug.
 const summaryRequests = [];
 let holdSummaries = false;
 export const summaryBoundary = {
+  // Only the streaming tests opt into a synthetic account and a ToolBox
+  // storage boundary that persists across a real reload of the fixture.
+  prepare: (userId = 7) => {
+    window.ToolBox = { ...window.ToolBox, storage: {
+      async get(key) { return JSON.parse(sessionStorage.getItem(key)); },
+      async set(key, value) { sessionStorage.setItem(key, JSON.stringify(value)); },
+      async remove(key) { sessionStorage.removeItem(key); },
+    } };
+    summaryAuth.set({ serverUrl: SERVER_URL, userId });
+    activeArticle.set({ ...activeArticle.get(), content: "<p>Fixture source body</p>" });
+    holdSummaries = true;
+  },
+  changeBody: content => activeArticle.set({ ...activeArticle.get(), content }),
   hold: (value) => { holdSummaries = value; },
   requests: () => summaryRequests.map(({ articleId, aborted }) => ({ articleId, aborted })),
   chunk: (index, text) => summaryRequests[index].callbacks.onChunk(text),

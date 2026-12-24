@@ -72,7 +72,7 @@ test("packed production entry restores a signed-in account from its v3 cache", a
   expect(pageErrors).toEqual([]);
 });
 
-async function installPackedArticles(page, { imageArticle = null, interfaceFontSize = "16" } = {}) {
+async function installPackedArticles(page, { imageArticle = null, interfaceFontSize = "16", simulateBackground = false } = {}) {
   const auth = { serverUrl: SERVER_URL, userId: 7, token: "fixed-synthetic-test-token", authType: "token" };
   const settings = {
     ...STORED_SETTINGS, syncInterval: "0", autoBoardEnabled: false, showFavicon: false,
@@ -105,8 +105,79 @@ async function installPackedArticles(page, { imageArticle = null, interfaceFontS
     await seed.close();
   }
 
-  await installNativeBoundary(page, { url: PACKED_URL, auth, settings, cacheEntries });
+  if (simulateBackground) Object.assign(settings, { aiBackground: true, aiCompletionAlerts: true });
+  await installNativeBoundary(page, { url: PACKED_URL, auth, settings, cacheEntries, simulateBackground, persistStorage: simulateBackground });
 }
+
+test("packed summary survives navigation, posts privately, saves before release and reopens after cold start", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 820 });
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await openPackedReader(page, 1, { simulateBackground: true });
+  await page.evaluate(() => {
+    const mock = window.__startupNative;
+    const stream = Promise.withResolvers();
+    mock.resolve = () => stream.resolve({ done: true, data: new TextEncoder().encode(
+      'data: {"choices":[{"delta":{"content":"只属于第一篇的结论"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') });
+    mock.opened = mock.cancelled = 0;
+    Object.assign(window.ToolBox.network, {
+      openStream: async () => ({ status: 200, streamId: `summary${++mock.opened}` }),
+      readStream: () => stream.promise, cancelStream: async () => { mock.cancelled++; },
+    });
+  });
+  const trigger = page.getByRole("button", { name: "AI 摘要", exact: true });
+  const dialog = page.getByRole("dialog", { name: "AI 摘要" });
+  const dismiss = () => dialog.getByRole("button", { name: "关闭 AI 摘要" }).tap();
+  const card = id => page.locator(`.article-card[data-article-id="${id}"]`);
+  await trigger.tap();
+  await expect.poll(() => page.evaluate(() => window.__startupNative.opened)).toBe(1);
+  await dismiss();
+  await card(2).tap();
+  await expect(card(2)).toHaveAttribute("data-read", "true");
+  await expect(page.locator('[data-ai-running="1"]')).toBeVisible();
+  await card(1).tap();
+  await trigger.tap();
+  await expect(dialog).toBeVisible();
+  await dismiss();
+  expect(await page.evaluate(() => [window.__startupNative.opened, window.__startupNative.cancelled])).toEqual([1, 0]);
+  await page.evaluate(() => { window.__startupNative.setRuntime(false); window.__startupNative.resolve(); });
+  const events = () => page.evaluate(() => window.__startupNative.events);
+  await expect.poll(async () => (await events()).at(-1)?.[0]).toBe("stop");
+  expect((await events()).filter(([key]) => key !== "status").map(([key]) => key)).toEqual(["start", "notice", "stop"]);
+  expect(JSON.stringify(await events())).not.toMatch(/双栏文章|结论|startup-regression/);
+  await page.evaluate(async () => { window.__startupNative.setRuntime(false, true); await window.__startupNative.flush(); });
+  await page.goto(PACKED_URL);
+  await card(1).tap();
+  await trigger.tap();
+  await expect(dialog).toContainText("只属于第一篇的结论");
+  expect(await events()).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("packed sidebar exposes a live summary; stop in AI settings releases its session without a completion notice", async ({ page }) => {
+  await page.setViewportSize({ width: 1300, height: 820 });
+  await openPackedReader(page, 2, { simulateBackground: true });
+  await page.evaluate(() => {
+    const mock = window.__startupNative;
+    Object.assign(window.ToolBox.network, {
+      openStream: async () => ({ status: 200, streamId: "waiting" }),
+      readStream: () => new Promise(() => { mock.reading = true; }),
+      cancelStream: async id => { mock.events.push(["cancel", id]); },
+    });
+  });
+  await page.getByRole("button", { name: "AI 摘要", exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => window.__startupNative.reading)).toBe(true);
+  await page.getByRole("button", { name: "关闭 AI 摘要" }).tap();
+  await page.locator('[data-ai-running="1"]').tap();
+  await expect(page.locator("[data-ai-jobs]")).toContainText("双栏文章 2");
+  await expect(page.getByText("离开后继续运行", { exact: true })).toBeVisible();
+  await expect(page.getByText("后台完成通知", { exact: true })).toBeVisible();
+  await page.locator('[data-stop-ai="summary"]').tap();
+  await expect(page.locator("[data-ai-jobs]")).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.__startupNative.events.filter(([key]) => key !== "status").map(([key]) => key))).toEqual(["start", "cancel", "stop"]);
+  await page.getByText("离开后继续运行", { exact: true }).tap();
+  await expect.poll(() => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).aiBackground === true)).toBe(false);
+});
 
 test("packed landscape cards select the last article without a document view transition", async ({ page }) => {
   await page.setViewportSize({ width: 920, height: 420 });

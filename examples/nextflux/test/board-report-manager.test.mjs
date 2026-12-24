@@ -273,7 +273,22 @@ test("restart after publishing but before clearing the job acknowledges the exis
   assert.equal(restored.db.reportWrites.length, 0);
 });
 
-test("pause saves completed work, resumes the same period, and collects arrivals without starting a parallel task", async () => {
+test("a completed interval recovers publication even without credentials or the original provider", async () => {
+  const first = fixture();
+  await first.initialize();
+  await first.sync(ids(151));
+  const complete = first.db.saves.find((entry) => entry.job?.phase === "complete");
+  const restored = fixture({ initialState: complete });
+  Object.assign(restored.config, { enabled: false, aiReady: false, fingerprint: "other-model" });
+  await restored.initialize();
+  await restored.manager.resume();
+  assert.deepEqual(restored.db.reportWrites, [complete.job.report]);
+  assert.deepEqual(restored.generationCalls, []);
+  assert.deepEqual(restored.digestCalls, []);
+  assert.equal(restored.manager.getState().job, null);
+});
+
+test("pause saves completed work and waits for explicit continuation while accumulating the next period", async () => {
   const f = fixture({ generate: async (args, index) => {
     if (index > 1) { assert.deepEqual(args.checkpoint, { completed: 1 }); return resultFor(args.articles); }
     await args.onCheckpoint({ completed: 1 });
@@ -292,12 +307,42 @@ test("pause saves completed work, resumes the same period, and collects arrivals
   await f.sync(ids(20, 152));
   assert.equal(f.generationCalls.length, 1);
   await f.manager.resume();
+  assert.equal(f.generationCalls.length, 1, "foregrounding is not consent to pay for an interrupted batch again");
+  await f.manager.start({ force: true, retry: true });
   assert.equal(f.generationCalls.length, 2);
   const report = f.manager.getReports()[0];
   assert.equal(report.periodStart, frozen.periodStart);
   assert.equal(report.periodEnd, frozen.periodEnd);
   assert.deepEqual(f.manager.getState().pendingIds, ids(20, 152));
+  await f.manager.start({ force: true, retry: true, expectedJobId: frozen.id });
+  assert.equal(f.generationCalls.length, 2, "a stale Continue cannot consume the next interval");
 });
+
+for (const phase of ["analysis", "digest"]) {
+  test(`process death during ${phase} requires explicit retry and preserves completed stages`, async () => {
+    const first = fixture({ generate: async (args) => {
+      await args.onCheckpoint({ completed: 2 });
+      return resultFor(args.articles);
+    } });
+    await first.initialize();
+    await first.sync(ids(151));
+    const interrupted = first.db.saves.find(({ job }) => job?.phase === phase && job.checkpoint?.completed === 2);
+    assert.equal(interrupted.job.status, "running");
+    const restarted = fixture({ initialState: interrupted });
+    await restarted.initialize();
+    await restarted.manager.resume();
+    await restarted.sync([152]);
+    assert.equal(restarted.manager.getState().job.status, "paused");
+    assert.equal(restarted.generationCalls.length, 0);
+    assert.equal(restarted.digestCalls.length, 0);
+    await restarted.manager.start({ retry: true });
+    assert.equal(restarted.generationCalls.length, phase === "analysis" ? 1 : 0);
+    if (phase === "analysis") assert.deepEqual(restarted.generationCalls[0].checkpoint, { completed: 2 });
+    assert.equal(restarted.digestCalls.length, 1);
+    assert.equal(restarted.manager.getReports()[0].id, interrupted.job.id);
+    assert.deepEqual(restarted.manager.getState().pendingIds, [152]);
+  });
+}
 
 test("missing AI configuration and disabled automation stay idle without a restart loop", async () => {
   const f = fixture();

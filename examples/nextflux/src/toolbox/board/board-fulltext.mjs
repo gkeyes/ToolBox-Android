@@ -63,7 +63,7 @@ function withTimeoutSignal(parentSignal, timeoutMs) {
   };
 }
 
-function raceWithSignal(promise, signal) {
+export function raceWithSignal(promise, signal) {
   if (!signal) return promise;
   if (signal.aborted) {
     void Promise.resolve(promise).catch(() => {});

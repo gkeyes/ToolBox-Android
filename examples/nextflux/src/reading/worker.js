@@ -14,7 +14,7 @@ self.addEventListener("message", ({ data }) => {
     self.postMessage({ type: "reading:batch", id: current.id, ...batch });
     if (batch.done) current = null;
   } catch {
-    self.postMessage({ type: "reading:error", id: data.id, message: "正文安全解析失败，请返回文章列表后重试，或复制文章链接阅读。" });
+    self.postMessage({ type: "reading:error", id: data.id, message: "正文安全解析失败，请返回列表重试，或复制链接阅读。" });
     current = null;
   }
 });

@@ -1,5 +1,5 @@
 import { selectSettings } from "@/lib/selectSettings.mjs";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
   filter,
@@ -19,11 +19,22 @@ import ArticleView from "@/components/ArticleView/ArticleView.jsx";
 import Indicator from "@/components/ArticleList/components/Indicator.jsx";
 import { cn } from "@heroui/react";
 import { toast } from "sonner";
+import { useTodayList } from "./useTodayList.jsx";
+import { useBacklogList } from "./useBacklogList.jsx";
 
 const viewSettings = selectSettings(settingsState, ["showUnreadByDefault", "sortDirection", "sortField", "showHiddenFeeds", "hideDuplicateArticles", "duplicateMatch", "showIndicator", "floatingSidebar", "articleListStyle", "listFontScale"]);
 
-const ArticleList = () => {
-  const { feedId, categoryId } = useParams();
+export default function ArticleList({ today = false }) {
+  return today ? <TodayList /> : <StandardList />;
+}
+
+function TodayList() {
+  const { items, today, dialog } = useTodayList();
+  return <><ListLayout articles={items} today={today} />{dialog}</>;
+}
+
+function StandardList() {
+  const { feedId, categoryId, articleId } = useParams();
   const $filteredArticles = useStore(filteredArticles);
   const $filter = useStore(filter);
   const $lastSync = useStore(lastSync);
@@ -34,13 +45,7 @@ const ArticleList = () => {
     showHiddenFeeds,
     hideDuplicateArticles,
     duplicateMatch,
-    showIndicator,
-    floatingSidebar,
-    articleListStyle,
-    listFontScale,
   } = useStore(viewSettings);
-  const virtuosoRef = useRef(null);
-  const [headerCollapsed, setHeaderCollapsed] = useState(false);
 
   const lastSyncTime = useRef(null);
   const lastQuery = useRef(null);
@@ -88,7 +93,8 @@ const ArticleList = () => {
     $lastSync,
   ]);
 
-  useEffect(() => () => { resetArticleQuery(); }, []);
+  // Invalidate before the next list opens its own layout-time query.
+  useLayoutEffect(() => () => { resetArticleQuery(); }, []);
 
   // 组件挂载时设置默认过滤器
   useEffect(() => {
@@ -97,6 +103,14 @@ const ArticleList = () => {
     }
   }, []);
 
+  const backlog = useBacklogList($filteredArticles, !feedId && !categoryId && $filter === "unread", $lastSync, articleId);
+  return <ListLayout articles={backlog?.items ?? $filteredArticles} backlog={backlog} />;
+}
+
+function ListLayout({ articles, today = null, backlog = null }) {
+  const { showIndicator, floatingSidebar, articleListStyle, listFontScale } = useStore(viewSettings);
+  const virtuosoRef = useRef(null);
+  const [headerCollapsed, setHeaderCollapsed] = useState(false);
   return (
     <div className="main-content flex">
       <div
@@ -107,10 +121,12 @@ const ArticleList = () => {
         data-list-style={articleListStyle === "cards" ? "cards" : "lines"}
         style={{ "--nf-list-scale": Number.isFinite(listFontScale) ? Math.min(1.3, Math.max(0.85, listFontScale)) : 1 }}
       >
-        <ArticleListHeader collapsed={headerCollapsed} />
+        <ArticleListHeader collapsed={headerCollapsed} today={today} />
         {showIndicator && <Indicator virtuosoRef={virtuosoRef} />}
         <ArticleListContent
-          articles={$filteredArticles}
+          articles={articles}
+          today={today}
+          backlog={backlog}
           virtuosoRef={virtuosoRef}
           onCollapsedChange={setHeaderCollapsed}
           setVisibleRange={(range) => {
@@ -122,6 +138,4 @@ const ArticleList = () => {
       <ArticleView />
     </div>
   );
-};
-
-export default ArticleList;
+}

@@ -1,4 +1,6 @@
 import { openInBrowser } from "@/toolbox/actions.js";
+import { todayOrder } from "@/toolbox/today/order.js";
+import { backlogOrder } from "@/toolbox/backlog/order.js";
 import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import {
@@ -42,7 +44,7 @@ export function useHotkeys() {
     const handleKeyDown = async (e) => {
       // Let the player own media keys. Reader shortcuts can mutate the article
       // (read/star/next) even when it is hidden under a fullscreen player.
-      if (isModalOpen.get() || document.fullscreenElement || document.webkitFullscreenElement ||
+      if (isModalOpen.get() || document.querySelector('[role="alertdialog"]') || document.fullscreenElement || document.webkitFullscreenElement ||
           document.querySelector(".article-video-stage[popover]")) return;
       // 如果焦点在输入框中,不触发快捷键
       if (
@@ -72,8 +74,13 @@ export function useHotkeys() {
         case "j":
         case "k": {
           const forward = e.key.toLowerCase() === "j";
-          const articles = filteredArticles.get();
-          const index = forward && !articleId ? -1 : articles.findIndex((item) => item.id === $activeArticle?.id);
+          const today = basePath === "/today";
+          const backlog = !basePath && backlogOrder.get();
+          if (backlog && !backlog.current()) break;
+          const articles = today ? todayOrder.get() ?? [] : backlog?.reading ?? filteredArticles.get();
+          const target = today || backlog ? Number(articleId) : $activeArticle?.id;
+          const index = forward && !articleId ? -1 : articles.findIndex((item) => item.id === target);
+          if ((today || backlog) && articleId && index < 0) break;
           await openListArticle(go, articles[index + (forward ? 1 : -1)], handleMarkRead);
           break;
         }

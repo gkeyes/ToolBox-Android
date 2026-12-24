@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 export default function CustomAlertDialog({
   title,
   content,
+  details,
   isOpen,
   onConfirm,
   onClose,
@@ -35,7 +36,7 @@ export default function CustomAlertDialog({
       onClose();
     } catch (failure) {
       setError(failure?.code === "ACCOUNT_CHANGED"
-        ? "当前账号已变化，请重新打开页面后重试。"
+        ? "账号已切换，请重新打开页面再试。"
         : failure?.message || "操作未完成，请重试。");
     } finally {
       pending.current = false;
@@ -60,6 +61,12 @@ export default function CustomAlertDialog({
             </AlertDialog.Header>
             <AlertDialog.Body className="nextflux-modal-body nextflux-alert-body px-4">
               <p>{content}</p>
+              {details && <details className="mt-1">
+                <summary className="nf-disclosure flex min-h-11 cursor-pointer list-none items-center text-sm font-medium text-accent">
+                  {details.label}
+                </summary>
+                <p className="pb-2 text-sm leading-relaxed">{details.text}</p>
+              </details>}
               {error && <p className="nextflux-dialog-error" role="alert">{error}</p>}
             </AlertDialog.Body>
             <AlertDialog.Footer className="nextflux-modal-footer nextflux-alert-footer p-4">

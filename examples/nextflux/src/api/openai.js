@@ -1,5 +1,5 @@
 import { settingsState } from "@/stores/settingsStore.js";
-import { streamAiCompletion } from "../toolbox/ai-network.js";
+import { completionBody, streamAiCompletion, AiServiceError } from "../toolbox/ai-network.js";
 import { createAiSessionContext } from "../toolbox/ai-session.js";
 import { summaryMessages } from "../toolbox/summary-messages.mjs";
 import { resolveSummaryPrompt } from "../toolbox/summary-prompt.mjs";
@@ -73,27 +73,16 @@ function createThinkFilter(onChunk, onThink) {
   return push;
 }
 
-export const summarizeArticleStream = async (article, { onChunk, onDone, onError, signal }) => {
-  const { aiApiKey, aiBaseUrl, aiModel, aiPrompt, aiContextWindow, aiApiProtocol } = settingsState.get();
+export const summarizeArticleStream = async (article, { onChunk, onDone, onError, signal, configuration = settingsState.get() }) => {
+  const { aiPrompt } = configuration;
   const plainText = getPlainText(article.content || "");
   const title = article.title || "";
-  const pushChunk = createThinkFilter(onChunk);
-  const sessionContext = createAiSessionContext(aiBaseUrl);
   try {
-    await streamAiCompletion({
-      baseUrl: aiBaseUrl,
-      apiKey: aiApiKey,
-      protocol: aiApiProtocol,
-      sessionContext,
-      signal,
-      onDelta: pushChunk,
-      body: {
-        model: aiModel,
-        messages: summaryMessages(resolveSummaryPrompt(aiPrompt), title, plainText, { aiModel, aiContextWindow }),
-        temperature: 0.3,
-      },
-    });
-    pushChunk.flush();
+    const messages = summaryMessages(resolveSummaryPrompt(aiPrompt), title, plainText, configuration,
+      () => onChunk("正文超出当前输入预算，以下摘要仅涵盖前段。可在 AI 设置中调整上下文。\n\n"));
+    const { finishReason } = await streamChat(messages, { configuration, signal, onChunk });
+    if (finishReason && finishReason !== "stop") throw new AiServiceError(finishReason === "length"
+      ? "服务端截断了摘要，请检查模型的上下文和输出设置。" : "服务端未完成摘要。请重试。");
     onDone();
   } catch (error) {
     onError(error);
@@ -105,13 +94,15 @@ export const summarizeArticleStream = async (article, { onChunk, onDone, onError
 // reasoning field, goes to onThink when given, and is dropped otherwise.
 // A multi-request job may pass its captured configuration so settings saved
 // while it runs apply only to the next job.
-// Resolves to { finishReason }.
-export const streamChat = async (messages, { onChunk, onThink, signal, configuration, sessionContext }) => {
-  const { aiApiKey, aiBaseUrl, aiModel, aiApiProtocol } = configuration ?? settingsState.get();
+// Returns the provider finish reason and, when reported, the actual total tokens.
+export const streamChat = async (messages, { onChunk, onThink, signal, configuration, sessionContext, maxOutputTokens }) => {
+  const settings = configuration ?? settingsState.get();
+  const { aiApiKey, aiBaseUrl, aiApiProtocol } = settings;
   // A multi-request job passes one context so its batches share a session.
   // Single-request callers get a fresh conversation for this request.
   const context = sessionContext === undefined ? createAiSessionContext(aiBaseUrl) : sessionContext;
   const pushChunk = createThinkFilter(onChunk, onThink);
+  const body = completionBody(settings, messages, 0.3, maxOutputTokens);
   const result = await streamAiCompletion({
     baseUrl: aiBaseUrl,
     apiKey: aiApiKey,
@@ -120,7 +111,7 @@ export const streamChat = async (messages, { onChunk, onThink, signal, configura
     signal,
     onDelta: pushChunk,
     onReasoning: onThink,
-    body: { model: aiModel, messages, temperature: 0.3 },
+    body,
   });
   pushChunk.flush();
   return result;

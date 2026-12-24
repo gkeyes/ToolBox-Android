@@ -31,7 +31,7 @@ const viewSettings = selectSettings(settingsState, ["markAsReadOnScroll", "cardI
 // two affected rows change) and a stable `onOpen` that owns navigation.
 // feedTitle comes from the list's precomputed map, and mark-as-read uses the
 // list's single IntersectionObserver (observeRead) instead of one per card.
-export default function ArticleCard({ article, active = false, onOpen, feedTitle, observeRead }) {
+export default function ArticleCard({ article, active = false, onOpen, feedTitle, observeRead, onMarkAbove = handleMarkAboveAsRead }) {
   const { t } = useTranslation();
   const cardRef = useRef(null);
   const {
@@ -163,15 +163,15 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
       </div>
 
       {menuPosition && <ContextMenu isOpen onClose={closeContextMenu} position={menuPosition}>
-        <ContextMenuItem
+        {onMarkAbove && <ContextMenuItem
           onClick={() => {
-            handleMarkAboveAsRead(article.id);
+            onMarkAbove(article.id);
             closeContextMenu();
           }}
           startContent={<ArrowUpFromLine className="size-4 text-muted" />}
         >
           {t("common.markAboveAsRead")}
-        </ContextMenuItem>
+        </ContextMenuItem>}
         <ContextMenuItem
           onClick={() => {
             handleMarkStatus(article);

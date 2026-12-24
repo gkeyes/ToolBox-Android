@@ -145,6 +145,39 @@ async function reopenCache(storage){
   return reopened;
 }
 
+test("backlog freezes only visible unread IDs, rechecks the catalog, and retains no read flags in ordinary scans", async () => {
+  const hidden = { ...FEED, id: 8, hide_globally: true };
+  const extra = { ...FEED, id: 9 };
+  const catalog = catalogs({ feeds: [FEED, hidden, extra] });
+  const { cache } = await seedArticles([article({ id: 1 }), article({ id: 2 }), readArticle(3),
+    article({ id: 4, feedId: 8 }), article({ id: 5, feedId: 9 }), article({ id: 6 })], { catalog });
+  const query = { type: "all", catalogScope: "visible", filter: "unread", ids: [1, 2, 3, 4, 5], pageSize: 1 };
+  const scope = await cache.openQuery({ ...query, backlog: "scope" });
+  assert.equal(scope.total, 3);
+  await cache.patchState([{ id: 1, status: "read", starred: 1 }, { id: 3, status: "unread" }]);
+  const ids = (await cache.readQueryPage(scope.queryId, 1, 3)).items;
+  assert.deepEqual(new Set(ids), new Set([1, 2, 5]));
+  await cache.closeQuery(scope.queryId);
+  const work = await cache.openQuery({ ...query, filter: "all", ids, backlog: "work" });
+  await resyncArticles(cache, [article({ id: 2, status: "removed" })],
+    catalogs({ feeds: [FEED, hidden, { ...extra, hide_globally: true }] }));
+  const { items } = await cache.readQueryPage(work.queryId, 1, 3);
+  assert.equal(items.length, 1);
+  assert.deepEqual(Object.keys(items[0]).sort(), ["bodyDigest", "feedId", "id", "previewText", "status", "titleText"]);
+  assert.equal(items[0].id, 1);
+  assert.equal(items[0].status, "read");
+  assert.equal((await cache.readMetadata(1)).starred, 1);
+  await cache.closeQuery(work.queryId);
+  for (const backlog of ["articles", "stamps"]) {
+    const scan = await cache.openQuery({ ...query, backlog });
+    assert.deepEqual((await cache.readQueryPage(scan.queryId)).items.map(r => r.id), [3]);
+    await cache.closeQuery(scan.queryId);
+  }
+  await assert.rejects(cache.openQuery({ ...query, filter: "all", backlog: "scope" }));
+  await assert.rejects(cache.openQuery({ ...query, ids: undefined, filter: "all", backlog: "work" }));
+  await assert.rejects(cache.openQuery({ ...query, catalogScope: undefined, filter: "all", backlog: "work" }));
+});
+
 test("recent window retains all unread and starred articles with durable bodies after GC and restart",async()=>{
   const {cache,storage}=await seedArticles([
     readArticle(1),readArticle(2,{status:"unread"}),readArticle(3,{starred:1}),

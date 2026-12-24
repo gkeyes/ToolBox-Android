@@ -1,4 +1,6 @@
 import { selectSettings } from "@/lib/selectSettings.mjs";
+import { todayOrder } from "@/toolbox/today/order.js";
+import { backlogOrder } from "@/toolbox/backlog/order.js";
 import { openListArticle, returnToList } from "@/lib/hashRoute.mjs";
 import ReaderToolbarButton from "./ReaderToolbarButton.jsx";
 import { shareText } from "@/toolbox/actions.js";
@@ -46,12 +48,7 @@ import { toast } from "sonner";
 import { hasIntegrations } from "@/stores/basicInfoStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import {
-  aiSummaries,
-  setSummaryLoading,
-  appendSummaryChunk,
-  setSummaryDone,
-  setSummaryError,
-  finishCancelledSummary,
+  aiSummaries, openArticleSummary, stopArticleSummary, summaryAccount,
 } from "@/stores/aiStore.js";
 import { summarizeArticleStream } from "@/api/openai.js";
 
@@ -64,7 +61,11 @@ export default memo(ActionButtons);
 function ActionButtons() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const $articles = useStore(filteredArticles);
+  const today = useStore(todayOrder);
+  const backlog = useStore(backlogOrder);
+  const order = today ?? backlog?.reading;
+  const stored = useStore(filteredArticles);
+  const $articles = order ?? stored;
   const $activeArticle = useStore(activeArticle);
   const buttonRef = useRef(null);
   const loadingArticleId = useStore(fullTextLoadingId);
@@ -78,11 +79,16 @@ function ActionButtons() {
   const summaryIndicator = useStore(useMemo(() => computed(aiSummaries, states => {
     const state = states[articleId];
     if (state?.loading) return "loading";
-    return state?.summary ? "ready" : "idle";
+    return state?.summary && !state.interrupted ? "ready" : "idle";
   }), [articleId]));
-  const [summaryArticleId, setSummaryArticleId] = useState(null);
+  const account = useStore(summaryAccount);
+  // Retire the overlay, not the request, when the reader changes source. The
+  // token holds no article text and does not change on a read/star update.
+  const summarySource = useMemo(() => ({ articleId, account }),
+    [articleId, account, $activeArticle?.feedId, $activeArticle?.url, $activeArticle?.title, $activeArticle?.content]);
+  const [summaryView, setSummaryView] = useState(null);
   const [summaryTipOpen, setSummaryTipOpen] = useState(false);
-  const summaryOpen = summaryArticleId !== null && summaryArticleId === String($activeArticle?.id);
+  const summaryOpen = summaryView === summarySource;
   const [moreOpen, setMoreOpen] = useState(false);
   const rootRef = useRef(null);
   // The title filter applies to the article's own feed.
@@ -109,92 +115,29 @@ function ActionButtons() {
     [$articles, articleId]);
 
   const previous = $articles[currentIndex - 1];
-  const next = $articles[currentIndex + 1];
+  const next = order && currentIndex < 0 ? undefined : $articles[currentIndex + 1];
   const handleClose = () => returnToList(navigate);
-  const handlePrevious = () => openListArticle(navigate, previous, handleMarkRead);
-  const handleNext = () => openListArticle(navigate, next, handleMarkRead);
+  const step = article => {
+    if (backlog && (!backlog.current() || backlog !== backlogOrder.get())) return;
+    return openListArticle(navigate, article, handleMarkRead);
+  };
+  const handlePrevious = () => step(previous);
+  const handleNext = () => step(next);
 
   const handleShare = async () => {
     if (!$activeArticle) return;
     await shareText(`${$activeArticle.title}\n${$activeArticle.url}`);
   };
 
-  const summaryController = useRef(null);
-  useEffect(() => {
-    setSummaryArticleId(null);
-    return () => summaryController.current?.stop("switch");
-  }, [$activeArticle?.id]);
-
-  const stopAISummary = () => summaryController.current?.stop("user");
-  const closeAISummary = () => {
-    stopAISummary();
-    setSummaryArticleId(null);
-  };
-
-  const generateAISummary = () => {
-    if (!$activeArticle) return;
-    const articleId = $activeArticle.id;
-    // Rapid presses and late callbacks must never create a second run or let
-    // an abandoned run overwrite a new summary for the same article.
-    if (summaryController.current) return;
-    const controller = new AbortController();
-    summaryController.current = controller;
-    setSummaryLoading(articleId);
-
-    let rafId = null;
-    let pendingText = "";
-
-    const flush = () => {
-      if (pendingText && summaryController.current === controller) {
-        appendSummaryChunk(articleId, pendingText);
-      }
-      pendingText = "";
-      rafId = null;
-    };
-
-    controller.stop = (reason) => {
-      if (summaryController.current !== controller) return;
-      if (rafId) cancelAnimationFrame(rafId);
-      if (reason === "user") flush();
-      else { pendingText = ""; rafId = null; }
-      finishCancelledSummary(articleId, { keepPartial: reason === "user" });
-      summaryController.current = null;
-      controller.abort();
-    };
-
-    summarizeArticleStream($activeArticle, {
-      signal: controller.signal,
-      onChunk: (chunk) => {
-        if (controller.signal.aborted || summaryController.current !== controller) return;
-        pendingText += chunk;
-        if (!rafId) rafId = requestAnimationFrame(flush);
-      },
-      onDone: () => {
-        if (controller.signal.aborted || summaryController.current !== controller) return;
-        if (rafId) cancelAnimationFrame(rafId);
-        flush();
-        setSummaryDone(articleId);
-        summaryController.current = null;
-      },
-      onError: (error) => {
-        if (summaryController.current !== controller) return;
-        if (rafId) cancelAnimationFrame(rafId);
-        if (error?.code === "CANCELLED" || controller.signal.aborted) {
-          controller.stop("switch");
-          return;
-        }
-        pendingText = "";
-        rafId = null;
-        summaryController.current = null;
-        setSummaryError(articleId, error.message);
-      },
-    });
-  };
-
-  const openAISummary = () => {
-    if (!$activeArticle) return;
-    setSummaryArticleId(String($activeArticle.id));
-    if (!aiSummaries.get()[$activeArticle.id]) generateAISummary();
+  const openAISummary = (regenerate = false) => {
+    if (!$activeArticle || activeArticle.get() !== $activeArticle || account !== summaryAccount.get()) return;
+    // A cache read can yield to a profile switch. Keep the original provider
+    // and prompt; merely returning to a running job must not replace either.
+    const configuration = settingsState.get();
+    const opened = openArticleSummary($activeArticle, (article, callbacks) =>
+      summarizeArticleStream(article, { ...callbacks, configuration }), { regenerate });
+    if (opened) setSummaryView(summarySource);
+    else if (opened === false) toast.info("另一版正文的摘要生成中，请稍后重试。");
   };
 
   // 处理保存到第三方服务
@@ -321,7 +264,7 @@ function ActionButtons() {
             >
               <Button
                 className="nextflux-toolbar-button"
-                onPress={openAISummary}
+                onPress={() => openAISummary()}
                 variant="ghost"
                 isIconOnly
                 size="sm"
@@ -374,9 +317,9 @@ function ActionButtons() {
           when the WebView suspends CSS animations. */}
       {summaryOpen && <AISummary
         article={$activeArticle}
-        onClose={closeAISummary}
-        onGenerate={generateAISummary}
-        onStop={stopAISummary}
+        onClose={() => setSummaryView(null)}
+        onGenerate={() => openAISummary(true)}
+        onStop={() => stopArticleSummary(articleId)}
       />}
       <MobileSheet
         open={moreOpen}
@@ -436,4 +379,3 @@ function MoreItem({ label, icon, onPress, isDisabled = false, tone = "neutral" }
     </Button>
   );
 }
-

@@ -1,4 +1,5 @@
 import { test as base, expect } from "@playwright/test";
+import { expectAction } from "./inline-action.js";
 import { readFileSync } from "node:fs";
 
 const streamingFixture = JSON.parse(readFileSync(new URL("./fixtures/streaming-media.json", import.meta.url), "utf8"));
@@ -184,7 +185,7 @@ for (const type of ["text/html", "application/octet-stream"]) {
     await openArticle(page, `<img src="${PRIMARY}" alt="Retry source">`);
     await respond(page, PRIMARY, { type, body: "html" });
     const retry = page.getByRole("button", { name: "重试图片" });
-    await expect(retry).toBeVisible();
+    await expectAction(retry);
     await expect(page.getByTestId("article-body").locator("img")).toHaveCount(0);
     await retry.click();
     await respond(page, PRIMARY, { type: "application/octet-stream" });
@@ -418,6 +419,8 @@ test("an undecodable video poster keeps the play control and still plays the mov
 
 test("video links can be copied or shared without starting a media download", async ({ page }) => {
   await openArticle(page, `<video src="${MP4}"></video>`);
+  await expectAction(page.getByRole("button", { name: "复制链接", exact: true }));
+  await expectAction(page.getByRole("button", { name: "分享链接", exact: true }));
   await page.evaluate(() => {
     window.mediaActions = [];
     window.ToolBox.clipboard = { async writeText(link) { window.mediaActions.push(["copy", link]); } };

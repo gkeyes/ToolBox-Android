@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { expectAction } from "./inline-action.js";
 import {
   AI_SECRET, PRODUCTION_URL, SPEECH_SECRET, STORED_CATEGORY_EXPANDED, STORED_SETTINGS,
   STORED_THEME, UPDATED_AI_SECRET, installNativeBoundary,
@@ -551,7 +552,7 @@ test("sidebar icon style switches the tiles and the board shows new and writing"
   const boardTile = page.locator('a[href="#/board"] .sidebar-row-icon');
   await expect(boardTile).toBeVisible();
   const tiles = () => page.evaluate(() => [...document.querySelectorAll('[data-sidebar="menu-button"] .sidebar-row-icon')]
-    .slice(0, 2).map((el) => {
+    .slice(0, 3).map((el) => {
       const style = getComputedStyle(el);
       const box = el.getBoundingClientRect();
       const svg = el.querySelector(":scope > svg");
@@ -567,14 +568,16 @@ test("sidebar icon style switches the tiles and the board shows new and writing"
   for (const style of ["a", "b", "c", "classic"]) {
     if (style !== "a") await setStyle(style);
     await expect.poll(async () => (await tiles())[1].cls).toContain(style === "classic" ? "ds-icon-badge" : `nf-sb-${style}`);
-    const [first, second] = await tiles();
-    sizes[style] = [first.w, first.h, second.w, second.h];
-    rows[style] = await page.evaluate(() => [...document.querySelectorAll('[data-sidebar="menu-button"]')].slice(0, 2).map((el) => el.getBoundingClientRect().height));
+    const [first, today, second] = await tiles();
+    sizes[style] = [first.w, first.h, today.w, today.h, second.w, second.h];
+    rows[style] = await page.evaluate(() => [...document.querySelectorAll('[data-sidebar="menu-button"]')].slice(0, 3).map((el) => el.getBoundingClientRect().height));
     if (style === "classic") {
       expect(second.cls).not.toContain("nf-sb");
       await expect(boardTile.locator(".nf-board-side-icon")).toHaveCount(1);
     } else {
       expect(first.kind).not.toBeNull();
+      expect(today.kind).toBe("today");
+      expect(today.image).toContain("gradient");
       expect(second.kind).toBe("board");
       // A and B are solid gradient tiles with white glyphs; C is tinted glass.
       expect(first.image).toContain("gradient");
@@ -684,7 +687,7 @@ for (const [width, scale] of [[320, 2], [320, 1], [390, 1.3]]) test(`sidebar unr
       const { unreadCounts } = await import("/src/stores/feedsStore.js");
       unreadCounts.set({ 1: count });
     }, [scale, count]);
-    const item = page.locator(".sidebar-mobile-panel .nf-count-item");
+    const item = page.locator('.sidebar-mobile-panel .nf-count-item:has(a[href="#/"])');
     await expect(item.locator('[data-sidebar="menu-badge"]')).toHaveText(String(count));
     const gap = await item.evaluate((el) => {
       const label = el.querySelector(".sidebar-row > span:last-child");
@@ -848,7 +851,7 @@ test("search recovers from query and pagination errors and returns to the select
   await page.evaluate(() => { window.failSearchPage = 1; });
   await input.fill("测试文章");
   const retry = page.getByRole("button", { name: "重试", exact: true });
-  await expect(retry).toBeVisible();
+  await expectAction(retry);
   await expect(page.getByText("无相关结果")).toHaveCount(0);
   await retry.click();
   const rows = page.locator(".search-result-row");
