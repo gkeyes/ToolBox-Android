@@ -175,3 +175,71 @@ internal data class TaskResultPreviewRow(
     val attemptCount: Int,
     val payloadPrefix: String?,
 )
+
+@Entity(
+    tableName = "tool_records",
+    primaryKeys = ["toolId", "collection", "recordId"],
+    foreignKeys = [
+        ForeignKey(
+            entity = ToolEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["toolId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [
+        Index(value = ["toolId", "collection", "sortPrimary", "recordId"]),
+        Index(value = ["toolId", "collection", "sortSecondary", "recordId"]),
+        Index(value = ["toolId", "collection", "groupKey", "tag1", "tag2"]),
+        Index(value = ["toolId", "collection", "tag1", "sortPrimary"]),
+        Index(value = ["toolId", "collection", "tag2", "sortPrimary"]),
+    ],
+)
+internal data class ToolRecordEntity(
+    val toolId: String,
+    val collection: String,
+    val recordId: String,
+    val groupKey: String,
+    val tag1: String,
+    val tag2: String,
+    val sortPrimary: String,
+    val sortSecondary: String,
+    val searchText: String,
+    val dedupeKey1: String,
+    val dedupeKey2: String,
+    val payloadJson: String,
+    val updatedAt: Long,
+    val bytes: Int,
+)
+
+/** Index-only projection without payloadJson for native deduplication and fast counts. */
+internal data class ToolRecordIndexRow(
+    val recordId: String,
+    val groupKey: String,
+    val tag1: String,
+    val tag2: String,
+    val dedupeKey1: String,
+    val dedupeKey2: String,
+)
+
+internal data class ToolRecordGroupCount(
+    val groupKey: String,
+    val count: Int,
+)
+
+internal data class ToolRecordHeaderRow(
+    val toolId: String,
+    val collection: String,
+    val recordId: String,
+    val groupKey: String,
+    val tag1: String,
+    val tag2: String,
+    val sortPrimary: String,
+    val sortSecondary: String,
+    val searchText: String,
+    val dedupeKey1: String,
+    val dedupeKey2: String,
+    val updatedAt: Long,
+    val bytes: Int,
+    val payloadLength: Int,
+)

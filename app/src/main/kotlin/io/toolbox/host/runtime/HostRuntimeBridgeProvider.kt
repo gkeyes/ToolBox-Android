@@ -29,6 +29,7 @@ internal class HostRuntimeBridgeProvider(
     private val grantState = RepositoryRuntimeGrantStateSource(repositories.catalog, repositories.grants)
     private val systemPermissions = AndroidRuntimeSystemPermissionChecker(applicationContext)
     private val keyValues = repositories.keyValues
+    private val records = repositories.records
     private val installedManifests = HostInstalledManifestReader(applicationContext.filesDir, repositories.catalog)
 
     override fun create(runtime: PreparedToolRuntime): RuntimeBridgeConfiguration {
@@ -80,6 +81,15 @@ internal class HostRuntimeBridgeProvider(
         storage = StandardToolKvStorageHandler(
             toolId = runtime.toolId,
             repository = keyValues,
+            nowMillis = nowMillis,
+            canAccess = {
+                grantState.currentVersionCode(runtime.toolId) == runtime.versionCode &&
+                    grantState.isGranted(runtime.toolId, ToolBoxCapabilityId.STORAGE)
+            },
+        ),
+        records = StandardToolRecordStorageHandler(
+            toolId = runtime.toolId,
+            repository = records,
             nowMillis = nowMillis,
             canAccess = {
                 grantState.currentVersionCode(runtime.toolId) == runtime.versionCode &&

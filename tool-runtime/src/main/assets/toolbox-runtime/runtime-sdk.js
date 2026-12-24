@@ -9,7 +9,7 @@
   const lostEvents = new Map();
   const stateListeners = new Map();
   const flushHandlers = new Set();
-  const writeMethods = new Set(['storage.apply', 'storage.set', 'storage.remove', 'storage.clear', 'storage.secure.set', 'storage.secure.remove', 'background.stop']);
+  const writeMethods = new Set(['storage.apply', 'storage.set', 'storage.remove', 'storage.clear', 'storage.records.put', 'storage.records.patch', 'storage.records.delete', 'storage.records.clear', 'storage.secure.set', 'storage.secure.remove', 'background.stop']);
   let sequence = 0;
   let runtimeState = null;
   let readyPromise = null;
@@ -590,6 +590,15 @@
       remove: key => call('storage.remove', { key }),
       keys: () => call('storage.keys'),
       clear: () => call('storage.clear'),
+      records: {
+        get: request => call('storage.records.get', request),
+        put: request => call('storage.records.put', request),
+        patch: request => call('storage.records.patch', request),
+        delete: request => call('storage.records.delete', request),
+        query: request => call('storage.records.query', request),
+        counts: request => call('storage.records.counts', request),
+        clear: collection => call('storage.records.clear', collection === undefined ? {} : { collection })
+      },
       secure: {
         get: key => call('storage.secure.get', { key }),
         set: (key, value) => call('storage.secure.set', { key, value }),

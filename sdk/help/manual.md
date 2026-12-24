@@ -418,6 +418,13 @@ export type ToolBoxMethodName =
   | "storage.remove"
   | "storage.keys"
   | "storage.clear"
+  | "storage.records.get"
+  | "storage.records.put"
+  | "storage.records.patch"
+  | "storage.records.delete"
+  | "storage.records.query"
+  | "storage.records.counts"
+  | "storage.records.clear"
   | "storage.secure.get"
   | "storage.secure.set"
   | "storage.secure.remove"
@@ -799,6 +806,16 @@ export interface ToolBoxApi {
     remove(key: string): Promise<void>;
     keys(): Promise<string[]>;
     clear(): Promise<void>;
+    /** Native SQLite indexed record collections for large datasets without full-table JS mirrors. */
+    records?: {
+      get(request: { collection: string; ids: readonly string[] }): Promise<Array<{ id: string; groupKey: string; tag1: string; tag2: string; sortPrimary: string; sortSecondary: string; value: JsonValue; updatedAt: number }>>;
+      put(request: { collection: string; items: readonly Array<{ id: string; groupKey?: string; tag1?: string; tag2?: string; sortPrimary?: string; sortSecondary?: string; searchText?: string; dedupeKey1?: string; dedupeKey2?: string; value: JsonValue }> }): Promise<void>;
+      patch(request: { collection: string; patches: readonly Array<{ id: string; groupKey?: string; tag1?: string; tag2?: string; sortPrimary?: string; sortSecondary?: string; searchText?: string; dedupeKey1?: string; dedupeKey2?: string; value?: JsonValue }> }): Promise<Array<{ id: string; groupKey: string; tag1: string; tag2: string; sortPrimary: string; sortSecondary: string; value: JsonValue; updatedAt: number }>>;
+      delete(request: { collection: string; ids?: readonly string[]; groupKeys?: readonly string[]; tag1?: string; tag2?: string; all?: boolean }): Promise<{ deleted: number }>;
+      query(request: { collection: string; ids?: readonly string[]; groupKeys?: readonly string[]; tag1?: string; tag1Not?: string; tag2?: string; search?: string; sortBy?: "primary" | "secondary"; descending?: boolean; sortMin?: string; sortMax?: string; dedupe?: "none" | "key1" | "key2" | "either"; dedupeGroupKeys?: readonly string[]; dedupeTag2Only?: string; limit?: number; offset?: number; idsOnly?: boolean }): Promise<{ items: Array<{ id: string; groupKey: string; tag1: string; tag2: string; sortPrimary: string; sortSecondary: string; value: JsonValue; updatedAt: number }>; ids: string[]; total: number; hasMore: boolean }>;
+      counts(request: { collection: string; groupKeys?: readonly string[]; tag1?: string; tag1Not?: string; tag2?: string; dedupe?: "none" | "key1" | "key2" | "either"; dedupeGroupKeys?: readonly string[]; sortBy?: "primary" | "secondary"; descending?: boolean }): Promise<{ byGroup: Record<string, number>; total: number }>;
+      clear(collection?: string): Promise<void>;
+    };
     secure: {
       get(key: string): Promise<JsonValue | null>;
       set(key: string, value: JsonValue): Promise<void>;

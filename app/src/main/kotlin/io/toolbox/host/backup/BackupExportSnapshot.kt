@@ -12,6 +12,7 @@ import io.toolbox.core.data.TaskState
 import io.toolbox.core.data.ToolKvRepository
 import io.toolbox.core.data.ToolKvSnapshot
 import io.toolbox.core.data.ToolKvValue
+import io.toolbox.core.data.ToolRecord
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.Closeable
@@ -38,6 +39,8 @@ internal data class ExportToolSnapshot(
     val keyValues: File,
     /** Task rows with their results, written by [ExportSpillWriter.task]. */
     val tasks: File,
+    /** Indexed record rows written by [ExportSpillWriter.record]. */
+    val records: File? = null,
 )
 
 /**
@@ -71,6 +74,14 @@ internal class ExportSpillWriter(file: File) : Closeable {
             text(result.taskId); text(result.outcome.name); output.writeLong(result.completedAt)
             optionalText(result.payloadJson); optionalText(result.errorCode); output.writeInt(result.attemptCount)
         }
+    }
+
+    fun record(row: ToolRecord) {
+        output.writeByte(SPILL_RECORD)
+        text(row.toolId); text(row.collection); text(row.recordId); text(row.groupKey)
+        text(row.tag1); text(row.tag2); text(row.sortPrimary); text(row.sortSecondary)
+        text(row.searchText); text(row.dedupeKey1); text(row.dedupeKey2); text(row.payloadJson)
+        output.writeLong(row.updatedAt); output.writeInt(row.bytes)
     }
 
     /** Marks the spill complete; call once after the last row. */
@@ -128,6 +139,18 @@ internal class ExportSpillReader(file: File) : Closeable {
         else -> throw IOException("Invalid backup spill record")
     }
 
+    /** Next indexed record row, or null at the end marker. */
+    fun nextRecord(): ToolRecord? = when (input.readByte().toInt()) {
+        SPILL_END -> null
+        SPILL_RECORD -> ToolRecord(
+            toolId = text(), collection = text(), recordId = text(), groupKey = text(),
+            tag1 = text(), tag2 = text(), sortPrimary = text(), sortSecondary = text(),
+            searchText = text(), dedupeKey1 = text(), dedupeKey2 = text(), payloadJson = text(),
+            updatedAt = input.readLong(), bytes = input.readInt(),
+        )
+        else -> throw IOException("Invalid backup spill record")
+    }
+
     override fun close() = input.close()
 
     private fun text(): String {
@@ -171,6 +194,7 @@ internal class ExportSpillRows(file: File) : Closeable {
 private const val SPILL_END = 0
 private const val SPILL_KV = 1
 private const val SPILL_TASK = 2
+private const val SPILL_RECORD = 3
 
 /**
  * Read-only view over secure rows captured inside the export transaction, so secure storage can

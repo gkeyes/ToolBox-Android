@@ -114,6 +114,7 @@ data class RuntimeCoreHandlers(
     val toast: RuntimeToastHandler? = null,
     val storage: RuntimeStorageHandler? = null,
     val secureStorage: RuntimeStorageHandler? = null,
+    val records: RuntimeRecordStorageHandler? = null,
     val deviceBasic: RuntimeDeviceBasicHandler? = null,
     val haptics: RuntimeHapticsHandler? = null,
     val clipboardWrite: RuntimeClipboardWriteHandler? = null,

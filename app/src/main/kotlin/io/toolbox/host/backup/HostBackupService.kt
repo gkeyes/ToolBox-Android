@@ -70,7 +70,7 @@ internal class HostBackupService(
                     BackupDataCodec.write(File(content, "host/settings.json"), BackupDataCodec.settings(snapshot.settings))
                     snapshot.tools.forEachIndexed { index, tool ->
                         try { exportTool(content, tool, warnings) }
-                        finally { tool.keyValues.delete(); tool.tasks.delete() }
+                        finally { tool.keyValues.delete(); tool.tasks.delete(); tool.records?.delete() }
                         progress("收集工具与数据", (index + 1) * 45 / maxOf(1, snapshot.tools.size))
                     }
                     spill.deleteRecursively()
@@ -109,7 +109,24 @@ internal class HostBackupService(
                 }
                 writer.finish()
             }
-            ExportToolSnapshot(tool, repositories.grants.observeGrants(id).first(), keyValues, tasks)
+            val records = File(spill, "$index.records")
+            ExportSpillWriter(records).use { writer ->
+                for (collection in repositories.records.collections(id)) {
+                    var offset = 0
+                    while (true) {
+                        val page = repositories.records.query(
+                            id,
+                            ToolRecordQuery(collection = collection, limit = 200, offset = offset),
+                        )
+                        if (page.items.isEmpty()) break
+                        page.items.forEach(writer::record)
+                        offset += page.items.size
+                        if (!page.hasMore) break
+                    }
+                }
+                writer.finish()
+            }
+            ExportToolSnapshot(tool, repositories.grants.observeGrants(id).first(), keyValues, tasks, records)
         })
     }
 
@@ -152,6 +169,44 @@ internal class HostBackupService(
                 "result" to result?.let { mapOf("outcome" to it.outcome.name, "completedAt" to it.completedAt, "payloadJson" to it.payloadJson, "errorCode" to it.errorCode, "attemptCount" to it.attemptCount) },
             ))
         } }
+        snapshot.records?.let { recordSpill ->
+            var chunkIndex = 0
+            var currentCollection: String? = null
+            val buffer = mutableListOf<Map<String, Any?>>()
+            var bufferBytes = 0L
+            fun flushChunk() {
+                val col = currentCollection ?: return
+                if (buffer.isEmpty()) return
+                val fileName = "chunk-${chunkIndex.toString().padStart(6, '0')}.json"
+                BackupDataCodec.write(
+                    File(target, "data/records/$fileName"),
+                    mapOf("dataVersion" to 1, "collection" to col, "rows" to buffer.toList()),
+                )
+                chunkIndex += 1
+                buffer.clear()
+                bufferBytes = 0L
+            }
+            ExportSpillReader(recordSpill).use { reader ->
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    val row = reader.nextRecord() ?: break
+                    if (currentCollection != null && (currentCollection != row.collection || buffer.size >= 200 || bufferBytes >= 512 * 1024L)) {
+                        flushChunk()
+                    }
+                    currentCollection = row.collection
+                    buffer += mapOf(
+                        "recordId" to row.recordId, "groupKey" to row.groupKey,
+                        "tag1" to row.tag1, "tag2" to row.tag2,
+                        "sortPrimary" to row.sortPrimary, "sortSecondary" to row.sortSecondary,
+                        "searchText" to row.searchText, "dedupeKey1" to row.dedupeKey1,
+                        "dedupeKey2" to row.dedupeKey2, "payloadJson" to row.payloadJson,
+                        "updatedAt" to row.updatedAt,
+                    )
+                    bufferBytes += row.bytes.toLong()
+                }
+            }
+            flushChunk()
+        }
     }
 
     override suspend fun inspect(input: InputStream, progress: (String, Int) -> Unit): RestorePreview = withContext(Dispatchers.IO) {
@@ -252,8 +307,28 @@ internal class HostBackupService(
                 }
             }
             if (controls > 0) warnings += "${tool.name}：$controls 条运行描述符仅归档，不自动启动会话、闹钟或任务。"
+            var recordRows = 0
+            dataFiles(folder, "records").forEach { file ->
+                val chunk = J.read(file)
+                if (J.int(chunk["dataVersion"]) != 1) {
+                    skipped = "部分数据格式不兼容，跳过整个工具，避免丢失无法识别的数据"
+                } else {
+                    val col = J.string(chunk["collection"])
+                    if (col.isBlank()) throw BackupException("INDEX")
+                    val rows = J.array(chunk["rows"])
+                    rows.forEach { raw ->
+                        val row = J.obj(raw)
+                        if (J.string(row["recordId"]).isBlank() || J.long(row["updatedAt"]) < 0) throw BackupException("INDEX")
+                        J.string(row["payloadJson"])
+                        recordRows += 1
+                    }
+                    BackupArchive.unknown(chunk, setOf("dataVersion", "collection", "rows"), warnings)
+                }
+            }
             val known = setOf("package.tbx", "metadata.json", "data/secure.json") +
-                dataFiles(folder, "kv").map { it.relativeTo(folder).invariantSeparatorsPath } + dataFiles(folder, "tasks").map { it.relativeTo(folder).invariantSeparatorsPath }
+                dataFiles(folder, "kv").map { it.relativeTo(folder).invariantSeparatorsPath } +
+                dataFiles(folder, "tasks").map { it.relativeTo(folder).invariantSeparatorsPath } +
+                dataFiles(folder, "records").map { it.relativeTo(folder).invariantSeparatorsPath }
             if (BackupArchive.regularFiles(folder).any { it.relativeTo(folder).invariantSeparatorsPath !in known }) warnings += "${tool.name}：未知扩展文件暂不应用，原备份完整保留。"
             progress("按现有流程校验工具包", 70 + (index + 1) * 30 / maxOf(1, prepared.contents.tools.size))
             // A kept install shows its own version as the result, not a downgrade to the backup's.
@@ -263,7 +338,7 @@ internal class HostBackupService(
                 details = RestoreToolDetails(
                     archivedVersion = tool.version,
                     identityConflict = identityConflict,
-                    ordinaryRows = keys.size - controls - encryptedRows,
+                    ordinaryRows = keys.size - controls - encryptedRows + recordRows,
                     taskRows = taskRows,
                     secure = restoreSecureEffect(
                         skipped = skipped != null, keepInstalled = keepInstalled, installed = installed != null,
@@ -404,6 +479,30 @@ internal class HostBackupService(
             val key = J.string(row["key"])
             if (!BackupDataCodec.secureKey(key) && !BackupDataCodec.hostControl(key)) {
                 BackupDataCodec.requireSuccess(repositories.keyValues.put(plan.id, key, J.string(row["valueJson"]), J.long(row["updatedAt"])))
+            }
+        }
+        BackupDataCodec.requireSuccess(repositories.records.clearTool(plan.id))
+        dataFiles(folder, "records").forEach { file ->
+            val chunk = J.read(file)
+            val col = J.string(chunk["collection"])
+            val rawRows = J.array(chunk["rows"]).map(J::obj)
+            val updatedAt = rawRows.maxOfOrNull { J.long(it["updatedAt"]) } ?: System.currentTimeMillis()
+            val writes = rawRows.map { row ->
+                ToolRecordWrite(
+                    recordId = J.string(row["recordId"]),
+                    groupKey = row["groupKey"]?.let(J::string).orEmpty(),
+                    tag1 = row["tag1"]?.let(J::string).orEmpty(),
+                    tag2 = row["tag2"]?.let(J::string).orEmpty(),
+                    sortPrimary = row["sortPrimary"]?.let(J::string).orEmpty(),
+                    sortSecondary = row["sortSecondary"]?.let(J::string).orEmpty(),
+                    searchText = row["searchText"]?.let(J::string).orEmpty(),
+                    dedupeKey1 = row["dedupeKey1"]?.let(J::string).orEmpty(),
+                    dedupeKey2 = row["dedupeKey2"]?.let(J::string).orEmpty(),
+                    payloadJson = J.string(row["payloadJson"]),
+                )
+            }
+            if (writes.isNotEmpty()) {
+                BackupDataCodec.requireSuccess(repositories.records.putAll(plan.id, col, writes, updatedAt))
             }
         }
         when (secure) {

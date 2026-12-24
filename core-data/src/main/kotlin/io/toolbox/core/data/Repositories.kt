@@ -132,4 +132,5 @@ data class CoreDataRepositories(
     val settings: HostSettingsRepository,
     /** Inner repository write lock. CoreDataFactory creates the single process instance. */
     val mutations: DataMutationLock,
+    val records: ToolRecordRepository = EmptyToolRecordRepository,
 )

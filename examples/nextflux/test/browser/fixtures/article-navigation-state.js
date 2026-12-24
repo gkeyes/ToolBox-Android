@@ -20,6 +20,8 @@ export const settingsState = atom({
   titleAlignType: "left", lineHeight: 1.7, maxWidth: 75, alignJustify: false,
   fontFamily: "system-ui", feedIconShape: "circle", useGrayIcon: false,
 });
+export const hostPerformanceMode = atom(false);
+export const effectivePerformanceMode = atom(false);
 export const themeState = atom({ lightTheme: "default" });
 export const currentThemeMode = atom("light");
 export const getAcknowledgedArticleState = () => undefined;

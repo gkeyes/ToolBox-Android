@@ -1,4 +1,5 @@
 import { createWorkerArticleCache } from "../toolbox/cache-client.js";
+import { createNativeArticleCache } from "../toolbox/native-cache.js";
 
 let cache;
 let lastSyncTime = null;
@@ -8,7 +9,9 @@ function getCache() {
   if (!cache) {
     const storage = globalThis.ToolBox?.storage ?? globalThis.window?.ToolBox?.storage;
     if (!storage) throw new Error("请在 ToolBox 中打开 NextFlux。");
-    cache = createWorkerArticleCache(storage);
+    cache = typeof storage.records?.query === "function"
+      ? createNativeArticleCache(storage)
+      : createWorkerArticleCache(storage);
   }
   return cache;
 }

@@ -177,6 +177,6 @@ class BackupDatabase internal constructor(private val database: ToolBoxDatabase)
         const val CHECKPOINT_SLICE_BYTES = 256 * 1024
         // A continuation slice is the only cell of its query, so it can be larger and the passes fewer.
         const val CHECKPOINT_CONTINUATION_BYTES = 1024 * 1024
-        val TABLES = listOf("tools", "tool_versions", "permission_grants", "tool_kv", "install_transactions", "background_tasks", "task_results")
+        val TABLES = listOf("tools", "tool_versions", "permission_grants", "tool_kv", "tool_records", "install_transactions", "background_tasks", "task_results")
     }
 }

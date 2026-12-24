@@ -127,11 +127,14 @@ internal class RuntimePresentationCoordinator(
         val CONTROL_METHODS = setOf("ready", "runtime.getState", "runtime.ackEvents", "runtime.flushComplete") + CLEANUP_METHODS
         private val CLOSE_METHODS = CONTROL_METHODS + setOf(
             "network.cancelStream", "storage.get", "storage.getMany", "storage.apply", "storage.set",
-            "storage.remove", "storage.keys", "storage.clear", "storage.secure.get", "storage.secure.set",
-            "storage.secure.remove", "background.stop",
+            "storage.remove", "storage.keys", "storage.clear",
+            "storage.records.get", "storage.records.put", "storage.records.patch", "storage.records.delete",
+            "storage.records.query", "storage.records.counts", "storage.records.clear",
+            "storage.secure.get", "storage.secure.set", "storage.secure.remove", "background.stop",
         )
         val WRITE_METHODS = setOf(
             "storage.apply", "storage.set", "storage.remove", "storage.clear",
+            "storage.records.put", "storage.records.patch", "storage.records.delete", "storage.records.clear",
             "storage.secure.set", "storage.secure.remove", "background.stop",
         )
     }

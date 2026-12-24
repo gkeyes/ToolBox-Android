@@ -66,6 +66,16 @@ fun CoreDataRepositories.withMutationLock(): CoreDataRepositories {
             override suspend fun replace(toolId: String, removeKeys: Set<String>, values: Map<String, String>, updatedAt: Long) = lock.write { raw.keyValues.replace(toolId, removeKeys, values, updatedAt) }
             override suspend fun remove(toolId: String, key: String) = lock.write { raw.keyValues.remove(toolId, key) }
         },
+        records = object : ToolRecordRepository by raw.records {
+            override suspend fun putAll(toolId: String, collection: String, items: List<ToolRecordWrite>, updatedAt: Long) =
+                lock.write { raw.records.putAll(toolId, collection, items, updatedAt) }
+            override suspend fun patch(toolId: String, collection: String, patches: List<ToolRecordPatch>, updatedAt: Long) =
+                lock.write { raw.records.patch(toolId, collection, patches, updatedAt) }
+            override suspend fun delete(toolId: String, spec: ToolRecordDelete) =
+                lock.write { raw.records.delete(toolId, spec) }
+            override suspend fun clearTool(toolId: String) =
+                lock.write { raw.records.clearTool(toolId) }
+        },
         installs = object : InstallTransactionRepository by raw.installs {
             override suspend fun begin(transaction: InstallTransaction) = lock.write { raw.installs.begin(transaction) }
             override suspend fun markCommitting(transactionId: String, updatedAt: Long) = lock.write { raw.installs.markCommitting(transactionId, updatedAt) }

@@ -11,6 +11,7 @@ import io.toolbox.core.data.db.RoomCatalogRepository
 import io.toolbox.core.data.db.RoomInstallTransactionRepository
 import io.toolbox.core.data.db.RoomPermissionGrantRepository
 import io.toolbox.core.data.db.RoomToolKvRepository
+import io.toolbox.core.data.db.RoomToolRecordRepository
 import io.toolbox.core.data.db.ToolBoxDatabase
 import io.toolbox.core.data.db.ToolBoxMigrations
 import io.toolbox.core.data.settings.DataStoreHostSettingsRepository
@@ -67,6 +68,7 @@ object CoreDataFactory {
                 settings = DataStoreHostSettingsRepository(settings),
                 // The only inner repository lock in the process; the host owns the outer one.
                 mutations = DataMutationLock(),
+                records = RoomToolRecordRepository(database),
             ).withMutationLock(),
             database = database,
         )

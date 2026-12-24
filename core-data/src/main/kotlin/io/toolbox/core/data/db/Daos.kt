@@ -245,3 +245,49 @@ internal interface TaskResultDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun put(entity: TaskResultEntity)
 }
+
+@Dao
+internal interface ToolRecordDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun putAll(entities: List<ToolRecordEntity>)
+
+    @Query(
+        "SELECT toolId, collection, recordId, groupKey, tag1, tag2, sortPrimary, sortSecondary, " +
+            "searchText, dedupeKey1, dedupeKey2, updatedAt, bytes, length(payloadJson) AS payloadLength " +
+            "FROM tool_records WHERE toolId = :toolId AND collection = :collection AND recordId IN (:ids)",
+    )
+    suspend fun headersByIds(toolId: String, collection: String, ids: List<String>): List<ToolRecordHeaderRow>
+
+    @Query("SELECT * FROM tool_records WHERE toolId = :toolId AND collection = :collection AND recordId IN (:ids)")
+    suspend fun getByIds(toolId: String, collection: String, ids: List<String>): List<ToolRecordEntity>
+
+    @Query("SELECT substr(payloadJson, :start, :length) FROM tool_records WHERE toolId = :toolId AND collection = :collection AND recordId = :recordId")
+    suspend fun payloadSlice(toolId: String, collection: String, recordId: String, start: Int, length: Int): String?
+
+    @Query("SELECT DISTINCT collection FROM tool_records WHERE toolId = :toolId ORDER BY collection")
+    suspend fun collections(toolId: String): List<String>
+
+    @Query("DELETE FROM tool_records WHERE toolId = :toolId")
+    suspend fun clearTool(toolId: String): Int
+
+    @Query("DELETE FROM tool_records WHERE toolId = :toolId AND collection = :collection")
+    suspend fun clearCollection(toolId: String, collection: String): Int
+
+    @Query("DELETE FROM tool_records WHERE toolId = :toolId AND collection = :collection AND recordId IN (:ids)")
+    suspend fun deleteByIds(toolId: String, collection: String, ids: List<String>): Int
+
+    @Query("SELECT COALESCE(SUM(bytes), 0) FROM tool_records WHERE toolId = :toolId")
+    suspend fun bytesUsed(toolId: String): Long
+
+    @androidx.room.RawQuery
+    suspend fun rawIndexRows(query: androidx.sqlite.db.SupportSQLiteQuery): List<ToolRecordIndexRow>
+
+    @androidx.room.RawQuery
+    suspend fun rawIds(query: androidx.sqlite.db.SupportSQLiteQuery): List<String>
+
+    @androidx.room.RawQuery
+    suspend fun rawCount(query: androidx.sqlite.db.SupportSQLiteQuery): Int
+
+    @androidx.room.RawQuery
+    suspend fun rawGroupCounts(query: androidx.sqlite.db.SupportSQLiteQuery): List<ToolRecordGroupCount>
+}
