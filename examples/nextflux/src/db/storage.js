@@ -37,8 +37,8 @@ async function refreshMeta() {
   return meta;
 }
 
-export async function initializeArticleCache(account) {
-  const meta = await read((client) => client.initialize(account));
+export async function initializeArticleCache(account, options) {
+  const meta = await read((client) => client.initialize(account, options));
   lastSyncTime = meta.lastSyncTime ?? null;
   return meta;
 }

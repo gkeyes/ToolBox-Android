@@ -20,7 +20,7 @@ async function prepareBoard(page, { count = 181, deep = false, holdRead = false,
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async ({ count, deep, holdRead, failRead, rejectAbove, topicSourceCount }) => {
@@ -954,7 +954,7 @@ test("refactored board ranks by importance, switches editorial/brief/timeline vi
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async () => {
@@ -1118,7 +1118,7 @@ test("board viewMode survives full page reload via host preferences when localSt
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async () => {

@@ -106,7 +106,8 @@ export async function readGroups({ items, request }, stream, signal, review, ret
   // delimiters and an optional uncertainty marker per pair, plus whitespace.
   const maxChars = 68 + 2 * n * (String(n).length + 3);
   const preview = livePreview(items);
-  const result = await stream(request, { signal, review, retry, phase, size: n,
+  const ids = items.map(item => item.id);
+  const result = await stream(request, { signal, review, retry, phase, size: n, ids,
     previewOutput: preview.previewOutput, previewTitle: preview.previewTitle,
     onChunk(chunk) {
       check(signal);

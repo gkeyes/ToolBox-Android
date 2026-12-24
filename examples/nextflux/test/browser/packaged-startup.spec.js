@@ -60,6 +60,7 @@ test("packed production entry restores a signed-in account from its v3 cache", a
     },
   });
   await page.goto(PACKED_URL);
+  await expect(page).toHaveURL(/#\/today$/);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await expect(page.locator(".toolbox-start-error")).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__startupNative.network)).toContain(INTEGRATIONS_URL);
@@ -83,7 +84,7 @@ async function installPackedArticles(page, { imageArticle = null, interfaceFontS
   let cacheEntries;
   try {
     await installNativeBoundary(seed, { auth, settings });
-    await seed.goto(PRODUCTION_URL);
+    await seed.goto(`${PRODUCTION_URL}#/`);
     await expect(seed.locator(".nextflux-article-list-page")).toBeVisible();
     cacheEntries = await seed.evaluate(async (imageArticle) => {
       const db = await import("/src/db/storage.js");
@@ -146,7 +147,7 @@ test("packed summary survives navigation, posts privately, saves before release 
   expect((await events()).filter(([key]) => key !== "status").map(([key]) => key)).toEqual(["start", "notice", "stop"]);
   expect(JSON.stringify(await events())).not.toMatch(/双栏文章|结论|startup-regression/);
   await page.evaluate(async () => { window.__startupNative.setRuntime(false, true); await window.__startupNative.flush(); });
-  await page.goto(PACKED_URL);
+  await page.goto(`${PACKED_URL}?cold=1#/`);
   await card(1).tap();
   await trigger.tap();
   await expect(dialog).toContainText("只属于第一篇的结论");
@@ -190,7 +191,7 @@ test("packed landscape cards select the last article without a document view tra
       return start.apply(this, args);
     };
   });
-  await page.goto(PACKED_URL);
+  await page.goto(`${PACKED_URL}#/`);
   const list = page.locator(".nextflux-article-list-page");
   const reader = page.locator(".article-scroll-area");
   const card = (id) => list.locator(`.article-card[data-article-id="${id}"]`);
@@ -238,7 +239,7 @@ async function openPackedImageArticle(page, nativeImages, { secondImage = false,
   const linked = `<p><a href="${SHARE_IMAGE_LINK}"><img src="${SHARE_IMAGE_SOURCE}" alt="可分享测试图片" width="320" height="160"></a></p>`;
   const another = secondImage ? `<p><img src="${NEXT_IMAGE_SOURCE}" alt="可分享另一张图片" width="320" height="160"></p>` : "";
   await installPackedArticles(page, { imageArticle: linked + another });
-  await page.goto(PACKED_URL);
+  await page.goto(`${PACKED_URL}#/`);
   const card = page.locator('.article-card[data-article-id="4"]');
   await expect(card).toBeVisible();
   await page.evaluate(({ images, nativeImages }) => {
@@ -420,7 +421,7 @@ touchReaderTest("packed older host offers the image link from the viewer while t
 
 async function openPackedReader(page, articleId, options) {
   await installPackedArticles(page, options);
-  await page.goto(PACKED_URL);
+  await page.goto(`${PACKED_URL}#/`);
   await page.evaluate(() => {
     const request = window.ToolBox.network.request;
     window.ToolBox.network.request = (options) => options.method === "PUT" && new URL(options.url).pathname === "/v1/entries"
@@ -657,7 +658,7 @@ test.describe("desktop reader", () => {
   test.use({ hasTouch: false, viewport: { width: 920, height: 420 } });
   test("packed mouse layout retains the inline actions", async ({ page }) => {
     await installPackedArticles(page);
-    await page.goto(PACKED_URL);
+    await page.goto(`${PACKED_URL}#/`);
     await page.locator('.article-card[data-article-id="2"]').click();
     await expect(page.locator(".nextflux-continuous-current-surface .article-title")).toHaveText("双栏文章 2");
     await expect(page.getByRole("button", { name: "全文适配", exact: true })).toBeVisible();
@@ -673,4 +674,81 @@ test.describe("desktop reader", () => {
     await page.getByRole("dialog").getByRole("button", { name: "上一篇" }).click();
     await expect(page.locator(".nextflux-continuous-current-surface .article-title")).toHaveText("双栏文章 2");
   });
+});
+
+test("packed production bundle migrates v3 cache into native storage.records, opens Today by default, and reads bodies on demand", async ({ page }) => {
+  await page.setViewportSize({ width: 920, height: 640 });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  const auth = { serverUrl: SERVER_URL, userId: 7, token: "fixed-synthetic-test-token", authType: "token" };
+  const settings = { ...STORED_SETTINGS, syncInterval: "0", autoBoardEnabled: false, showFavicon: false };
+
+  // Seed a v3 KV snapshot containing today's articles in a temporary page without records.
+  const seed = await page.context().newPage();
+  let cacheEntries;
+  try {
+    await installNativeBoundary(seed, { auth, settings });
+    await seed.goto(`${PRODUCTION_URL}#/`);
+    await expect(seed.locator(".nextflux-article-list-page")).toBeVisible();
+    cacheEntries = await seed.evaluate(async () => {
+      const db = await import("/src/db/storage.js");
+      const now = Date.now();
+      const syncedAt = new Date(now).toISOString();
+      const token = await db.prepareArticleSync({ syncedAt });
+      const articles = [1, 2, 3].map((id) => ({
+        id, feedId: 1, title: `原生索引今日稿 ${id}`,
+        content: `<p>原生索引正文内容 ${id}</p>`,
+        status: "unread", starred: 0, reading_time: 1,
+        url: `https://example.test/native/${id}`,
+        published_at: new Date(now - id * 60_000).toISOString(),
+        created_at: new Date(now - id * 60_000).toISOString(),
+        changed_at: syncedAt,
+      }));
+      await db.stageArticleSync(token, articles);
+      await db.commitArticleSync(token, { feeds: [{ id: 1, title: "测试订阅" }], categories: [] });
+      return window.__startupNative.cacheEntries();
+    });
+  } finally {
+    await seed.close();
+  }
+
+  // Launch packed production bundle with native storage.records enabled on top of the v3 snapshot.
+  await installNativeBoundary(page, {
+    url: PACKED_URL,
+    auth,
+    settings,
+    cacheEntries,
+    enableRecords: true,
+    persistStorage: true,
+  });
+  await page.goto(PACKED_URL);
+  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator(".nf-today-counts")).toContainText("3 篇未读");
+  await expect(page.locator('[data-article-id="1"]')).toBeVisible();
+
+  // Stub Miniflux PUT /v1/entries and tap an article before background body migration finishes.
+  await page.evaluate(() => {
+    const request = window.ToolBox.network.request;
+    window.ToolBox.network.request = (options) => options.method === "PUT" && new URL(options.url).pathname === "/v1/entries"
+      ? Promise.resolve({ status: 204, body: "", headers: {} })
+      : request(options);
+  });
+  await page.locator('[data-article-id="1"]').click();
+  await expect(page.locator(".article-scroll-area .article-body")).toContainText("原生索引正文内容 1");
+  await expect(page.locator(".nf-today-counts")).toContainText("2 篇未读");
+
+  // Wait for idle background body migration & legacy v3 KV cleanup, then verify reload stays fast on v4 records.
+  await expect.poll(() => page.evaluate(() =>
+    window.__startupNative.cacheEntries().some(([key]) => key.startsWith("nextflux.cache.v3.")),
+  ), { timeout: 6000 }).toBe(false);
+  const snapshot = await page.evaluate(() => window.__startupNative.recordsSnapshot());
+  expect(snapshot.articles).toBe(3);
+  expect(snapshot.bodies).toBe(3);
+
+  await page.goto(PACKED_URL);
+  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator(".nf-today-counts")).toContainText("2 篇未读");
+  await page.locator('[data-article-id="2"]').click();
+  await expect(page.locator(".article-scroll-area .article-body")).toContainText("原生索引正文内容 2");
+  expect(errors).toEqual([]);
 });

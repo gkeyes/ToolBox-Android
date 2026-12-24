@@ -1,7 +1,6 @@
 import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { currentArticleMetadata, deriveArticleMetadata } from "./cache-metadata.js";
-import { createArticleCache, CACHE_PREFIX, ROOT_KEY, LEGACY_PREFIX } from "./cache.js";
-import { LEGACY_MANIFEST_KEY } from "./cache-legacy.js";
+import { decodeCacheValue, loadLegacyCache, LEGACY_PREFIX, LEGACY_MANIFEST_KEY } from "./cache-legacy.js";
 import { dedupeArticles, duplicateTitle, duplicateUrl } from "./dedupe.mjs";
 import { arrivedAt } from "./arrival.mjs";
 import { fingerprint } from "./today/projection.mjs";
@@ -12,15 +11,27 @@ const FEEDS_KEY = `${NATIVE_CACHE_PREFIX}feeds`;
 const CATEGORIES_KEY = `${NATIVE_CACHE_PREFIX}categories`;
 const ICONS_KEY = `${NATIVE_CACHE_PREFIX}icons`;
 
+const V3_PREFIX = "nextflux.cache.v3.";
+const V3_ROOT_KEY = `${V3_PREFIX}root`;
+const V3_TABLES = ["articles", "feeds", "categories", "feedIcons"];
+const V3_FANOUT = 128;
+const V3_PART_CHARS = 48 * 1024;
+const V3_BATCH_KEYS = 256;
+const V3_BATCH_BYTES = 1024 * 1024;
+const V3_STREAM_NODES = 16;
+
 const ARTICLES_COL = "articles";
 const BODIES_COL = "bodies";
 const BODIES_STAGE_COL = "bodies_stage";
 const TABLES = ["feeds", "categories", "feedIcons"];
 const WRITE_BATCH = 64;
+const MIGRATE_META_BATCH = 128;
+const BODY_MIGRATION_BATCH = 32;
 const READ_BATCH = 128;
 const QUERY_ID_PAGE = 50_000;
 
 const encoder = new TextEncoder();
+const jsonBytes = (value) => encoder.encode(JSON.stringify(value)).length;
 const record = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 const clone = (value) => value === undefined ? undefined : structuredClone(value);
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
@@ -46,6 +57,31 @@ const emptyCatalogs = () => ({
   categories: new Map(),
   feedIcons: new Map(),
 });
+
+function publicArticleRow(row) {
+  if (!row) return null;
+  if (!Object.hasOwn(row, "legacyBodyRef")) return clone(row);
+  const { legacyBodyRef: _ignored, ...clean } = row;
+  return clone(clean);
+}
+
+function validateV3Ref(ref) {
+  if (typeof ref !== "string" || !ref.startsWith(`${V3_PREFIX}d.`) ||
+      !/^[A-Za-z0-9.]+$/.test(ref.slice(V3_PREFIX.length))) throw invalid();
+}
+
+function validateV3Root(root) {
+  if (!record(root) || root.version !== 3 || !Number.isSafeInteger(root.revision) || root.revision < 0 ||
+      !record(root.tables) || V3_TABLES.some((name) => !(name in root.tables)) ||
+      (root.lastSyncTime !== null && (typeof root.lastSyncTime !== "string" || !Number.isFinite(Date.parse(root.lastSyncTime))))) {
+    throw invalid();
+  }
+  for (const value of Object.values(root.tables)) {
+    if (value === null) continue;
+    if (!record(value) || !Number.isInteger(value.level) || value.level < 0 || value.level > 7) throw invalid();
+    validateV3Ref(value.key);
+  }
+}
 
 async function bodyDigest(value) {
   const bytes = encoder.encode(JSON.stringify(value));
@@ -133,18 +169,21 @@ export function createNativeArticleCache(storage, options = {}) {
   let syncStage = null;
   let clearing = null;
   let clearingFailed = false;
+  let bodyMigrationTimer = null;
+  let bodyMigrationPromise = null;
   const stages = new Set();
   const queries = new Map();
   const shortBodyDigests = new Map();
   const visibleCatalogs = new WeakMap();
   const digest = options.digest || bodyDigest;
   const deriveMetadata = options.deriveMetadata || deriveArticleMetadata;
+  const legacyBodyMigrationDelayMs = options.legacyBodyMigrationDelayMs ?? 1500;
   const tokenPrefix = options.tokenPrefix || globalThis.crypto.randomUUID().replaceAll("-", "");
 
   const checkEpoch = (value) => { if (value !== epoch) throw cancelled(); };
   const checkStage = (stage) => { checkEpoch(stage.epoch); if (!stages.has(stage) || stage.aborted) throw cancelled(); };
-  const yieldBackground = async (expectedEpoch) => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+  const yieldBackground = async (expectedEpoch, delayMs = 0) => {
+    await new Promise((resolve) => setTimeout(resolve, delayMs));
     checkEpoch(expectedEpoch);
   };
   const enqueue = (operation) => {
@@ -153,6 +192,25 @@ export function createNativeArticleCache(storage, options = {}) {
     writer = pending.catch(() => {});
     return pending;
   };
+  const cancelBodyMigrationTimer = () => {
+    if (bodyMigrationTimer !== null) {
+      clearTimeout(bodyMigrationTimer);
+      bodyMigrationTimer = null;
+    }
+  };
+
+  function withNextMeta(overrides) {
+    return {
+      version: 4,
+      revision: meta.revision,
+      account: meta.account,
+      lastSyncTime: meta.lastSyncTime,
+      ...(meta.legacyBodyMigrationPending ? { legacyBodyMigrationPending: true } : {}),
+      ...(meta.legacyCleanupPending ? { legacyCleanupPending: true } : {}),
+      ...(meta.deferLegacyBodyDelete ? { deferLegacyBodyDelete: true } : {}),
+      ...overrides,
+    };
+  }
 
   function visibleCatalog(feeds) {
     if (!visibleCatalogs.has(feeds)) {
@@ -180,6 +238,145 @@ export function createNativeArticleCache(storage, options = {}) {
       lastSyncTime: meta.lastSyncTime,
       account: meta.account,
     });
+  }
+
+  async function readManyKv(keys, expectedEpoch = epoch) {
+    const results = [];
+    async function batch(part) {
+      try {
+        checkEpoch(expectedEpoch);
+        const values = await storage.getMany(part);
+        checkEpoch(expectedEpoch);
+        if (!Array.isArray(values) || values.length !== part.length) throw invalid();
+        results.push(...values);
+      } catch (error) {
+        if (error?.code !== "QUOTA_EXCEEDED" || part.length < 2) throw error;
+        const middle = Math.ceil(part.length / 2);
+        await batch(part.slice(0, middle));
+        await batch(part.slice(middle));
+      }
+    }
+    for (let offset = 0; offset < keys.length; offset += V3_BATCH_KEYS) {
+      await batch(keys.slice(offset, offset + V3_BATCH_KEYS));
+    }
+    return results;
+  }
+
+  async function readLegacyV3Documents(refs, expectedEpoch = epoch) {
+    refs.forEach(validateV3Ref);
+    const headers = await readManyKv(refs, expectedEpoch);
+    const partRequests = [];
+    const keysByIndex = refs.map((ref) => [ref]);
+    for (let index = 0; index < headers.length; index += 1) {
+      const header = headers[index];
+      if (!record(header) || header.format !== 1 || !["json", "gzip-base64"].includes(header.codec)) throw invalid();
+      if (typeof header.text === "string") {
+        if (!header.text.length || header.text.length > V3_PART_CHARS) throw invalid();
+        continue;
+      }
+      if (!Number.isSafeInteger(header.parts) || header.parts < 1 || !Number.isSafeInteger(header.length) || header.length < 1 ||
+          header.parts < Math.ceil(header.length / (V3_PART_CHARS + 1)) || header.parts > Math.ceil(header.length / V3_PART_CHARS) ||
+          !Array.isArray(header.partBytes) || header.partBytes.length !== header.parts ||
+          header.partBytes.some((size) => !Number.isSafeInteger(size) || size < 2 || size > 6 * (V3_PART_CHARS + 1) + 2)) {
+        throw invalid();
+      }
+      for (let part = 0; part < header.parts; part += 1) {
+        const partKey = `${refs[index]}.p${part}`;
+        keysByIndex[index].push(partKey);
+        partRequests.push({ key: partKey, bytes: header.partBytes[part] + 64 });
+      }
+    }
+
+    let batch = [];
+    let nextPart = 0;
+    let cursor = 0;
+    const values = [];
+    for (const header of headers) {
+      let encoded = header.text;
+      if (encoded === undefined) {
+        const chunks = [];
+        while (chunks.length < header.parts) {
+          if (cursor === batch.length) {
+            const keys = [];
+            let bytes = 0;
+            while (nextPart < partRequests.length && keys.length < V3_BATCH_KEYS) {
+              const request = partRequests[nextPart];
+              if (keys.length && bytes + request.bytes > V3_BATCH_BYTES) break;
+              keys.push(request.key);
+              bytes += request.bytes;
+              nextPart += 1;
+            }
+            batch = await readManyKv(keys, expectedEpoch);
+            cursor = 0;
+          }
+          chunks.push(batch[cursor]);
+          batch[cursor++] = null;
+        }
+        if (chunks.some((part, index) => typeof part !== "string" || !part.length || part.length > V3_PART_CHARS + 1 ||
+            (index < chunks.length - 1 && part.length < V3_PART_CHARS) || jsonBytes(part) !== header.partBytes[index]) ||
+            chunks.reduce((total, part) => total + part.length, 0) !== header.length) {
+          throw invalid();
+        }
+        encoded = chunks.join("");
+      }
+      try {
+        values.push(await decodeCacheValue(header.codec, encoded));
+      } catch (cause) {
+        if (cause?.code === "UNSUPPORTED") throw cause;
+        throw invalid();
+      }
+      checkEpoch(expectedEpoch);
+    }
+    return { values, keysByIndex };
+  }
+
+  // BFS streaming traversal of a v3 radix tree. Reads at most V3_STREAM_NODES
+  // nodes per bridge round-trip so even 10k-article caches migrate in ~1-2s
+  // with < 5 MB peak JS heap.
+  async function streamLegacyV3Table(table, rootEntry, expectedEpoch, onRowsBatch) {
+    if (!rootEntry) return;
+    const seenNodes = new Set();
+    const seenIds = new Set();
+    const pending = [{ key: rootEntry.key, level: rootEntry.level, prefix: 0 }];
+    while (pending.length) {
+      checkEpoch(expectedEpoch);
+      const current = pending.splice(0, V3_STREAM_NODES);
+      const { values } = await readLegacyV3Documents(current.map((item) => item.key), expectedEpoch);
+      const leafRows = [];
+      for (let index = 0; index < current.length; index += 1) {
+        const item = current[index];
+        const value = values[index];
+        if (seenNodes.has(item.key)) throw invalid();
+        seenNodes.add(item.key);
+        if (item.level === -1) {
+          if (!record(value) || value.kind !== "leaf" || !Array.isArray(value.rows) || value.rows.length > V3_FANOUT) {
+            throw invalid();
+          }
+          for (const row of value.rows) {
+            if (!record(row)) throw invalid();
+            const id = keyOf(table, row);
+            if (!validId(id) || Math.floor(id / V3_FANOUT) !== item.prefix || seenIds.has(id)) throw invalid();
+            seenIds.add(id);
+            leafRows.push(row);
+          }
+        } else {
+          if (!record(value) || value.kind !== "branch" || value.level !== item.level ||
+              !record(value.entries) || Object.keys(value.entries).length > V3_FANOUT) {
+            throw invalid();
+          }
+          for (const [slot, ref] of Object.entries(value.entries)) {
+            const position = Number(slot);
+            if (!Number.isInteger(position) || position < 0 || position >= V3_FANOUT || String(position) !== slot) {
+              throw invalid();
+            }
+            validateV3Ref(ref);
+            pending.push({ key: ref, level: item.level - 1, prefix: item.prefix + position * V3_FANOUT ** item.level });
+          }
+        }
+      }
+      if (leafRows.length) await onRowsBatch(leafRows);
+      if (pending.length) await yieldBackground(expectedEpoch);
+    }
   }
 
   async function persistCatalogsAndMeta(nextMeta, nextCatalogs, changedTables = TABLES, expectedEpoch = epoch) {
@@ -226,10 +423,12 @@ export function createNativeArticleCache(storage, options = {}) {
 
   async function cleanupLegacyKvKeys(expectedEpoch, clearFlag = false) {
     try {
+      // Never delete v3 KV entries while any article still references a legacy body.
+      if (clearFlag && meta.legacyBodyMigrationPending) return;
       const keys = await storage.keys();
       checkEpoch(expectedEpoch);
       const legacyKeys = keys.filter((key) =>
-        key === LEGACY_MANIFEST_KEY || key.startsWith(CACHE_PREFIX) || key.startsWith(LEGACY_PREFIX));
+        key === LEGACY_MANIFEST_KEY || key.startsWith(V3_PREFIX) || key.startsWith(LEGACY_PREFIX));
       for (let offset = 0; offset < legacyKeys.length; offset += 256) {
         checkEpoch(expectedEpoch);
         await storage.apply({ remove: legacyKeys.slice(offset, offset + 256) });
@@ -237,8 +436,8 @@ export function createNativeArticleCache(storage, options = {}) {
       if (clearFlag && meta.legacyCleanupPending) {
         await enqueue(async () => {
           checkEpoch(expectedEpoch);
-          if (!meta.legacyCleanupPending) return;
-          const { legacyCleanupPending: _done, ...cleanMeta } = meta;
+          if (!meta.legacyCleanupPending || meta.legacyBodyMigrationPending) return;
+          const { legacyCleanupPending: _done, deferLegacyBodyDelete: _defer, ...cleanMeta } = meta;
           await storage.apply({ set: [{ key: NATIVE_META_KEY, value: cleanMeta }] });
           checkEpoch(expectedEpoch);
           meta = cleanMeta;
@@ -249,78 +448,244 @@ export function createNativeArticleCache(storage, options = {}) {
     }
   }
 
-  async function migrateLegacyV3IfNeeded(account, expectedEpoch) {
-    const [v3Root, legacyManifest] = await storage.getMany([ROOT_KEY, LEGACY_MANIFEST_KEY]);
-    checkEpoch(expectedEpoch);
-    if (v3Root === null && legacyManifest === null) return false;
-    if (v3Root && account !== undefined && v3Root.account !== null && !same(account, v3Root.account)) {
-      throw cancelled();
-    }
-    const legacy = createArticleCache(storage, { autoGc: false, digest, deriveMetadata });
-    const legacyMeta = await legacy.initialize(account);
-    checkEpoch(expectedEpoch);
-    const [feeds, categories, feedIcons] = await Promise.all([
-      legacy.getCatalog("feeds"),
-      legacy.getCatalog("categories"),
-      legacy.getCatalog("feedIcons"),
-    ]);
-    const ids = await legacy.selectIds({});
-    checkEpoch(expectedEpoch);
+  async function migrateLegacyBodiesInBackground(expectedEpoch) {
+    let hadError = false;
+    try {
+      checkEpoch(expectedEpoch);
+      if (!meta.legacyBodyMigrationPending) return;
+      const allIds = await queryAllIds({
+        collection: ARTICLES_COL,
+        sortBy: "primary",
+        descending: true,
+      }, expectedEpoch);
+      const stepDelayMs = legacyBodyMigrationDelayMs > 0 ? 30 : 0;
 
-    // Clear any partial state from an interrupted prior migration.
+      for (let offset = 0; offset < allIds.length; offset += BODY_MIGRATION_BATCH) {
+        checkEpoch(expectedEpoch);
+        const batchIds = allIds.slice(offset, offset + BODY_MIGRATION_BATCH);
+        const byId = await getRecordsChunked(ARTICLES_COL, batchIds, expectedEpoch);
+        const pendingRows = batchIds
+          .map((id) => byId.get(id))
+          .filter((row) => row && typeof row.legacyBodyRef === "string");
+        if (!pendingRows.length) continue;
+
+        let decoded;
+        try {
+          decoded = await readLegacyV3Documents(pendingRows.map((row) => row.legacyBodyRef), expectedEpoch);
+        } catch (error) {
+          if (error?.code === "ACCOUNT_CHANGED") throw error;
+          hadError = true;
+          break;
+        }
+
+        const keysToRemove = [];
+        await enqueue(async () => {
+          checkEpoch(expectedEpoch);
+          const latest = await getRecordsChunked(ARTICLES_COL, pendingRows.map((row) => row.id), expectedEpoch);
+          const bodiesToPut = [];
+          const articlePatches = [];
+          for (let index = 0; index < pendingRows.length; index += 1) {
+            const candidate = pendingRows[index];
+            const current = latest.get(String(candidate.id));
+            if (!current || current.legacyBodyRef !== candidate.legacyBodyRef) continue;
+            const body = decoded.values[index];
+            if (!record(body) || typeof body.content !== "string" || !Array.isArray(body.enclosures)) {
+              hadError = true;
+              continue;
+            }
+            const { legacyBodyRef: _doneRef, ...cleanRow } = current;
+            bodiesToPut.push(toBodyRecordItem(current.id, current.feedId, body));
+            articlePatches.push({ id: String(current.id), value: cleanRow });
+            if (!meta.deferLegacyBodyDelete) {
+              keysToRemove.push(...decoded.keysByIndex[index]);
+            }
+          }
+          if (bodiesToPut.length) {
+            await records.put({ collection: BODIES_COL, items: bodiesToPut });
+            checkEpoch(expectedEpoch);
+          }
+          if (articlePatches.length) {
+            await records.patch({ collection: ARTICLES_COL, patches: articlePatches });
+            checkEpoch(expectedEpoch);
+          }
+        });
+
+        // Reclaim migrated body KV entries immediately so toolbox.db does not double in size.
+        if (keysToRemove.length) {
+          try {
+            for (let k = 0; k < keysToRemove.length; k += 256) {
+              checkEpoch(expectedEpoch);
+              await storage.apply({ remove: keysToRemove.slice(k, k + 256) });
+            }
+          } catch (error) {
+            if (error?.code === "ACCOUNT_CHANGED") throw error;
+          }
+        }
+        await yieldBackground(expectedEpoch, stepDelayMs);
+      }
+
+      if (!hadError) {
+        await enqueue(async () => {
+          checkEpoch(expectedEpoch);
+          if (!meta.legacyBodyMigrationPending) return;
+          const { legacyBodyMigrationPending: _bodiesDone, deferLegacyBodyDelete: _deferDone, ...nextMeta } = meta;
+          await storage.apply({ set: [{ key: NATIVE_META_KEY, value: nextMeta }] });
+          checkEpoch(expectedEpoch);
+          meta = nextMeta;
+        });
+        await cleanupLegacyKvKeys(expectedEpoch, true);
+      }
+    } catch (_) {
+      // Interrupted or account changed; remaining bodies stay readable on demand and retry next launch.
+    }
+  }
+
+  function scheduleLegacyBodyMigration(expectedEpoch) {
+    if (!meta.legacyBodyMigrationPending || bodyMigrationPromise || bodyMigrationTimer !== null) return;
+    const launch = () => {
+      bodyMigrationTimer = null;
+      if (expectedEpoch !== epoch || !meta.legacyBodyMigrationPending) return;
+      const run = migrateLegacyBodiesInBackground(expectedEpoch).finally(() => {
+        if (bodyMigrationPromise === run) bodyMigrationPromise = null;
+      });
+      bodyMigrationPromise = run;
+    };
+    if (legacyBodyMigrationDelayMs <= 0) {
+      launch();
+    } else {
+      bodyMigrationTimer = setTimeout(launch, legacyBodyMigrationDelayMs);
+      bodyMigrationTimer?.unref?.();
+    }
+  }
+
+  async function migrateLegacyV3IfNeeded(account, expectedEpoch, onProgress) {
+    const [v3Root, legacyManifest] = await readManyKv([V3_ROOT_KEY, LEGACY_MANIFEST_KEY], expectedEpoch);
+    if (v3Root === null && legacyManifest === null) return false;
+
+    if (v3Root !== null) {
+      validateV3Root(v3Root);
+      if (account !== undefined && v3Root.account !== null && !same(account, v3Root.account)) {
+        throw cancelled();
+      }
+      onProgress?.({ stage: "migrate", count: 0 });
+      // Discard any partial state from an interrupted prior migration.
+      await records.clear();
+      checkEpoch(expectedEpoch);
+
+      const feeds = [];
+      const categories = [];
+      const feedIcons = [];
+      await streamLegacyV3Table("feeds", v3Root.tables.feeds, expectedEpoch, (rows) => { feeds.push(...rows); });
+      await streamLegacyV3Table("categories", v3Root.tables.categories, expectedEpoch, (rows) => { categories.push(...rows); });
+      await streamLegacyV3Table("feedIcons", v3Root.tables.feedIcons, expectedEpoch, (rows) => { feedIcons.push(...rows); });
+
+      // Stream article metadata directly to SQLite without loading bodies or the whole tree into JS heap.
+      // Bodies stay readable on demand via legacyBodyRef and migrate in batched background chunks.
+      let articleCount = 0;
+      const seenBodyRefs = new Set();
+      let hasSharedBodyRef = false;
+      await streamLegacyV3Table("articles", v3Root.tables.articles, expectedEpoch, async (rows) => {
+        const items = [];
+        for (const row of rows) {
+          validateV3Ref(row.bodyRef);
+          if (seenBodyRefs.has(row.bodyRef)) hasSharedBodyRef = true;
+          else seenBodyRefs.add(row.bodyRef);
+          const { bodyRef, ...rest } = row;
+          items.push(toRecordItem({ ...rest, legacyBodyRef: bodyRef }));
+        }
+        await putRecordsChunked(ARTICLES_COL, items, expectedEpoch, MIGRATE_META_BATCH);
+        articleCount += items.length;
+        onProgress?.({ stage: "migrate", count: articleCount });
+      });
+      seenBodyRefs.clear();
+
+      const nextCatalogs = {
+        feeds: mapRows("feeds", feeds),
+        categories: mapRows("categories", categories),
+        feedIcons: mapRows("feedIcons", feedIcons),
+      };
+      const nextMeta = {
+        version: 4,
+        revision: (v3Root.revision || 0) + 1,
+        account: v3Root.account ?? account ?? null,
+        lastSyncTime: v3Root.lastSyncTime ?? null,
+        ...(articleCount > 0 ? { legacyBodyMigrationPending: true } : {}),
+        legacyCleanupPending: true,
+        ...(hasSharedBodyRef ? { deferLegacyBodyDelete: true } : {}),
+      };
+      await persistCatalogsAndMeta(nextMeta, nextCatalogs, TABLES, expectedEpoch);
+      if (articleCount > 0) {
+        scheduleLegacyBodyMigration(expectedEpoch);
+      } else {
+        cleanupLegacyKvKeys(expectedEpoch, true).catch(() => {});
+      }
+      return true;
+    }
+
+    // Legacy v1/v2 snapshot migration (inline content/enclosures).
+    onProgress?.({ stage: "migrate", count: 0 });
+    const legacy = await loadLegacyCache((keys) => readManyKv(keys, expectedEpoch));
+    checkEpoch(expectedEpoch);
+    if (!legacy) return false;
     await records.clear();
     checkEpoch(expectedEpoch);
 
     const articleBatch = [];
     const bodyBatch = [];
-    for (let index = 0; index < ids.length; index += 1) {
-      const full = await legacy.readArticle(ids[index]);
+    let migratedCount = 0;
+    for (let index = 0; index < legacy.articles.length; index += 1) {
+      const article = legacy.articles[index];
+      if (!record(article) || !validId(article.id)) throw invalid();
+      const body = { content: article.content ?? "", enclosures: article.enclosures ?? [] };
+      if (typeof body.content !== "string" || !Array.isArray(body.enclosures)) throw invalid();
+      const hash = await digest(body);
       checkEpoch(expectedEpoch);
-      if (!full) continue;
-      const { content = "", enclosures = [], feed: _feed, ...row } = full;
-      articleBatch.push(toRecordItem(row));
-      bodyBatch.push(toBodyRecordItem(row.id, row.feedId, { content, enclosures }));
+      const { content: _c, enclosures: _e, feed: _f, originalContent: _o, bodyRef: _b, ...metadata } = article;
+      const derived = deriveMetadata(article);
+      articleBatch.push(toRecordItem({ ...metadata, ...derived, bodyDigest: hash }));
+      bodyBatch.push(toBodyRecordItem(article.id, article.feedId, body));
       if (articleBatch.length >= 32) {
         await records.put({ collection: ARTICLES_COL, items: articleBatch.splice(0) });
         await records.put({ collection: BODIES_COL, items: bodyBatch.splice(0) });
+        migratedCount += 32;
+        onProgress?.({ stage: "migrate", count: migratedCount });
         await yieldBackground(expectedEpoch);
       }
     }
     if (articleBatch.length) {
       await records.put({ collection: ARTICLES_COL, items: articleBatch });
       await records.put({ collection: BODIES_COL, items: bodyBatch });
+      migratedCount += articleBatch.length;
+      onProgress?.({ stage: "migrate", count: migratedCount });
     }
-    checkEpoch(expectedEpoch);
 
     const nextCatalogs = {
-      feeds: mapRows("feeds", feeds),
-      categories: mapRows("categories", categories),
-      feedIcons: mapRows("feedIcons", feedIcons),
+      feeds: mapRows("feeds", legacy.feeds),
+      categories: mapRows("categories", legacy.categories),
+      feedIcons: mapRows("feedIcons", legacy.feedIcons),
     };
     const nextMeta = {
       version: 4,
-      revision: (legacyMeta.revision || 0) + 1,
-      account: legacyMeta.account ?? account ?? null,
-      lastSyncTime: legacyMeta.lastSyncTime ?? null,
+      revision: 1,
+      account: account ?? null,
+      lastSyncTime: legacy.meta?.lastSyncTime ?? null,
       legacyCleanupPending: true,
     };
     await persistCatalogsAndMeta(nextMeta, nextCatalogs, TABLES, expectedEpoch);
-    // Reclaim bloated legacy KV storage asynchronously after v4 root is durable.
     cleanupLegacyKvKeys(expectedEpoch, true).catch(() => {});
     return true;
   }
 
-  function initialize(account) {
-    if (clearing) return clearing.then(() => initialize(account));
+  function initialize(account, initOptions = {}) {
+    if (clearing) return clearing.then(() => initialize(account, initOptions));
     if (clearingFailed) return Promise.reject(cancelled());
     const callerEpoch = epoch;
     if (!loaded) {
       const expectedEpoch = epoch;
       loaded = (async () => {
-        const [storedMeta, storedFeeds, storedCategories, storedIcons] = await storage.getMany([
+        const [storedMeta, storedFeeds, storedCategories, storedIcons] = await readManyKv([
           NATIVE_META_KEY, FEEDS_KEY, CATEGORIES_KEY, ICONS_KEY,
-        ]);
-        checkEpoch(expectedEpoch);
+        ], expectedEpoch);
         if (storedMeta !== null) {
           if (!record(storedMeta) || storedMeta.version !== 4 || !Number.isSafeInteger(storedMeta.revision) ||
               storedMeta.revision < 0 || (storedMeta.lastSyncTime !== null &&
@@ -338,11 +703,13 @@ export function createNativeArticleCache(storage, options = {}) {
           };
           // Discard any leftover staging bodies from an interrupted sync.
           await records.clear(BODIES_STAGE_COL).catch(() => {});
-          if (meta.legacyCleanupPending) {
+          if (meta.legacyBodyMigrationPending) {
+            scheduleLegacyBodyMigration(expectedEpoch);
+          } else if (meta.legacyCleanupPending) {
             cleanupLegacyKvKeys(expectedEpoch, true).catch(() => {});
           }
         } else {
-          const migrated = await migrateLegacyV3IfNeeded(account, expectedEpoch);
+          const migrated = await migrateLegacyV3IfNeeded(account, expectedEpoch, initOptions?.onProgress);
           if (!migrated) {
             meta = emptyMeta(account ?? null, 0);
             catalogs = emptyCatalogs();
@@ -430,9 +797,6 @@ export function createNativeArticleCache(storage, options = {}) {
   }
 
   async function loadArrivalCandidates(wanted, start, now, expectedEpoch) {
-    // Query both sortSecondary (created_at) and sortPrimary (published_at) with a
-    // 15h timezone-offset buffer so non-UTC ISO strings are never missed, while
-    // keeping only recent candidates crossing the bridge.
     const startIso = new Date(Math.max(0, start - 15 * 60 * 60 * 1000)).toISOString();
     const base = {
       collection: ARTICLES_COL,
@@ -477,14 +841,30 @@ export function createNativeArticleCache(storage, options = {}) {
     const outdated = rows.filter((row) => row && !currentArticleMetadata(row));
     if (!outdated.length) return rows;
     const bodies = await getRecordsChunked(BODIES_COL, outdated.map((row) => row.id), expectedEpoch);
+    const legacyMissing = outdated.filter((row) => !bodies.has(String(row.id)) && typeof row.legacyBodyRef === "string");
+    const migratedBodies = [];
+    if (legacyMissing.length) {
+      const decoded = await readLegacyV3Documents(legacyMissing.map((row) => row.legacyBodyRef), expectedEpoch);
+      for (let index = 0; index < legacyMissing.length; index += 1) {
+        const row = legacyMissing[index];
+        const body = decoded.values[index];
+        if (!record(body) || typeof body.content !== "string" || !Array.isArray(body.enclosures)) continue;
+        bodies.set(String(row.id), body);
+        migratedBodies.push(toBodyRecordItem(row.id, row.feedId, body));
+      }
+    }
     const upgraded = new Map();
     const patches = [];
     for (const row of outdated) {
       const body = bodies.get(String(row.id));
       if (!record(body) || typeof body.content !== "string" || !Array.isArray(body.enclosures)) continue;
-      const next = { ...row, ...deriveMetadata({ ...row, ...body }) };
+      const { legacyBodyRef: _promoted, ...baseRow } = row;
+      const next = { ...baseRow, ...deriveMetadata({ ...baseRow, ...body }) };
       upgraded.set(row.id, next);
       patches.push(toRecordItem(next));
+    }
+    if (migratedBodies.length) {
+      await putRecordsChunked(BODIES_COL, migratedBodies, expectedEpoch);
     }
     if (patches.length) {
       await putRecordsChunked(ARTICLES_COL, patches, expectedEpoch);
@@ -585,7 +965,7 @@ export function createNativeArticleCache(storage, options = {}) {
             tag2: after.starred === 1 ? "1" : "0",
             value: after,
           });
-          updatedArticles.push(clone(after));
+          updatedArticles.push(publicArticleRow(after));
         }
       }
 
@@ -600,7 +980,7 @@ export function createNativeArticleCache(storage, options = {}) {
         await deleteIdsChunked(BODIES_COL, toDelete, expectedEpoch);
       }
       if (changes.size) {
-        const nextMeta = { ...meta, revision: meta.revision + 1 };
+        const nextMeta = withNextMeta({ revision: meta.revision + 1 });
         await storage.apply({ set: [{ key: NATIVE_META_KEY, value: nextMeta }] });
         checkEpoch(expectedEpoch);
         meta = nextMeta;
@@ -651,7 +1031,7 @@ export function createNativeArticleCache(storage, options = {}) {
         nextCatalogs.feedIcons = new Map([...nextCatalogs.feedIcons].filter(([id]) => !ids.has(id)));
         if (!changedTables.includes("feedIcons")) changedTables.push("feedIcons");
       }
-      const nextMeta = { ...meta, revision: meta.revision + 1 };
+      const nextMeta = withNextMeta({ revision: meta.revision + 1 });
       await persistCatalogsAndMeta(nextMeta, nextCatalogs, changedTables, expectedEpoch);
       return metaValue();
     });
@@ -706,9 +1086,9 @@ export function createNativeArticleCache(storage, options = {}) {
         shortBodyDigests.set(body.content, hash);
       }
     }
-    const bodyChanged = previous?.bodyDigest !== hash;
-    const { content, enclosures, feed, originalContent, bodyRef: _ignoredRef, ...metadata } = article;
-    const derived = currentArticleMetadata(previous) && !bodyChanged &&
+    const bodyChanged = previous?.bodyDigest !== hash || Boolean(previous?.legacyBodyRef);
+    const { content, enclosures, feed, originalContent, bodyRef: _ignoredRef, legacyBodyRef: _ignoredLegacy, ...metadata } = article;
+    const derived = currentArticleMetadata(previous) && previous?.bodyDigest === hash &&
       previous.title === article.title && previous.url === article.url
       ? {
         titleText: previous.titleText,
@@ -834,7 +1214,6 @@ export function createNativeArticleCache(storage, options = {}) {
         const purgeOldRead = oldestServerReadId === Infinity || validId(oldestServerReadId);
         const removedFeedIds = [...catalogs.feeds.keys()].filter((id) => !nextFeeds.has(id));
 
-        // Build writes & deletes for staged changes.
         const toPutArticles = [];
         const toDeleteIds = new Set();
         const bodyIdsToPromote = [];
@@ -854,7 +1233,6 @@ export function createNativeArticleCache(storage, options = {}) {
           }
         }
 
-        // Apply confirmed interactive overlays on articles that weren't in stage.changes.
         const confirmedOnlyIds = [...stage.confirmed.keys()].filter((id) => !stage.changes.has(id));
         if (confirmedOnlyIds.length) {
           const existingConfirmed = await getRecordsChunked(ARTICLES_COL, confirmedOnlyIds, expectedEpoch);
@@ -866,7 +1244,6 @@ export function createNativeArticleCache(storage, options = {}) {
           }
         }
 
-        // Compute retention & server-purge deletions over read, unstarred IDs only (never loads payloads!).
         if (purgeOldRead || recentIds) {
           const readUnstarredIds = await queryAllIds({
             collection: ARTICLES_COL,
@@ -883,7 +1260,6 @@ export function createNativeArticleCache(storage, options = {}) {
           }
         }
 
-        // Promote staged bodies in bounded chunks before committing article rows.
         for (let offset = 0; offset < bodyIdsToPromote.length; offset += 24) {
           checkEpoch(expectedEpoch);
           const batchIds = bodyIdsToPromote.slice(offset, offset + 24);
@@ -915,12 +1291,11 @@ export function createNativeArticleCache(storage, options = {}) {
 
         const nextIcons = new Map([...catalogs.feedIcons].filter(([id]) => nextFeeds.has(id)));
         const nextCatalogs = { feeds: nextFeeds, categories: nextCategories, feedIcons: nextIcons };
-        const nextMeta = {
-          version: 4,
+        const nextMeta = withNextMeta({
           revision: meta.revision + 1,
           account: stage.account,
           lastSyncTime: stage.syncedAt,
-        };
+        });
         await persistCatalogsAndMeta(nextMeta, nextCatalogs, TABLES, expectedEpoch);
         return metaValue();
       } finally {
@@ -948,6 +1323,7 @@ export function createNativeArticleCache(storage, options = {}) {
     if (clearing) return clearing;
     clearingFailed = false;
     epoch += 1;
+    cancelBodyMigrationTimer();
     shortBodyDigests.clear();
     queries.clear();
     const initializing = loaded;
@@ -963,7 +1339,7 @@ export function createNativeArticleCache(storage, options = {}) {
       const nextMeta = { ...emptyMeta(null, meta.revision + 1), cleared: true };
       await storage.apply({
         set: [{ key: NATIVE_META_KEY, value: nextMeta }],
-        remove: [FEEDS_KEY, CATEGORIES_KEY, ICONS_KEY, ROOT_KEY, LEGACY_MANIFEST_KEY],
+        remove: [FEEDS_KEY, CATEGORIES_KEY, ICONS_KEY, V3_ROOT_KEY, LEGACY_MANIFEST_KEY],
       });
       checkEpoch(expectedEpoch);
       meta = nextMeta;
@@ -1038,7 +1414,7 @@ export function createNativeArticleCache(storage, options = {}) {
         previewText: row.previewText,
       }));
     }
-    return rows.map((row) => clone(row));
+    return rows.map((row) => publicArticleRow(row));
   }
 
   return {
@@ -1072,7 +1448,7 @@ export function createNativeArticleCache(storage, options = {}) {
       checkEpoch(expectedEpoch);
       if (!found?.value) return null;
       const [upgraded] = await ensureArticleMetadataRows([found.value], expectedEpoch);
-      return clone(upgraded);
+      return publicArticleRow(upgraded);
     },
     selectIds,
     selectMetadata,
@@ -1093,11 +1469,22 @@ export function createNativeArticleCache(storage, options = {}) {
       ]);
       checkEpoch(expectedEpoch);
       if (!metaRec?.value) return null;
-      const body = bodyRec?.value;
+      let body = bodyRec?.value;
+      if (!body && typeof metaRec.value.legacyBodyRef === "string") {
+        const decoded = await readLegacyV3Documents([metaRec.value.legacyBodyRef], expectedEpoch);
+        body = decoded.values[0];
+        if (record(body) && typeof body.content === "string" && Array.isArray(body.enclosures)) {
+          // Opportunistically cache into SQLite bodies so repeat opens are instant.
+          records.put({
+            collection: BODIES_COL,
+            items: [toBodyRecordItem(metaRec.value.id, metaRec.value.feedId, body)],
+          }).catch(() => {});
+        }
+      }
       if (!record(body) || typeof body.content !== "string" || !Array.isArray(body.enclosures)) throw invalid();
       const [row] = await ensureArticleMetadataRows([metaRec.value], expectedEpoch);
       checkEpoch(expectedEpoch);
-      return { ...clone(row), ...clone(body), feed: clone(catalogs.feeds.get(row.feedId)) };
+      return { ...publicArticleRow(row), ...clone(body), feed: clone(catalogs.feeds.get(row.feedId)) };
     },
     async openQuery(query = {}) {
       const expectedEpoch = epoch;
@@ -1160,7 +1547,7 @@ export function createNativeArticleCache(storage, options = {}) {
       const workFeeds = query.backlog === "work" &&
         (query.catalogScope === "all" ? catalogs.feeds : visibleCatalog(catalogs.feeds));
       const project = (row) => {
-        if (!query.backlog) return clone(row);
+        if (!query.backlog) return publicArticleRow(row);
         if (workFeeds) {
           if (!row || !workFeeds.has(row.feedId) || (row.status !== "unread" && row.status !== "read")) return null;
           const { id, feedId, titleText, title, bodyDigest: digestVal, previewText, status } = row;
@@ -1185,6 +1572,9 @@ export function createNativeArticleCache(storage, options = {}) {
     commitSync,
     abortSync,
     clear,
-    dispose() { queries.clear(); },
+    dispose() {
+      cancelBodyMigrationTimer();
+      queries.clear();
+    },
   };
 }

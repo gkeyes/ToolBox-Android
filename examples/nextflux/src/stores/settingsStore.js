@@ -4,7 +4,7 @@ import { deferPreferenceWrites, flushPreferences, persistAiProfiles, TODAY_MERGE
 import { hostPerformanceMode } from "../toolbox/foreground.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
-import { normalizeAiLimits } from "../toolbox/ai-context.mjs";
+import { normalizeAiLimits, normalizeAiReasoningEffort } from "../toolbox/ai-context.mjs";
 import { projectAiProfiles, profilesFromSettings } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
 
@@ -60,6 +60,7 @@ const defaultValue = {
   aiBaseUrl: "https://api.openai.com/v1",
   aiModel: "gpt-4o-mini",
   aiApiProtocol: "chat-completions",
+  aiReasoningEffort: "auto",
   ...normalizeAiLimits(),
   autoBoardEnabled: true,
   aiBackground: false,
@@ -103,6 +104,7 @@ export function decodeSettings(str) {
       ? storedValue.summaryFontSize : defaultValue.summaryFontSize,
     recentCacheLimit: String(normalizeRecentCacheLimit(storedValue.recentCacheLimit)),
     aiApiProtocol: normalizeAiApiProtocol(storedValue.aiApiProtocol),
+    aiReasoningEffort: normalizeAiReasoningEffort(storedValue.aiReasoningEffort),
     ...normalizeAiLimits(storedValue),
     rememberReading: storedValue.rememberReading !== false,
     performanceMode: storedValue.performanceMode === true,
@@ -131,6 +133,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         if ((key === "aiContextWindow" || key === "aiOutputLimit") && value[key] === "auto") return acc;
         if ((key === "aiModelContext" || key === "aiModelOutput") && value[key] == null) return acc;
         if (key === "aiApiProtocol" && value[key] === "chat-completions") return acc;
+        if (key === "aiReasoningEffort" && value[key] === "auto") return acc;
         if ((key === "aiProfileRecord" || key === "aiProfileUnavailable") && !value[key]) return acc;
         acc[key] = value[key];
       }

@@ -235,7 +235,7 @@ async function openBackfill(page, { entries, cached = [], rules = "", failWrite 
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async ({ entries, cached, rules, failWrite }) => {

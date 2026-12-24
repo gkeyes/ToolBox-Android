@@ -78,13 +78,12 @@ export default function Experiments({ visible }) {
               <>
                 <button type="button" className="nf-action" data-backlog-action="run"
                   disabled={locked || (!empty && !!unavailable)}
-                  onClick={() => empty ? ask(runLabel, [plan, t("backlog.noRequest")], runBacklog)
-                    : askAI(runLabel, [plan, service], runBacklog)}>
+                  onClick={() => runBacklog()}>
                   {runLabel}
                 </button>
                 {resume && <button type="button" className="nf-action" data-tone="neutral" data-backlog-action="smaller"
                   disabled={locked || !!unavailable}
-                  onClick={() => askAI(t("backlog.smaller"), [t("backlog.smallHint", { count: completed + 1 }), service], retrySmaller)}>
+                  onClick={() => retrySmaller()}>
                   {t("backlog.smaller")}
                 </button>}
                 <button type="button" className="nf-action" data-tone="neutral" data-backlog-action="discard" disabled={locked}

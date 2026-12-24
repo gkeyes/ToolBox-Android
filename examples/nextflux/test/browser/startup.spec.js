@@ -177,7 +177,7 @@ for (const [width, scale] of [[300, 1], [320, 1.3], [320, 2], [320, 3], [360, 1]
         tables: { articles: null, feeds: null, categories: null, feedIcons: null },
       },
     });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
     await page.evaluate((scale) => {
       document.documentElement.style.fontSize = `${16 * scale}px`;
@@ -230,7 +230,7 @@ for (const [width, scale, count] of [[400, 1, "5,203"], [320, 1, "5,203"], [320,
         tables: { articles: null, feeds: null, categories: null, feedIcons: null },
       },
     });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
     await page.locator(".article-list-inline-tabs .tabs__tab", { hasText: tab }).evaluate((el) => el.click());
     await page.evaluate(({ scale, count }) => {
@@ -291,7 +291,7 @@ test("the board opens as its own page from the sidebar and Back returns to the l
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await expect(page.locator(".article-list-header [aria-label='今日看板']")).toHaveCount(0);
   await page.locator('.article-list-header > [data-sidebar="trigger"]').evaluate((el) => el.click());
@@ -336,7 +336,7 @@ test("tab switches keep the list mounted and scrolling keeps the glass refractio
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-content [data-virtuoso-scroller]")).toBeVisible();
   await page.evaluate(() => { window.__scroller = document.querySelector(".article-list-content [data-virtuoso-scroller]"); });
   const tabs = page.locator(".article-list-inline-tabs .tabs__tab");
@@ -411,7 +411,7 @@ test("arrow keys move the filter tab and its pill", async ({ page }) => {
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const tabs = page.locator(".article-list-inline-tabs .tabs__tab");
   await expect(tabs).toHaveCount(3);
   await tabs.nth(1).evaluate((el) => el.click());
@@ -441,7 +441,7 @@ test("a tapped control shows no focus ring until a key is pressed", async ({ pag
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const trigger = page.locator('.article-list-header > [data-sidebar="trigger"]');
   await expect(trigger).toBeVisible();
   await page.keyboard.press("Shift");
@@ -479,7 +479,7 @@ test("the selected tab stays in view and the capsule keeps its place across tabs
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const list = page.locator(".article-list-inline-tabs .tabs__list");
   await expect(list).toBeVisible();
   await page.evaluate(() => { document.documentElement.style.fontSize = "32px"; });
@@ -546,7 +546,7 @@ test("sidebar icon style switches the tiles and the board shows new and writing"
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await page.locator('.article-list-header > [data-sidebar="trigger"]').evaluate((el) => el.click());
   const boardTile = page.locator('a[href="#/board"] .sidebar-row-icon');
@@ -678,7 +678,7 @@ for (const [width, scale] of [[320, 2], [320, 1], [390, 1.3]]) test(`sidebar unr
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await page.locator('.article-list-header > [data-sidebar="trigger"]').evaluate((el) => el.click());
   for (const count of [1234, 12345]) {
@@ -722,7 +722,7 @@ test("查重方式 picks title, URL or both, and hides with 隐藏重复条目 o
       tables: { articles: null, feeds: null, categories: null, feedIcons: null },
     },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
   await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
   const dialog = page.getByRole("dialog");
@@ -748,7 +748,7 @@ test("touch settings draft and search composition survive portrait and landscape
     auth: { serverUrl: "https://miniflux.xiaochen.win", username: "rotation", userId: 7, token: "fixture", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await page.locator('[data-sidebar="trigger"]').first().tap();
   await page.locator(".sidebar-profile").tap();
   await page.getByRole("menuitem").filter({ hasText: "设置" }).tap();
@@ -833,7 +833,7 @@ test("search recovers from query and pagination errors and returns to the select
     `);
     await route.fulfill({ response, body });
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async () => {
     const db = await import("/src/db/storage.js");
@@ -887,7 +887,7 @@ test("Chinese article search waits for composition, pages results, and replaces 
     auth: { serverUrl: "https://miniflux.xiaochen.win", username: "search-test", userId: 7, token: "test", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async () => {
     const db = await import("/src/db/storage.js");
@@ -953,7 +953,7 @@ test("full text starts after an article switch and stopped requests cannot repla
     cacheRoot: { version: 3, revision: 1, account: { serverUrl: "https://miniflux.xiaochen.win", userId: "7" },
       transaction: null, lastSyncTime: null, tables: { articles: null, feeds: null, categories: null, feedIcons: null } },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-header")).toBeVisible();
 
   const result = await page.evaluate(async () => {
@@ -1068,7 +1068,7 @@ for (const [layout, width, height] of [["outer portrait", 393, 852], ["inner por
       auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
       settings: { ...STORED_SETTINGS, syncInterval: "0" },
     });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     const toggle = page.locator('[data-sidebar="trigger"]');
     const drawer = page.locator(".sidebar-mobile-panel");
     await expect(drawer).toHaveAttribute("inert", "");
@@ -1102,7 +1102,7 @@ test("large text keeps subscription actions, long categories and theme controls 
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await page.locator('[data-sidebar="trigger"]').first().tap();
   await page.getByRole("button", { name: "添加订阅" }).tap();
   const menu = page.getByRole("menuitem");
@@ -1142,7 +1142,7 @@ for (const mode of ["add", "edit"]) {
       auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
       settings: { ...STORED_SETTINGS, syncInterval: "0" },
     });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
     await expect(page.locator("#splash-screen")).toHaveCount(0);
     await page.evaluate(async (mode) => {
@@ -1201,7 +1201,7 @@ for (const scope of ["all", "category"]) {
   test(`mark all read in ${scope} follows hidden-subscription visibility on the server and in the cache`, async ({ page }) => {
     const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
     await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0", showHiddenFeeds: false, markAsReadOnScroll: false } });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
     await page.evaluate(async (scope) => {
       const db = await import("/src/db/storage.js");
@@ -1270,7 +1270,7 @@ test("portrait sync status stays above the list without changing its inset", asy
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const list = page.locator(".nextflux-article-list-page");
   const row = list.locator(".article-list-caption-row");
   await expect(row).toBeVisible();
@@ -1305,7 +1305,7 @@ test("pinned feed width resizes its gap without changing the split scale or phon
     settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, listWidthScale: 0.95 },
     persistStorage: true,
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const sizes = () => page.locator(".sidebar-desktop").evaluate(el =>
     [el, el.lastElementChild, document.querySelector("main")].map(node => node.getBoundingClientRect().width));
   await expect.poll(sizes).toEqual([256, 256, 864]);
@@ -1330,7 +1330,7 @@ test("split list width persists, reserves the reader and leaves single-column ph
     settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true },
     persistStorage: true,
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   const list = page.locator(".nextflux-reader-list-pane");
   const width = () => list.evaluate(el => el.getBoundingClientRect().width);
   const storedScale = () => page.evaluate(() => JSON.parse(window.__startupNative.persistedPreferences().settings).listWidthScale);
@@ -1372,7 +1372,7 @@ for (const width of [600, 696, 767]) {
       auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
       settings: { ...STORED_SETTINGS, syncInterval: "0" },
     });
-    await page.goto(PRODUCTION_URL);
+    await page.goto(`${PRODUCTION_URL}#/`);
     const list = page.locator(".article-list-inline-tabs .tabs__list");
     await expect(list).toBeVisible();
     await expect.poll(() => list.evaluate(el => {
@@ -1397,7 +1397,7 @@ test("resume cached reading only on request after reopening, including an empty 
     settings: { ...STORED_SETTINGS, syncInterval: "0", showUnreadByDefault: true, reduceMotion: true },
     persistStorage: true,
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async () => {
     const db = await import("/src/db/storage.js");
@@ -1420,7 +1420,7 @@ test("resume cached reading only on request after reopening, including an empty 
     await window.__startupNative.flush();
   });
   await page.setViewportSize({ width: 767, height: 900 });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}?reopen=1#/`);
   const resume = page.getByRole("button", { name: /继续阅读.*晨间长文/ });
   await expect(resume).toBeVisible();
   await expect(body).toHaveCount(0);
@@ -1437,7 +1437,7 @@ test("resume cached reading only on request after reopening, including an empty 
     await window.__startupNative.flush();
   });
   expect(await page.evaluate(() => window.ToolBox.storage.get("nextflux.reading-position.v1"))).toBeNull();
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}?reopen=2#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await expect(resume).toHaveCount(0);
 });
@@ -1448,7 +1448,7 @@ test("resume card can be dismissed while the resumed article remains open in spl
   await installNativeBoundary(page, {
     auth, settings: { ...STORED_SETTINGS, syncInterval: "0", rememberReading: true, reduceMotion: true }, persistStorage: true,
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async (server) => {
     const db = await import("/src/db/storage.js");
@@ -1484,7 +1484,7 @@ test("resume card can be dismissed while the resumed article remains open in spl
 test("resume suppresses another account and rechecks a removed article before navigating", async ({ page }) => {
   const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
   await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0" }, persistStorage: true });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async server => {
     const db = await import("/src/db/storage.js");
@@ -1518,7 +1518,7 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, showFavicon: false, hideDuplicateArticles: false },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async () => {
     const db = await import("/src/db/storage.js");
@@ -1613,7 +1613,7 @@ async function openFeedHandoff(page) {
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "fixture", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await page.evaluate(async () => {
     const { feeds, categories } = await import("/src/stores/feedsStore.js");
@@ -1697,7 +1697,7 @@ test("virtual rows keep their day headers without rescanning every article on re
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, showFavicon: false, markAsReadOnScroll: false },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async () => {
@@ -1770,7 +1770,7 @@ test("expanded category lifts only the header and disclosure without cloning fee
     auth: { serverUrl: "https://miniflux.xiaochen.win", username: "catalog", userId: 7, token: "fixture", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0", showUnreadByDefault: false },
   });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await page.locator('.article-list-header > [data-sidebar="trigger"]').click();
   await expect.poll(() => page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(false);
   await page.evaluate(async () => {

@@ -31,7 +31,9 @@ import io.toolbox.tool.runtime.RuntimePermitProvider
 import io.toolbox.tool.runtime.RuntimeProfileManager
 import io.toolbox.tool.runtime.ToolRuntimePreparer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Composition root of the host process: every host service is built here, once, by constructor
@@ -61,6 +64,7 @@ internal class HostDependencies(
     private val application: Application,
     val repositories: CoreDataRepositories,
     private val backupDatabase: BackupDatabase,
+    private val trimDatabase: (Boolean) -> Unit = {},
 ) {
     /** Outer package/permission/backup admission lock; the single instance for this process. */
     val packageMutations = DataMutationLock()
@@ -118,13 +122,24 @@ internal class HostDependencies(
     private val background = ProductionHostBackgroundOperations(application, repositories, runtimeSessions)
     val backgroundOperations: HostBackgroundOperations = background
     val permissionSideEffects: HostPermissionSideEffects = background
+    private val memoryTrimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dbTrimInFlight = AtomicBoolean(false)
 
     fun trimMemory(aggressive: Boolean) {
         toolIcons.trimMemory(clear = aggressive)
         runtimeSessions.trimMemory(aggressive = aggressive)
         background.evictIdleConnections()
-        if (aggressive) {
-            runCatching { android.database.sqlite.SQLiteDatabase.releaseMemory() }
+        if (dbTrimInFlight.compareAndSet(false, true)) {
+            memoryTrimScope.launch {
+                try {
+                    trimDatabase(aggressive)
+                    if (aggressive) {
+                        runCatching { android.database.sqlite.SQLiteDatabase.releaseMemory() }
+                    }
+                } finally {
+                    dbTrimInFlight.set(false)
+                }
+            }
         }
     }
 
@@ -198,7 +213,7 @@ internal object ProductionHostDependenciesFactory : HostDependenciesFactory {
         }
 
         io.toolbox.host.backup.HostBackupService.recover(application, stores)
-        return HostDependencies(application, stores.repositories, stores.backup)
+        return HostDependencies(application, stores.repositories, stores.backup, stores::trimMemory)
     }
 }
 

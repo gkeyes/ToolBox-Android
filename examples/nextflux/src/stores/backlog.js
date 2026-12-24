@@ -24,7 +24,7 @@ import { todayAccount, todaySettings, todayVisibility } from "./todayStore.js";
 
 export { backlogPublished };
 const provider = selectSettings(settingsState, ["aiApiKey", "aiBaseUrl", "aiModel", "aiContextWindow", "aiApiProtocol", "aiProfileUnavailable",
-  "aiModelContext", "aiModelOutput", "aiOutputLimit"]);
+  "aiModelContext", "aiModelOutput", "aiOutputLimit", "aiReasoningEffort"]);
 const state = atom({ phase: "loading" });
 export const backlogState = computed([state, provider, isOnline], (status, config, online) => {
   let origin = "";
@@ -33,10 +33,10 @@ export const backlogState = computed([state, provider, isOnline], (status, confi
   return { ...status, online, configured, origin, provider: config.aiModel };
 });
 const approval = () => {
-  const { aiBaseUrl, aiModel, aiContextWindow, aiApiProtocol, aiModelContext, aiModelOutput, aiOutputLimit } = provider.get();
+  const { aiBaseUrl, aiModel, aiContextWindow, aiApiProtocol, aiModelContext, aiModelOutput, aiOutputLimit, aiReasoningEffort } = provider.get();
   // Adaptive requests can cover more titles than a previously approved run.
   return digest(JSON.stringify([aiBaseUrl, aiModel, aiContextWindow, aiApiProtocol, aiModelContext, aiModelOutput, aiOutputLimit,
-    !!todaySettings.get().showHiddenFeeds, "adaptive-titles-80-300"]));
+    aiReasoningEffort || "auto", !!todaySettings.get().showHiddenFeeds, "adaptive-titles-80-300"]));
 };
 const empty = () => ({ result: null, plan: null, decisions: [], enabled: false, auto: null });
 function inputPolicy(config) {
@@ -219,10 +219,11 @@ export const prepareBacklog = (full = false) => perform((s, signal) => {
 
 async function classify(s, signal, config, input, budget, limits, loadWork) {
   const context = createAiSessionContext(config.aiBaseUrl);
-  let request = 0, sending;
+  let request = 0;
   const review = s.plan.reviewFrom != null && s.decisions.length >= s.plan.reviewFrom;
+  const concurrency = budget.remaining === Infinity ? 3 : 1;
   return progressiveMerge(input, { language: i18n.language, policy: budget.policy, signal, limits,
-    review, resume: s.partial,
+    review, resume: s.partial, concurrency,
     async saveStage(value) {
       check(s);
       await s.journal.checkpoint(s.plan, s.decisions.length, value, signal);
@@ -230,14 +231,14 @@ async function classify(s, signal, config, input, budget, limits, loadWork) {
       check(s);
       update({ pendingWidth: value.width });
     },
-    beforeSend(items) {
+    beforeSend() {
       check(s);
-      sending = items.map(item => item.id);
     },
-    stream: async (messages, { onChunk, previewTitle, previewOutput, size, review, retry, phase }) => {
+    stream: async (messages, { onChunk, previewTitle, previewOutput, size, review, retry, phase, ids }) => {
+      const requestNumber = ++request;
       // A split or excerpt can follow a long stream. The first request uses
       // the just-loaded batch; revalidate subsequent subsets before disclosure.
-      if (request && (await loadWork(sending)).length !== sending.length) {
+      if (requestNumber > 1 && Array.isArray(ids) && (await loadWork(ids)).length !== ids.length) {
         s.stale = true;
         s.owner.abort();
       }
@@ -249,7 +250,7 @@ async function classify(s, signal, config, input, budget, limits, loadWork) {
       const controller = new AbortController();
       const stop = () => controller.abort();
       signal.addEventListener("abort", stop, { once: true });
-      const progress = { batch: s.decisions.length + 1, total: s.plan.batches.length, request: ++request,
+      const progress = { batch: s.decisions.length + 1, total: s.plan.batches.length, request: requestNumber,
         size, review, retry, phase, started: performance.now(), thought: 0, output: 0 };
       backlogProgress.set({ ...progress });
       let tick, idle;

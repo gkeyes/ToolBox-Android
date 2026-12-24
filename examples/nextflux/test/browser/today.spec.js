@@ -102,7 +102,7 @@ async function prepare(page, { width = 696, extra = 0, show = true, longTitle = 
     version: 3, revision: 1, account: { serverUrl: auth.serverUrl, userId: "7" },
     lastSyncTime: null, transaction: null, tables: { articles: null, feeds: null, categories: null, feedIcons: null },
   } });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await expect(page.locator(".article-list-inline-tabs")).toBeVisible();
   await expect.poll(() => page.evaluate(async () => !(await import("/src/stores/syncStore.js")).isSyncing.get())).toBe(true);
   await page.evaluate(async ({ sample, extra }) => {
@@ -151,14 +151,7 @@ async function prepare(page, { width = 696, extra = 0, show = true, longTitle = 
 
 async function merge(page) {
   await toolbar(page).getByText("AI 合并").click();
-  await expect(dialog(page).getByText(/当前 AI 服务会收到标题、临时编号和必要的缓存摘录，可能额外计费/)).toBeVisible();
-  const info = dialog(page).locator("details");
-  await expect(info.locator("p")).toBeHidden();
-  await info.getByText("发送范围与费用").click();
-  await expect(info.locator("p")).toBeVisible();
-  await expect(dialog(page)).toContainText(/先只发送标题和临时编号.*80 字.*300 字.*不发送链接.*额外计费/);
-  expect(await requests(page)).toEqual([]);
-  await dialog(page).getByRole("button", { name: "AI 合并" }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(group(page)).toContainText(folder);
 }
 
@@ -243,9 +236,7 @@ test("A confirmed Today job survives reading, Starred, another page, foreground 
     window.mockDay.replies = ["[[0,2,1,4]]", "[[0,1,2,3]]", "[[1,2,3]]"];
   });
   await toolbar(page).getByText("AI 合并").click();
-  await expect(dialog(page)).toContainText("中途读过的仍会参与比对");
-  expect(await todayJobs(page)).toEqual([]);
-  await dialog(page).getByRole("button", { name: "AI 合并" }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await page.waitForFunction(() => window.mockDay.resume);
   const jobs = await todayJobs(page);
   expect(jobs).toHaveLength(1);
@@ -360,11 +351,7 @@ test("Reload never repays a Today request automatically and explicit recovery re
   await page.locator('[data-article-id="9104"]').click();
   await expect(counts(page)).toHaveText("9 篇未读");
   await resume.click();
-  await expect(dialog(page).getByText(/进度已保存.*9 篇.*缓存摘录.*可能额外计费/)).toBeVisible();
-  await dialog(page).getByText("发送范围与费用").click();
-  await expect(dialog(page).locator("details p")).toHaveText(/仍未读.*80 字.*300 字.*不发链接.*额外计费/);
-  expect(await requests(page)).toEqual([]);
-  await dialog(page).getByRole("button", { name: "继续合并" }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect(group(page)).toContainText("2 篇");
   await expect(resume).toHaveCount(0);
   const sent = await requests(page);
@@ -405,8 +392,7 @@ test("Starred is view only; restore, cancel, invalid response and manual split d
   await expect(page.locator('[data-article-id="9101"]')).toBeVisible();
   await page.evaluate(() => { window.mockDay.invalid = false; });
   await toolbar(page).getByText("AI 合并").click();
-  await expect(dialog(page)).toContainText("7 篇");
-  await dialog(page).getByRole("button", { name: "AI 合并" }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await expect.poll(() => requests(page)).toHaveLength(4);
   expect((await requests(page))[3].map(row => row.title)).not.toContain(sample[0]);
   expect(await writes(page)).toEqual([]);
@@ -707,7 +693,7 @@ test("No duplicates is not an error, offline controls recover and reduced motion
     window.mockDay.hold = true; window.mockDay.none = true;
   });
   await toolbar(page).getByText("AI 合并").click();
-  await dialog(page).getByRole("button", { name: "AI 合并" }).click();
+  await expect(dialog(page)).toHaveCount(0);
   await page.waitForFunction(() => window.mockDay.resume);
   await expect(toolbar(page).locator(".nf-merge-wave i").first()).toHaveCSS("animation-name", "none");
   await page.evaluate(() => { window.mockDay.hold = false; window.mockDay.resume(); });

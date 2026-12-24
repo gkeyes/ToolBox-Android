@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { progressiveMerge } from "../src/toolbox/backlog/progressive.mjs";
+import { expandPreclusters, normalizeCanonicalUrl, normalizeCoreTitle, preclusterRows } from "../src/toolbox/today/precluster.mjs";
 import { assemble, checkedStage, checkedPlan, reviewBatches, withReview } from "../src/toolbox/backlog/engine.mjs";
 import { fingerprint } from "../src/toolbox/today/projection.mjs";
 import { mergeToday, Truncated } from "../src/toolbox/today/merge.mjs";
@@ -166,4 +167,70 @@ test("scope changes invalidate the partial stage and transport failures do not t
     await assert.rejects(progressiveMerge(rows(2), { stream: model(["[[0,1,2]]",error], trace) }));
     assert.equal(trace.length, 2);
   }
+});
+
+test("bounded concurrency accelerates multi-page merge while preserving deterministic order", async () => {
+  const input = rows(64).map((r, i) => ({
+    ...r,
+    title: i === 0 || i === 1 ? "月背样品返回地球任务完成" : i === 32 || i === 33 ? "深海探测潜器刷新下潜纪录" : `独立快讯 ${i + 1}`,
+    previewText: "",
+  }));
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const result = await progressiveMerge(input, {
+    limits: { items: 16 },
+    concurrency: 3,
+    async stream(messages, options) {
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      try {
+        const { articles } = JSON.parse(messages[1].content);
+        const byTitle = new Map();
+        for (const a of articles) {
+          if (!byTitle.has(a.title)) byTitle.set(a.title, []);
+          byTitle.get(a.title).push(a.n);
+        }
+        const groups = [...byTitle.values()].filter((g) => g.length >= 2);
+        options.onChunk(JSON.stringify(groups));
+        return { finishReason: "stop" };
+      } finally {
+        inFlight -= 1;
+      }
+    },
+  });
+  assert.ok(maxInFlight >= 2, `expected concurrent pages, got maxInFlight=${maxInFlight}`);
+  assert.deepEqual(ids(result), [[810001, 810002], [810033, 810034]]);
+});
+
+test("deterministic pre-clustering collapses exact URL, syndicated title, and bodyDigest duplicates", () => {
+  assert.equal(
+    normalizeCanonicalUrl("https://News.Example.com/post/42/?utm_source=rss&b=2&a=1&fbclid=xyz#top"),
+    "news.example.com/post/42?a=1&b=2",
+  );
+  assert.equal(normalizeCanonicalUrl("https://example.com/"), "");
+  assert.equal(
+    normalizeCoreTitle("【36氪】OpenAI 发布新一代推理模型 - 科技日报"),
+    normalizeCoreTitle("OpenAI 发布新一代推理模型（转载）"),
+  );
+  assert.equal(normalizeCoreTitle("早报"), "");
+
+  const input = [
+    { id: 1, title: "【36氪】海岸线城际周六起增开夜间班次", url: "https://a.test/story/1?utm_source=rss", bodyDigest: "d1", previewText: "一".repeat(30) },
+    { id: 2, title: "不同标题但链接相同", url: "https://a.test/story/1#section", bodyDigest: "d2", previewText: "二".repeat(30) },
+    { id: 3, title: "海岸线城际周六起增开夜间班次（转载）", url: "https://b.test/repost/3", bodyDigest: "d3", previewText: "三".repeat(30) },
+    { id: 4, title: "另一角度报道海岸线城际加开夜班车", url: "https://c.test/story/4", bodyDigest: "d4", previewText: "四".repeat(30) },
+    { id: 5, title: "完全独立事件 A：火星探测器传回全景照片", url: "https://d.test/5", bodyDigest: "same-body", previewText: "五".repeat(30) },
+    { id: 6, title: "完全独立事件 B：另一个标题但正文完全一致", url: "https://e.test/6", bodyDigest: "same-body", previewText: "五".repeat(30) },
+    { id: 7, title: "早报", url: "https://f.test/7", bodyDigest: "empty", previewText: "" },
+    { id: 8, title: "早报", url: "https://g.test/8", bodyDigest: "empty", previewText: "" },
+  ];
+  const { representatives, exactClusters } = preclusterRows(input);
+  assert.deepEqual(representatives.map((r) => r.id), [1, 4, 5, 7, 8]);
+  assert.deepEqual(exactClusters, [[1, 2, 3], [5, 6]]);
+
+  // AI merges representative 1 with paraphrased story 4; standalone exact cluster [5, 6] is emitted directly.
+  const rowsById = new Map(input.map((r) => [r.id, r]));
+  const expanded = expandPreclusters([{ title: input[0].title, members: [1, 4] }], exactClusters, rowsById);
+  assert.deepEqual(expanded.map((g) => g.members), [[1, 2, 3, 4], [5, 6]]);
 });

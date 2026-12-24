@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
+import { completionBody, streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
 import { mergeMeter } from "../src/toolbox/ai-usage.mjs";
 
 const encode = (value) => new TextEncoder().encode(value);
@@ -710,4 +710,33 @@ test("session metadata rejects other origins, authentication/client-identity hea
       assert.deepEqual(f.state.opens, []);
     });
   }
+});
+
+test("reasoning effort forwards reasoning_effort on Chat and reasoning.effort on Responses, omitting auto", async (t) => {
+  const messages = [{ role: "user", content: "测试" }];
+  assert.equal(Object.hasOwn(completionBody({ aiModel: "o3-mini", aiReasoningEffort: "auto" }, messages), "reasoning_effort"), false);
+  assert.equal(completionBody({ aiModel: "o3-mini", aiReasoningEffort: "high" }, messages).reasoning_effort, "high");
+
+  const chat = fixture(t, { status: 200, bytes: successStream });
+  await chat.run({ body: completionBody({ aiModel: "gpt-6.2-sol", aiReasoningEffort: "xhigh" }, messages) });
+  assert.equal(JSON.parse(chat.state.opens[0].body).reasoning_effort, "xhigh");
+
+  const resp = fixture(t, { status: 200, bytes: responseEvents(
+    { type: "response.output_text.delta", delta: "OK" }, completed,
+  ) });
+  await resp.run({
+    protocol: "responses",
+    body: completionBody({ aiModel: "gpt-6.2-sol", aiReasoningEffort: "low" }, messages),
+  });
+  assert.deepEqual(JSON.parse(resp.state.opens[0].body).reasoning, { effort: "low" });
+  assert.equal(Object.hasOwn(JSON.parse(resp.state.opens[0].body), "reasoning_effort"), false);
+
+  const respAuto = fixture(t, { status: 200, bytes: responseEvents(
+    { type: "response.output_text.delta", delta: "OK" }, completed,
+  ) });
+  await respAuto.run({
+    protocol: "responses",
+    body: completionBody({ aiModel: "gpt-6.2-sol", aiReasoningEffort: "auto" }, messages),
+  });
+  assert.equal(Object.hasOwn(JSON.parse(respAuto.state.opens[0].body), "reasoning"), false);
 });

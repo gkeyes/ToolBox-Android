@@ -14,6 +14,7 @@ import io.toolbox.core.data.db.RoomToolKvRepository
 import io.toolbox.core.data.db.RoomToolRecordRepository
 import io.toolbox.core.data.db.ToolBoxDatabase
 import io.toolbox.core.data.db.ToolBoxMigrations
+import io.toolbox.core.data.db.trimSqliteMemory
 import io.toolbox.core.data.settings.DataStoreHostSettingsRepository
 import io.toolbox.core.data.settings.ProcessLifetimeHostSettingsDataStores
 
@@ -22,6 +23,10 @@ class CoreDataStores internal constructor(
     private val database: ToolBoxDatabase,
 ) : AutoCloseable {
     val backup = io.toolbox.core.data.backup.BackupDatabase(database)
+
+    fun trimMemory(aggressive: Boolean) {
+        database.trimSqliteMemory(checkpointWal = aggressive)
+    }
 
     override fun close() {
         database.close()

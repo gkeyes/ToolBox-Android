@@ -11,6 +11,24 @@ export const AI_CONTEXT_OPTIONS = [
   { value: "4000000", label: "4M" },
 ];
 
+export const AI_REASONING_EFFORT_OPTIONS = [
+  { value: "auto", label: "默认（模型决定）" },
+  { value: "none", label: "关闭" },
+  { value: "minimal", label: "极低" },
+  { value: "low", label: "低" },
+  { value: "medium", label: "中" },
+  { value: "high", label: "高" },
+  { value: "xhigh", label: "极高" },
+];
+
+const REASONING_EFFORT_VALUES = new Set(AI_REASONING_EFFORT_OPTIONS.map((option) => option.value));
+
+export function normalizeAiReasoningEffort(value) {
+  if (typeof value !== "string") return "auto";
+  const normalized = value.trim().toLowerCase();
+  return REASONING_EFFORT_VALUES.has(normalized) ? normalized : "auto";
+}
+
 function tokens(value) {
   if (typeof value === "string" && /^\d+$/.test(value.trim())) value = Number(value);
   return Number.isSafeInteger(value) && value > 0 ? value : null;

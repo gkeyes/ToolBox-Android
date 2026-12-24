@@ -48,13 +48,26 @@ async function boot() {
   const auth = authState.get();
   if (auth.userId) {
     startupStage = "恢复阅读缓存";
-    await initializeArticleCache({ serverUrl: auth.serverUrl, userId: String(auth.userId) });
+    const startedAt = performance.now();
+    const splashStatus = document.getElementById("splash-status");
+    const onProgress = ({ stage, count } = {}) => {
+      if (!splashStatus || performance.now() - startedAt < 250) return;
+      if (stage === "migrate") {
+        splashStatus.textContent = count > 0
+          ? `正在升级本地阅读索引（已处理 ${count} 篇）…`
+          : "正在升级本地阅读索引…";
+      }
+    };
+    await initializeArticleCache({ serverUrl: auth.serverUrl, userId: String(auth.userId) }, { onProgress });
     // The history journal owns its recoverable error state. A failed report
     // recovery must still let the reader open its already restored articles.
     try {
       const { initializeBoardHistory } = await import("./toolbox/board/historyStore.js");
       void initializeBoardHistory().catch(() => {});
     } catch { /* The history screen offers recovery without blocking reading. */ }
+    if (!window.location.hash || window.location.hash === "#") {
+      window.location.replace(`${window.location.pathname}${window.location.search}#/today`);
+    }
   }
   startupStage = "打开阅读界面";
   installLinkHandling();

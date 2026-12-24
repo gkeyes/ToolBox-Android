@@ -130,7 +130,7 @@ internal class RoomToolRecordRepository(
     override suspend fun delete(toolId: String, spec: ToolRecordDelete): DataResult<Int> {
         if (!isValidKey(spec.collection)) return DataResult.Failure.InvalidInput("collection")
         return try {
-            database.withTransaction {
+            val result = database.withTransaction {
                 if (database.tools().get(toolId) == null) return@withTransaction DataResult.Failure.NotFound("tool")
                 val deleted = when {
                     spec.all -> dao.clearCollection(toolId, spec.collection)
@@ -169,6 +169,10 @@ internal class RoomToolRecordRepository(
                 }
                 DataResult.Success(deleted)
             }
+            if (result is DataResult.Success && result.value >= 64) {
+                database.trimSqliteMemory(checkpointWal = result.value >= 256)
+            }
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -416,10 +420,12 @@ internal class RoomToolRecordRepository(
     override suspend fun collections(toolId: String): List<String> = dao.collections(toolId)
 
     override suspend fun clearTool(toolId: String): DataResult<Unit> = try {
-        database.withTransaction {
+        val result = database.withTransaction {
             dao.clearTool(toolId)
             DataResult.Success(Unit)
         }
+        database.trimSqliteMemory(checkpointWal = true)
+        result
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {

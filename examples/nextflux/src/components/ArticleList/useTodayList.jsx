@@ -5,7 +5,6 @@ import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import CustomAlertDialog from "@/components/ui/CustomAlertDialog.jsx";
 import { authState } from "@/stores/authStore.js";
-import { settingsState } from "@/stores/settingsStore.js";
 import { settingsModalOpen, settingsStartPage } from "@/stores/modalStore.js";
 import { mergeState, mergeResult, mergeScope, mergeCheckpoint, unavailable, cancelMerge, runMerge } from "@/stores/todayMerge.js";
 import { filter, filteredArticles, loading, hasMore, queryTotal, markArticlesAsRead,
@@ -44,7 +43,6 @@ export function useTodayList() {
   const [prompt, setPrompt] = useState(null);
   const [loaded, setLoaded] = useState(null);
   const writing = useRef(false);
-  const consent = useRef(null);
   const scope = useMemo(() => ({ account, day, settings, starred, visibility }), [account, day, settings, starred, visibility]);
   const ready = loaded?.scope === scope;
   // Keep the reader's viewport stable while a sync adds rows above it.
@@ -80,7 +78,6 @@ export function useTodayList() {
     setPending(null);
     setOriginal(false);
     setExpanded(new Set());
-    consent.current = null;
     if (account) restoreMerge(account, day).then(value => {
       if (active) { setSaved(value ?? emptyMerge()); setPending(value?.pending); }
     }).catch(() => {
@@ -166,15 +163,12 @@ export function useTodayList() {
   const startMerge = () => {
     if (!saved || starred || checking || !current() || disabled || busy || writing.current || deferred.current) return;
     if (candidates.length < 2) { toast.info(t("today.noMatches")); return; }
-    const configuration = settingsState.get();
-    const run = () => {
-      if (settingsState.get() !== configuration || target !== mergeScope.get() || language !== i18n.language ||
-          !current() || revision !== todayRevision.get() || filter.get() === "starred" || rows !== filteredArticles.get() || writing.current) return;
-      consent.current = target;
-      void runMerge({ rows: resume ? resume.rows : rows, cache, resume: resume && { ...pending, stage: resume.stage } });
-    };
-    if (!resume && (consent.current === target || (!pending && configuration.autoTodayMerge === true))) { run(); return; }
-    setPrompt({ merge: true, resume: !!resume, count: resume ? resume.rows.length : candidates.length, confirm: run });
+    void runMerge({
+      rows: resume ? resume.rows : rows,
+      allRows: rows,
+      cache,
+      resume: resume && { ...pending, stage: resume.stage },
+    });
   };
 
   const remaining = unreadIds(rows);
@@ -218,12 +212,10 @@ export function useTodayList() {
   useEffect(() => {
     if (!starred && fresh && revision === latest) todayUnread.set(remaining.length);
   }, [fresh, starred, remaining.length, revision, latest]);
-  const mergeLabel = prompt?.resume ? "today.resume" : "today.merge";
-  const dialog = prompt && <CustomAlertDialog isOpen title={t(prompt.merge ? mergeLabel : "today.readAll", { count: prompt.count })}
-    content={t(prompt.resume ? "today.confirmResume" : prompt.merge ? "today.confirmMerge" : "today.confirmRead", { count: prompt.count })}
-    details={prompt.merge && { label: t("today.detailsLabel"), text: t(prompt.resume ? "today.resumeDetails" : "today.mergeDetails") }}
-    status={prompt.merge ? "default" : "danger"} confirmVariant={prompt.merge ? "primary" : "danger"}
-    confirmText={t(prompt.merge ? mergeLabel : "common.confirm")} cancelText={t("common.cancel")}
+  const dialog = prompt && <CustomAlertDialog isOpen title={t("today.readAll", { count: prompt.count })}
+    content={t("today.confirmRead", { count: prompt.count })}
+    status="danger" confirmVariant="danger"
+    confirmText={t("common.confirm")} cancelText={t("common.cancel")}
     onClose={() => setPrompt(null)} onConfirm={prompt.confirm} />;
   return { items: projected.items, today, dialog };
 }

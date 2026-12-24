@@ -62,7 +62,7 @@ async function setup(page, many = false, smallWindow = many) {
       showUnreadByDefault: true, autoBoardEnabled: false, syncInterval: "0", reduceMotion: true },
     cacheRoot: { version: 3, revision: 1, account: { serverUrl: auth.serverUrl, userId: "7" },
       lastSyncTime: null, transaction: null, tables: { articles: null, feeds: null, categories: null, feedIcons: null } } });
-  await page.goto(PRODUCTION_URL);
+  await page.goto(`${PRODUCTION_URL}#/`);
   await mock(page);
   await page.evaluate(async many => {
     const db = await import("/src/db/storage.js");
@@ -92,13 +92,7 @@ async function setup(page, many = false, smallWindow = many) {
 }
 async function start(page) {
   await action(page, "run").click();
-  const dialog = page.getByRole("alertdialog");
-  await expect(dialog.getByText(/AI 会收到标题、临时编号和必要的缓存摘录，可能额外计费/)).toBeVisible();
-  await expect(dialog.locator("details p")).toBeHidden();
-  await dialog.getByText("发送范围与费用").click();
-  await expect(dialog.locator("details p")).toBeVisible();
-  await expect(page.getByRole("alertdialog")).toContainText(/先只发送标题和临时编号.*80 字.*300 字.*额外计费/);
-  await confirm(page);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
 }
 async function capture(page, name) {
   if (process.env.NEXTFLUX_SCREEN_DIR) await page.screenshot({ path: `${process.env.NEXTFLUX_SCREEN_DIR}/${name}.png`, animations: "disabled" });
@@ -223,9 +217,7 @@ test("persistent truncation in batch two leaves the first saved, and smaller res
   await page.reload(); await mock(page); await open(page);
   await expect(status(page)).toContainText("将从第 2 批继续");
   await action(page, "smaller").click();
-  await expect(page.getByRole("alertdialog")).toContainText("32 篇");
-  expect(await requests(page)).toEqual([]);
-  await confirm(page);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(status(page)).toHaveAttribute("data-backlog-phase", "done");
   const retry = await requests(page);
   expect(retry[0]).toEqual(calls[1].slice(0, 32));
@@ -250,12 +242,9 @@ test("pausing a partial stream drops queued previews without disclosing invalid 
   expect(await state(page)).toMatchObject({ completed: 0, groups: 0 });
   expect(await requests(page)).toHaveLength(1);
 });
-test("unread scan needs consent, folds across pages, single open never reads siblings", async ({ page }) => {
+test("unread scan starts directly on click, folds across pages, single open never reads siblings", async ({ page }) => {
   await setup(page);
   expect(await state(page)).toMatchObject({ total: 46, batches: 1, auto: false });
-  await action(page, "run").click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "取消" }).click();
-  expect(await requests(page)).toEqual([]);
   await start(page);
   await expect(status(page)).toHaveAttribute("data-backlog-phase", "done");
   await capture(page, "settings");
@@ -376,7 +365,6 @@ test("opted-in sync compares a smaller new ID with only one old representative; 
   await expect(status(page)).toHaveAttribute("data-backlog-phase", "ready");
   expect(await state(page)).toMatchObject({ changed: 0, batches: 0 });
   await action(page, "run").click();
-  await confirm(page);
   await expect(status(page)).toHaveAttribute("data-backlog-phase", "done");
   expect(await requests(page)).toHaveLength(2);
   expect(await writes(page)).toEqual([]);

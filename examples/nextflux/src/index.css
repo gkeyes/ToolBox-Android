@@ -521,3 +521,22 @@
     flex-basis: calc((100vw - 76px) / 9);
   }
 }
+
+.splash-logo {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.splash-status {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--muted, rgb(122 122 128));
+  text-align: center;
+}
+
+.splash-status:empty {
+  display: none;
+}

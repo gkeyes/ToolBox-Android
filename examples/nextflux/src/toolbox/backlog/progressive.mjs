@@ -18,9 +18,29 @@ function partition(sets) {
   return [[ids.slice(0, middle)], [[ids[0], ...ids.slice(middle)]]];
 }
 
+async function mapConcurrent(list, limit, fn) {
+  const width = Math.max(1, Math.min(limit, list.length));
+  if (width === 1) {
+    const out = [];
+    for (let i = 0; i < list.length; i += 1) out.push(await fn(list[i], i));
+    return out;
+  }
+  const out = new Array(list.length);
+  let next = 0;
+  const workers = Array.from({ length: width }, async () => {
+    while (next < list.length) {
+      const index = next++;
+      out[index] = await fn(list[index], index);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
 export async function progressiveMerge(rows, { stream, language, policy = boardInputPolicy(), signal,
-  limits = backlogLimits(), review = false, resume, saveStage, beforeSend } = {}) {
+  limits = backlogLimits(), review = false, resume, saveStage, beforeSend, concurrency = 1 } = {}) {
   check(signal);
+  const parallel = Number.isInteger(concurrency) && concurrency > 1 ? Math.min(4, concurrency) : 1;
   const byId = new Map();
   for (const row of rows) {
     if (!validId(row?.id) || row.status !== "unread" || byId.has(row.id)) throw new MergeError("合并文章范围无效。");
@@ -75,13 +95,15 @@ export async function progressiveMerge(rows, { stream, language, policy = boardI
     check(signal);
     const ids = sets.flat();
     const split = async forced => {
-      const parts = [];
-      for (const half of partition(sets)) {
+      const halves = partition(sets);
+      const runHalf = async half => {
         const groups = await compare(half, width, isReview, false, [], forced ? "split" : undefined);
         // Disjoint sets cannot reconnect. Avoid rebuilding an entire plan per pair.
-        if (sets.length > 1) parts.push(groups);
-        else parts.push(decision(half[0].map(id => byId.get(id)), groups));
-      }
+        return sets.length > 1 ? groups : decision(half[0].map(id => byId.get(id)), groups);
+      };
+      const parts = sets.length > 1 && parallel > 1
+        ? await mapConcurrent(halves, parallel, runHalf)
+        : [await runHalf(halves[0]), await runHalf(halves[1])];
       if (sets.length > 1) return parts.flat();
       const input = ids.map(id => byId.get(id));
       return assemble(localPlan(parts, input), parts, input).groups;
@@ -126,7 +148,55 @@ export async function progressiveMerge(rows, { stream, language, policy = boardI
 
   async function titles(ids, isReview, firstPass) {
     const { messages, room, cost } = requestFormat(policy, language, isReview);
-    const settled = [], undecided = [];
+    const settled = [], undecided = [], localRecords = [];
+    // When multiple independent title pages exist and concurrency is enabled,
+    // send them in parallel while assembling results in deterministic page order.
+    if (firstPass && parallel > 1) {
+      const planned = [];
+      for (let pos = 0; pos < ids.length;) {
+        const pageIds = [];
+        let used = 0;
+        while (pos + pageIds.length < ids.length && pageIds.length < ceiling) {
+          const id = ids[pos + pageIds.length];
+          const article = { n: pageIds.length + 1, title: localHeadline(byId.get(id)) };
+          used += cost(article);
+          if (used > room) break;
+          pageIds.push(id);
+        }
+        const size = pageIds.length;
+        if (!size || (size < 2 && ids.length - pos >= 2)) throw tooLarge();
+        planned.push(pageIds);
+        pos += size;
+      }
+      if (planned.length >= 2) {
+        const runPage = async (pageIds, isFirstPage, retry) => {
+          if (pageIds.length <= 1) return [{ size: pageIds.length, matches: [], pending: [] }];
+          const items = pageIds.map((id, idx) => ({ id, article: { n: idx + 1, title: localHeadline(byId.get(id)) } }));
+          const request = messages(items.map(item => item.article));
+          try {
+            const answer = await ask(items, request, 0, isReview, retry);
+            return [{ size: items.length, matches: answer.matches, pending: answer.pending }];
+          } catch (error) {
+            check(signal);
+            if (!capacityError(error) || pageIds.length < 4 || reductions++ >= 3) throw error;
+            const half = Math.ceil(pageIds.length / 2);
+            ceiling = Math.min(ceiling, half);
+            if (isFirstPage) limits.items = ceiling;
+            const halves = [pageIds.slice(0, half), pageIds.slice(half)];
+            const sub = await mapConcurrent(halves, parallel, (part, idx) => runPage(part, isFirstPage && idx === 0, "split"));
+            return sub.flat();
+          }
+        };
+        const results = (await mapConcurrent(planned, parallel, (pageIds, idx) => runPage(pageIds, idx === 0))).flat();
+        for (const entry of results) {
+          sizes.push(entry.size);
+          for (const ids of entry.matches) settled.push(ids);
+          for (const ids of entry.pending) undecided.push(ids);
+        }
+        return advance(settled, undecided, 80, true, isReview);
+      }
+    }
+
     let retry;
     for (let pos = 0; pos < ids.length;) {
       check(signal);
@@ -165,12 +235,13 @@ export async function progressiveMerge(rows, { stream, language, policy = boardI
         for (const ids of answer.pending) undecided.push(ids);
       } else {
         const groups = await advance(answer.matches, answer.pending, 80, false, true);
-        records.push(decision(items.map(item => byId.get(item.id)), groups));
+        localRecords.push(decision(items.map(item => byId.get(item.id)), groups));
       }
       pos += size;
     }
     // Finish every title page before any excerpt and preserve page boundaries.
     if (firstPass) return advance(settled, undecided, 80, true, isReview);
+    return localRecords;
   }
 
   let initial;
@@ -197,7 +268,8 @@ export async function progressiveMerge(rows, { stream, language, policy = boardI
   const batches = await reviewBatches(plan, records, rows, null,
     { signal, policy, language, limit: ceiling, local: true });
   if (!batches.length) return initial;
-  for (const batch of batches) await titles(batch, true, false);
+  const reviewResults = await mapConcurrent(batches, parallel, batch => titles(batch, true, false));
+  for (const batchRecords of reviewResults) records.push(...batchRecords);
   check(signal);
   return assemble({ ...plan, batches: records.map(r => r.sent) }, records, rows).groups;
 }

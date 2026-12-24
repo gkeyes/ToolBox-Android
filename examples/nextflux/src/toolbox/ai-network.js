@@ -1,4 +1,4 @@
-import { isGpt62Model, modelLimits, resolveAiOutputLimit } from "./ai-context.mjs";
+import { isGpt62Model, modelLimits, normalizeAiReasoningEffort, resolveAiOutputLimit } from "./ai-context.mjs";
 import { modelProtocol, normalizeAiApiProtocol } from "./ai-protocol.mjs";
 
 export function assertAiUrl(baseUrl, resource = "chat/completions") {
@@ -97,6 +97,8 @@ export function completionBody(settings, messages, temperature = 0.3, limit = re
     if (!Number.isSafeInteger(limit) || limit <= 0) throw new RangeError("Invalid output token limit");
     body[/^(?:gpt-|o\d+(?:-|$))/i.test(model) ? "max_completion_tokens" : "max_tokens"] = limit;
   }
+  const effort = normalizeAiReasoningEffort(settings?.aiReasoningEffort);
+  if (effort !== "auto") body.reasoning_effort = effort;
   return body;
 }
 
@@ -109,12 +111,14 @@ function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
   // compatible without changing a caller's frozen input or other models.
   if (protocol === "responses") {
     // Current call sites supply text messages only. Responses accepts the
-    // same role/content message inputs. Do not forward Chat-specific options
-    // or assume the provider supports sampling/reasoning parameters.
-    const { model, messages, max_completion_tokens, max_tokens } = request;
+    // same role/content message inputs. Forward only explicit Responses
+    // options (output token limit and user-selected reasoning effort).
+    const { model, messages, max_completion_tokens, max_tokens, reasoning_effort, reasoning } = request;
     request = { model, input: messages, stream: true, store: false };
     const maxOutput = max_completion_tokens ?? max_tokens;
     if (Number.isInteger(maxOutput) && maxOutput > 0) request.max_output_tokens = maxOutput;
+    const effort = normalizeAiReasoningEffort(reasoning?.effort ?? reasoning_effort);
+    if (effort !== "auto") request.reasoning = { effort };
   } else {
     const openCode = new URL(url).origin === "https://opencode.ai" && new URL(url).pathname.startsWith("/inference/");
     // OpenCode models differ in which sampling options they accept (some

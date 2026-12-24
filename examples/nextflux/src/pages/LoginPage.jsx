@@ -45,7 +45,7 @@ export default function LoginPage() {
 
     useEffect(() => {
         if ($auth.serverUrl && ($auth.token || ($auth.username && $auth.password))) {
-            navigate("/");
+            navigate("/today", { replace: true });
         }
     }, [$auth.serverUrl, $auth.username, $auth.password, $auth.token, navigate]);
 
@@ -75,7 +75,7 @@ export default function LoginPage() {
                 authType === "basic" ? password : "",
                 authType === "token" ? token : "",
             );
-            navigate("/");
+            navigate("/today", { replace: true });
         } catch (err) {
             setError(err?.message || t("auth.loginFailed"));
         } finally {

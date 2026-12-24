@@ -252,12 +252,16 @@ internal class RoomToolKvRepository(
             val rows = values.map { (key, value) ->
                 ToolKvEntity(toolId, key, value, updatedAt, value.toByteArray(StandardCharsets.UTF_8).size)
             }
-            database.withTransaction {
+            val result = database.withTransaction {
                 if (database.tools().get(toolId) == null) return@withTransaction DataResult.Failure.NotFound("tool")
                 for (batch in removeKeys.chunked(256)) database.keyValues().deleteMany(toolId, batch)
                 database.keyValues().putAll(rows)
                 DataResult.Success(Unit)
             }
+            if (result is DataResult.Success && removeKeys.size >= 64) {
+                database.trimSqliteMemory(checkpointWal = removeKeys.size >= 256)
+            }
+            result
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

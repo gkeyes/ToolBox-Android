@@ -348,20 +348,41 @@ test("native cache enforces retention pruning, sync conflict protection, and one
   await legacy.commitSync(legacyToken, { feeds: sampleFeeds, categories: sampleCategories });
   assert.equal(storage.kv.has(ROOT_KEY), true);
 
-  // Initialize native v4 cache on top of legacy v3 KV storage -> automatic migration!
-  const nativeCache = createNativeArticleCache(storage);
-  const migratedMeta = await nativeCache.initialize(account);
+  // Initialize native v4 cache on top of legacy v3 KV storage -> streaming metadata-first migration!
+  const progressEvents = [];
+  const deferredCache = createNativeArticleCache(storage, { legacyBodyMigrationDelayMs: 60_000 });
+  const migratedMeta = await deferredCache.initialize(account, {
+    onProgress: (event) => progressEvents.push(event),
+  });
   assert.equal(migratedMeta.version, 4);
   assert.equal(migratedMeta.lastSyncTime, "2026-12-24T08:00:00Z");
   assert.equal(storage.kv.has(NATIVE_META_KEY), true);
+  assert.equal(progressEvents.some((e) => e.stage === "migrate" && e.count === 3), true);
+  // Startup finished with metadata indexed and WITHOUT blocking on eager body reads!
+  assert.equal(storage.cols.get("articles").size, 3);
+  assert.equal(storage.cols.get("bodies")?.size ?? 0, 0);
+  // Public metadata never leaks internal legacyBodyRef.
+  const meta103 = await deferredCache.readMetadata(103);
+  assert.equal(Object.hasOwn(meta103, "legacyBodyRef"), false);
+  // On-demand readArticle works immediately before background body migration finishes.
+  const onDemand103 = await deferredCache.readArticle(103);
+  assert.equal(onDemand103.title, "Fresh Unread");
+  assert.equal(onDemand103.content, "<p>Body for article 103</p>");
+  assert.equal(Object.hasOwn(onDemand103, "legacyBodyRef"), false);
+  deferredCache.dispose();
 
-  // Allow async legacy KV reclaim to finish.
-  await new Promise((resolve) => setTimeout(resolve, 20));
+  // Reopen with immediate background migration -> migrates remaining bodies and deletes all legacy v3 KV keys.
+  const nativeCache = createNativeArticleCache(storage, { legacyBodyMigrationDelayMs: 0 });
+  await nativeCache.initialize(account);
+  await new Promise((resolve) => setTimeout(resolve, 40));
   assert.equal([...storage.kv.keys()].some((k) => k.startsWith(CACHE_PREFIX)), false);
+  assert.equal(storage.cols.get("bodies").size, 3);
+  assert.equal(storage.kv.get(NATIVE_META_KEY).legacyBodyMigrationPending, undefined);
+  assert.equal(storage.kv.get(NATIVE_META_KEY).legacyCleanupPending, undefined);
 
-  const migratedArticle = await nativeCache.readArticle(103);
-  assert.equal(migratedArticle.title, "Fresh Unread");
-  assert.equal(migratedArticle.content, "<p>Body for article 103</p>");
+  const migratedArticle = await nativeCache.readArticle(102);
+  assert.equal(migratedArticle.title, "Old Starred");
+  assert.equal(migratedArticle.content, "<p>Body for article 102</p>");
 
   // Sync with oldestServerReadId=102 should prune 101 (read, unstarred) while keeping 102 (starred) and 103 (unread).
   const syncToken = await nativeCache.prepareSync({ account, syncedAt: "2026-12-24T09:00:00Z" });

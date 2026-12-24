@@ -35,7 +35,7 @@ function sameSettings(previous, next) {
   if (!previous) return false;
   // Backups may explicitly store auto; it is equivalent to the omitted field
   // used by older preferences and the current canonical encoding.
-  const defaults = { ...normalizeAiLimits(), aiApiProtocol: "chat-completions" };
+  const defaults = { ...normalizeAiLimits(), aiApiProtocol: "chat-completions", aiReasoningEffort: "auto" };
   const before = { ...defaults, ...JSON.parse(previous) };
   const after = { ...defaults, ...JSON.parse(next) };
   const keys = Object.keys(after);

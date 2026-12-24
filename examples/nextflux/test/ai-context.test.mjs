@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  AI_CONTEXT_OPTIONS, boardInputPolicy, isGpt62Model, measureMessages, measureText,
-  modelLimits, normalizeAiContextWindow, normalizeAiOutputLimit, resolveAiContextWindow, resolveAiOutputLimit, validInputPolicy,
+  AI_CONTEXT_OPTIONS, AI_REASONING_EFFORT_OPTIONS, boardInputPolicy, isGpt62Model, measureMessages, measureText,
+  modelLimits, normalizeAiContextWindow, normalizeAiOutputLimit, normalizeAiReasoningEffort, resolveAiContextWindow, resolveAiOutputLimit, validInputPolicy,
 } from "../src/toolbox/ai-context.mjs";
 import { decodeSettings, settingsState } from "../src/stores/settingsStore.js";
 import { getPreference } from "../src/toolbox/preferences.js";
@@ -178,5 +178,29 @@ test("manual capacities are encoded while switching back to auto removes the opt
     const saved = getPreference("settings");
     assert.equal(Object.hasOwn(JSON.parse(saved), "aiContextWindow"), false);
     assert.equal(decodeSettings(saved).aiContextWindow, "auto");
+  } finally { settingsState.set(previous); }
+});
+
+test("reasoning effort normalises known values and omits auto on encoding", () => {
+  assert.deepEqual(
+    AI_REASONING_EFFORT_OPTIONS.map((o) => o.value),
+    ["auto", "none", "minimal", "low", "medium", "high", "xhigh"],
+  );
+  for (const value of ["auto", "none", "minimal", "low", "medium", "high", "xhigh"]) {
+    assert.equal(normalizeAiReasoningEffort(value), value);
+    assert.equal(normalizeAiReasoningEffort(` ${value.toUpperCase()} `), value);
+  }
+  for (const invalid of [undefined, null, "", "extreme", 42, {}, []]) {
+    assert.equal(normalizeAiReasoningEffort(invalid), "auto");
+  }
+  const previous = settingsState.get();
+  try {
+    settingsState.set({ ...previous, aiReasoningEffort: "high" });
+    assert.equal(JSON.parse(getPreference("settings")).aiReasoningEffort, "high");
+    assert.equal(decodeSettings(getPreference("settings")).aiReasoningEffort, "high");
+    settingsState.set({ ...previous, aiReasoningEffort: "auto" });
+    const saved = getPreference("settings");
+    assert.equal(Object.hasOwn(JSON.parse(saved), "aiReasoningEffort"), false);
+    assert.equal(decodeSettings(saved).aiReasoningEffort, "auto");
   } finally { settingsState.set(previous); }
 });

@@ -9,6 +9,7 @@ import { beginAiJob } from "../toolbox/ai-jobs.js";
 import { runtimeClosing } from "../toolbox/foreground.js";
 import { MergeError } from "../toolbox/today/groups.mjs";
 import { freezeInput, scopeKey } from "../toolbox/today/continuity.mjs";
+import { expandPreclusters, preclusterRows } from "../toolbox/today/precluster.mjs";
 import { progressiveMerge } from "../toolbox/backlog/progressive.mjs";
 import { mergeMeter } from "../toolbox/ai-usage.mjs";
 import { fingerprint, mergeCandidates, refreshMerge, validMerge } from "../toolbox/today/projection.mjs";
@@ -20,7 +21,7 @@ import { todayAccount, todayDay, localDay, todayVisibility, todaySettings, loadT
 // Consent belongs to the initiating list; the resulting work belongs to the
 // account, local day, visibility policy and provider, not the mounted route.
 const keys = ["aiApiKey", "aiBaseUrl", "aiApiProtocol", "aiModel", "aiContextWindow", "aiProfileUnavailable",
-  "aiModelContext", "aiModelOutput", "aiOutputLimit"];
+  "aiModelContext", "aiModelOutput", "aiOutputLimit", "aiReasoningEffort"];
 const provider = selectSettings(settingsState, keys);
 export const mergeScope = computed([provider, todaySettings, todayVisibility],
   (config, settings, visibility) => ({ config, settings, visibility }));
@@ -81,9 +82,7 @@ export async function runMerge(manual) {
   const live = () => active === controller && account === todayAccount() && day === localDay() &&
     !runtimeClosing.get() && provider.get() === config && todaySettings.get() === scope.settings && (controller.manual || auto());
   const meter = mergeMeter();
-  let batch = 0, tick, deadline, finish, outcome = "cancelled";
-  const stop = () => { clearTimeout(deadline); clearTimeout(tick); };
-  controller.signal.addEventListener("abort", stop, { once: true });
+  let batch = 0, finish, outcome = "cancelled";
   try {
     // Check the durable interruption barrier before selecting automatic input.
     const saved = manual ? null : await restoreMerge(account, day);
@@ -91,8 +90,13 @@ export async function runMerge(manual) {
     const rows = manual?.rows ?? await loadTodayRows(day, false, live);
     if (!live() || !rows) return;
     const cache = manual?.cache ?? validMerge(saved, rows);
-    const candidates = freezeInput(mergeCandidates(rows, cache));
-    if (candidates.length < 2 || (!manual && candidates.every(row => cache.fingerprints[row.id]))) return;
+    const fullRows = manual?.allRows ?? rows;
+    const fullCandidates = freezeInput(mergeCandidates(fullRows, cache));
+    const candidates = manual?.allRows ? freezeInput(mergeCandidates(rows, cache)) : fullCandidates;
+    if (fullCandidates.length < 2 || (!manual && fullCandidates.every(row => cache.fingerprints[row.id]))) return;
+    const resume = manual?.resume;
+    const pre = preclusterRows(fullCandidates);
+    const aiInput = resume ? candidates : pre.representatives;
     let policy;
     try { policy = boardInputPolicy(config); }
     catch (error) { throw new MergeError(error.message); }
@@ -108,28 +112,30 @@ export async function runMerge(manual) {
       await save(value);
       if (live()) mergeCheckpoint.set({ account, day, value });
     };
-    const resume = manual?.resume;
     if (resume) {
-      if (resume.scope !== await scopeKey(scope, language) || resume.stage.sent.length !== candidates.length ||
-          candidates.some((row, i) => resume.stage.sent[i] !== row.id || resume.fingerprints[row.id] !== fingerprint(row))) {
+      if (resume.scope !== await scopeKey(scope, language) || resume.stage.sent.length !== aiInput.length ||
+          aiInput.some((row, i) => resume.stage.sent[i] !== row.id || resume.fingerprints[row.id] !== fingerprint(row))) {
         throw new MergeError(i18n.t("today.changed"));
       }
-    } else await checkpoint({});
+    } else if (aiInput.length >= 2) await checkpoint({});
     if (!live()) return;
-    const groups = await progressiveMerge(candidates, {
-      language, policy, signal: controller.signal, resume: resume?.stage,
+    const rawGroups = aiInput.length < 2 ? [] : await progressiveMerge(aiInput, {
+      language, policy, signal: controller.signal, resume: resume?.stage, concurrency: 3,
       async saveStage(stage) {
         await checkpoint({ scope: await scopeKey(scope, language), stage,
-          fingerprints: Object.fromEntries(candidates.map(row => [row.id, fingerprint(row)])) });
+          fingerprints: Object.fromEntries(aiInput.map(row => [row.id, fingerprint(row)])) });
       },
       stream: async (messages, { onChunk, phase, retry, size, previewTitle }) => {
         if (!live()) throw new DOMException("Cancelled", "AbortError");
         const progress = { request: ++batch, phase, retry, size, thought: 0, output: 0, title: "", started: performance.now() };
         mergeProgress.set({ ...progress });
+        let reqTick = null, reqDeadline = null;
+        const stopReq = () => { clearTimeout(reqDeadline); clearTimeout(reqTick); reqTick = null; };
+        controller.signal.addEventListener("abort", stopReq, { once: true });
         // Do not interrupt a model that is still returning reasoning or text.
         const resetIdle = () => {
-          clearTimeout(deadline);
-          deadline = setTimeout(() => {
+          clearTimeout(reqDeadline);
+          reqDeadline = setTimeout(() => {
             if (active !== controller) return;
             outcome = "error";
             cancelMerge();
@@ -138,10 +144,10 @@ export async function runMerge(manual) {
         };
         // Only counts and the locally selected headline reach the UI.
         const publish = () => {
-          if (tick) return;
+          if (reqTick) return;
           resetIdle();
-          tick = setTimeout(() => {
-            tick = null;
+          reqTick = setTimeout(() => {
+            reqTick = null;
             if (!live()) return;
             progress.title = previewTitle();
             mergeProgress.set({ ...progress });
@@ -156,10 +162,16 @@ export async function runMerge(manual) {
           });
           meter.record(reply);
           return reply;
-        } finally { stop(); tick = null; }
+        } finally {
+          stopReq();
+          controller.signal.removeEventListener("abort", stopReq);
+        }
       },
     });
     if (!live()) return;
+    const groups = pre.exactClusters.length
+      ? expandPreclusters(rawGroups, pre.exactClusters, new Map(fullCandidates.map(row => [row.id, row])))
+      : rawGroups;
     // Serialize only the final local read/save with a sync commit. Project
     // onto the latest all-status, deduplicated rows without ever writing a
     // frozen status, enrolling arrivals or applying matches to changed IDs.
@@ -167,7 +179,7 @@ export async function runMerge(manual) {
       if (!live()) return;
       const latest = await loadTodayRows(day, false, live);
       if (!live() || !latest) return;
-      const value = validMerge(refreshMerge(cache, candidates, groups), latest);
+      const value = validMerge(refreshMerge(cache, fullCandidates, groups), latest);
       await save(value);
       if (!live()) return;
       outcome = "done";
@@ -180,7 +192,6 @@ export async function runMerge(manual) {
       fail(batch || error instanceof MergeError ? error : new MergeError(i18n.t("today.loadingFailed")), batch);
     }
   } finally {
-    stop();
     if (active === controller) {
       active = null;
       mergeProgress.set(null);

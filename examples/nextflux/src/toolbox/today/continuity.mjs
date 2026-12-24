@@ -1,3 +1,4 @@
+import { normalizeAiReasoningEffort } from "../ai-context.mjs";
 import { checkedStage } from "../backlog/engine.mjs";
 import { localHeadline } from "../backlog/protocol.mjs";
 import { digest } from "../backlog/storage.mjs";
@@ -6,9 +7,9 @@ import { fingerprint } from "./projection.mjs";
 // A checkpoint belongs to one comparison policy, not a view or route. Never
 // include credentials (even hashed) in the local resume record.
 export function scopeKey({ config, settings, visibility }, language) {
-  const { aiBaseUrl, aiModel, aiApiProtocol, aiContextWindow, aiModelContext, aiModelOutput, aiOutputLimit } = config;
+  const { aiBaseUrl, aiModel, aiApiProtocol, aiContextWindow, aiModelContext, aiModelOutput, aiOutputLimit, aiReasoningEffort } = config;
   return digest(JSON.stringify(["today-titles-80-300", aiBaseUrl, aiModel, aiApiProtocol, aiContextWindow,
-    aiModelContext, aiModelOutput, aiOutputLimit, language, settings, visibility]));
+    aiModelContext, aiModelOutput, aiOutputLimit, normalizeAiReasoningEffort(aiReasoningEffort), language, settings, visibility]));
 }
 
 // Only the running process holds these fields. Acknowledgements replace the

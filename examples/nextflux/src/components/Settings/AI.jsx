@@ -6,7 +6,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, CheckCircle2, ChevronDown, CircleAlert, Plus, Plug, RefreshCw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { ItemWrapper, MenuRow, SliderItem, SwitchItem } from "@/components/ui/settingItem.jsx";
-import { AI_CONTEXT_OPTIONS, officialModelLimits } from "@/toolbox/ai-context.mjs";
+import { AI_CONTEXT_OPTIONS, AI_REASONING_EFFORT_OPTIONS, normalizeAiReasoningEffort, officialModelLimits } from "@/toolbox/ai-context.mjs";
 import { editProfileField, newAiProfile, profilesFromSettings, removeProfile, saveProfile, validateProfileLimits } from "@/toolbox/ai-profiles.mjs";
 import { assertAiUrl, listAiModels } from "@/toolbox/ai-network.js";
 import { AI_API_PROTOCOL_OPTIONS, normalizeAiApiProtocol } from "@/toolbox/ai-protocol.mjs";
@@ -26,6 +26,7 @@ function Result({ result }) {
 
 const selectedId = keys => keys.currentKey ?? [...keys][0];
 const protocolLabel = value => AI_API_PROTOCOL_OPTIONS.find(option => option.value === value)?.label;
+const reasoningLabel = value => AI_REASONING_EFFORT_OPTIONS.find(option => option.value === value)?.label ?? AI_REASONING_EFFORT_OPTIONS[0].label;
 
 // Normalized profiles are flat. Avoid serializing the prompt and key on each edit.
 function sameProfile(a, b) {
@@ -119,6 +120,21 @@ const ProtocolRow = memo(function ProtocolRow({ protocol, saving, change }) {
       {AI_API_PROTOCOL_OPTIONS.map(({ value, label }) => <Dropdown.Item id={value} key={value} textValue={label} isDisabled={saving}>
         <Dropdown.ItemIndicator /><Label>{label}</Label>
         <Description>{value === "responses" ? "/responses" : "/chat/completions"}</Description>
+      </Dropdown.Item>)}
+    </MenuRow>
+  );
+});
+
+const ReasoningEffortRow = memo(function ReasoningEffortRow({ effort, saving, change }) {
+  const current = normalizeAiReasoningEffort(effort);
+  return (
+    <MenuRow label="思考强度"
+      description="控制推理模型的思考深度；选择默认时不发送该参数"
+      value={reasoningLabel(current)}
+      ariaLabel="思考强度" selectedKeys={new Set([current])} disallowEmptySelection
+      onSelectionChange={keys => change("aiReasoningEffort", normalizeAiReasoningEffort(selectedId(keys)))}>
+      {AI_REASONING_EFFORT_OPTIONS.map(({ value, label }) => <Dropdown.Item id={value} key={value} textValue={label} isDisabled={saving}>
+        <Dropdown.ItemIndicator /><Label>{label}</Label>
       </Dropdown.Item>)}
     </MenuRow>
   );
@@ -366,6 +382,7 @@ export default function AI({ visible = true }) {
         </div>
         <LimitRow value={draft.aiContextWindow} reported={draft.aiModelContext} official={official.context} change={change} saving={saving} />
         <LimitRow output value={draft.aiOutputLimit} reported={draft.aiModelOutput} official={official.output} change={change} saving={saving} />
+        <ReasoningEffortRow effort={draft.aiReasoningEffort} saving={saving} change={change} />
         <PromptEditor prompt={draft.aiPrompt} saving={saving} change={change} />
         <div className="nf-field-row nf-ai-actions">
           <p className="nf-ai-caption">测试使用当前输入，可能消耗少量额度。</p>

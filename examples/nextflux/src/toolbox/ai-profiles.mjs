@@ -1,4 +1,4 @@
-import { boardInputPolicy, normalizeAiLimits, resolveAiOutputLimit } from "./ai-context.mjs";
+import { boardInputPolicy, normalizeAiLimits, normalizeAiReasoningEffort, resolveAiOutputLimit } from "./ai-context.mjs";
 import { normalizeAiApiProtocol } from "./ai-protocol.mjs";
 import { resolveSummaryPrompt } from "./summary-prompt.mjs";
 
@@ -8,6 +8,7 @@ export function modelFields(value = {}) {
     aiBaseUrl: typeof value.aiBaseUrl === "string" ? value.aiBaseUrl : "https://api.openai.com/v1",
     aiModel: typeof value.aiModel === "string" ? value.aiModel : "gpt-4o-mini",
     aiApiProtocol: normalizeAiApiProtocol(value.aiApiProtocol),
+    aiReasoningEffort: normalizeAiReasoningEffort(value.aiReasoningEffort),
     ...normalizeAiLimits(value),
     aiPrompt: typeof value.aiPrompt === "string" ? resolveSummaryPrompt(value.aiPrompt) : resolveSummaryPrompt(),
   };

@@ -84,7 +84,7 @@ function clearTodayDigest() {
   if (!board.get().historical) digest.set(todayDigest);
 }
 
-const providerKey = (s) => JSON.stringify([s.aiBaseUrl, s.aiModel, s.aiApiProtocol || "chat-completions"]);
+const providerKey = (s) => JSON.stringify([s.aiBaseUrl, s.aiModel, s.aiApiProtocol || "chat-completions", s.aiReasoningEffort || "auto"]);
 export function canResumeBoard(manual, configuration = settingsState.get(), filter = articleFilter()) {
   return manual?.day === startOfDay().getTime() && manual.filter === filter
     && (manual.done || manual.checkpoint?.done || manual.provider === providerKey(configuration));

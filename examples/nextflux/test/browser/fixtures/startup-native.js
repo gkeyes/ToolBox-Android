@@ -55,7 +55,7 @@ export const UPDATED_AI_SECRET = "startup-regression-updated-ai-secret";
 export const SPEECH_SECRET = "startup-regression-speech-secret";
 
 export async function installNativeBoundary(page, {
-  denySecure = false, failAuthRead = false, url = PRODUCTION_URL, simulateBackground = false,
+  denySecure = false, failAuthRead = false, url = PRODUCTION_URL, simulateBackground = false, enableRecords = false,
   auth = null, cacheRoot = null, cacheEntries = [], settings = STORED_SETTINGS, persistStorage = false,
 } = {}) {
   const allowedOrigin = new URL(url).origin;
@@ -66,7 +66,7 @@ export async function installNativeBoundary(page, {
       await route.abort("blockedbyclient");
     }
   });
-  await page.addInitScript(({ denySecure, failAuthRead, storedSettings, storedTheme, storedCategoryExpanded, aiSecret, speechSecret, auth, cacheRoot, cacheEntries, persistStorage, simulateBackground }) => {
+  await page.addInitScript(({ denySecure, failAuthRead, storedSettings, storedTheme, storedCategoryExpanded, aiSecret, speechSecret, auth, cacheRoot, cacheEntries, persistStorage, simulateBackground, enableRecords }) => {
     const preferences = {
       settings: JSON.stringify(storedSettings),
       theme: JSON.stringify(storedTheme),
@@ -209,6 +209,203 @@ export async function installNativeBoundary(page, {
         },
       },
     };
+    if (enableRecords) {
+      const recordsDurableKey = "nextflux-test-native-records";
+      const cols = new Map();
+      const colMap = (name) => {
+        if (!cols.has(name)) cols.set(name, new Map());
+        return cols.get(name);
+      };
+      if (persistStorage && sessionStorage.getItem(recordsDurableKey)) {
+        for (const [colName, entries] of JSON.parse(sessionStorage.getItem(recordsDurableKey))) {
+          cols.set(colName, new Map(entries));
+        }
+      }
+      const persistRecords = () => {
+        if (persistStorage) {
+          sessionStorage.setItem(recordsDurableKey, JSON.stringify([...cols.entries()].map(([k, m]) => [k, [...m.entries()]])));
+        }
+      };
+      const compareRows = (a, b, sortBy, descending) => {
+        const field = sortBy === "secondary" ? "sortSecondary" : "sortPrimary";
+        const left = a[field] ?? "";
+        const right = b[field] ?? "";
+        let cmp = left < right ? -1 : left > right ? 1 : 0;
+        if (cmp === 0) {
+          const numA = Number.parseInt(a.id, 10);
+          const numB = Number.parseInt(b.id, 10);
+          cmp = (Number.isFinite(numA) ? numA : 0) - (Number.isFinite(numB) ? numB : 0);
+          if (cmp === 0) cmp = a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+        }
+        return descending ? -cmp : cmp;
+      };
+      const computeHidden = (rows, mode) => {
+        if (!mode || mode === "none" || rows.length < 2) return new Set();
+        const check1 = mode === "key1" || mode === "either";
+        const check2 = mode === "key2" || mode === "either";
+        const seen1 = new Set();
+        const seen2 = new Set();
+        const hidden = new Set();
+        for (const row of rows) {
+          const k1 = check1 ? row.dedupeKey1 : "";
+          const k2 = check2 ? row.dedupeKey2 : "";
+          if ((k1 && seen1.has(k1)) || (k2 && seen2.has(k2))) hidden.add(row.id);
+          else {
+            if (k1) seen1.add(k1);
+            if (k2) seen2.add(k2);
+          }
+        }
+        return hidden;
+      };
+      const toWire = (row) => ({
+        id: row.id, groupKey: row.groupKey, tag1: row.tag1, tag2: row.tag2,
+        sortPrimary: row.sortPrimary, sortSecondary: row.sortSecondary,
+        value: copy(row.value), updatedAt: row.updatedAt,
+      });
+      window.__startupNative.recordsSnapshot = () =>
+        Object.fromEntries([...cols.entries()].map(([k, m]) => [k, m.size]));
+      window.ToolBox.storage.records = {
+        async get({ collection, ids }) {
+          reads.push(`records.get:${collection}:${ids.length}`);
+          const map = colMap(collection);
+          return ids.map((id) => map.get(String(id))).filter(Boolean).map(toWire);
+        },
+        async put({ collection, items }) {
+          writes.push({ operation: "records.put", key: `${collection}:${items.length}` });
+          const map = colMap(collection);
+          const now = Date.now();
+          for (const item of items) {
+            map.set(String(item.id), {
+              id: String(item.id), groupKey: item.groupKey ?? "",
+              tag1: item.tag1 ?? "", tag2: item.tag2 ?? "",
+              sortPrimary: item.sortPrimary ?? "", sortSecondary: item.sortSecondary ?? "",
+              searchText: item.searchText ?? "", dedupeKey1: item.dedupeKey1 ?? "",
+              dedupeKey2: item.dedupeKey2 ?? "", value: copy(item.value), updatedAt: now,
+            });
+          }
+          persistRecords();
+        },
+        async patch({ collection, patches }) {
+          writes.push({ operation: "records.patch", key: `${collection}:${patches.length}` });
+          const map = colMap(collection);
+          const now = Date.now();
+          const updated = [];
+          for (const patch of patches) {
+            const cur = map.get(String(patch.id));
+            if (!cur) continue;
+            const next = {
+              ...cur,
+              ...(patch.groupKey !== undefined ? { groupKey: patch.groupKey } : {}),
+              ...(patch.tag1 !== undefined ? { tag1: patch.tag1 } : {}),
+              ...(patch.tag2 !== undefined ? { tag2: patch.tag2 } : {}),
+              ...(patch.sortPrimary !== undefined ? { sortPrimary: patch.sortPrimary } : {}),
+              ...(patch.sortSecondary !== undefined ? { sortSecondary: patch.sortSecondary } : {}),
+              ...(patch.searchText !== undefined ? { searchText: patch.searchText } : {}),
+              ...(patch.dedupeKey1 !== undefined ? { dedupeKey1: patch.dedupeKey1 } : {}),
+              ...(patch.dedupeKey2 !== undefined ? { dedupeKey2: patch.dedupeKey2 } : {}),
+              ...(patch.value !== undefined ? { value: copy(patch.value) } : {}),
+              updatedAt: now,
+            };
+            map.set(next.id, next);
+            updated.push(toWire(next));
+          }
+          persistRecords();
+          return updated;
+        },
+        async delete({ collection, ids, groupKeys, tag1, tag2, all }) {
+          writes.push({ operation: "records.delete", key: collection });
+          const map = colMap(collection);
+          let deleted = 0;
+          if (all) { deleted = map.size; map.clear(); persistRecords(); return { deleted }; }
+          const idSet = ids ? new Set(ids.map(String)) : null;
+          const groupSet = groupKeys ? new Set(groupKeys.map(String)) : null;
+          for (const [id, row] of [...map.entries()]) {
+            if (idSet && !idSet.has(id)) continue;
+            if (groupSet && !groupSet.has(row.groupKey)) continue;
+            if (tag1 !== undefined && row.tag1 !== tag1) continue;
+            if (tag2 !== undefined && row.tag2 !== tag2) continue;
+            map.delete(id);
+            deleted += 1;
+          }
+          persistRecords();
+          return { deleted };
+        },
+        async query(req) {
+          reads.push(`records.query:${req.collection}`);
+          const map = colMap(req.collection);
+          const sortBy = req.sortBy ?? "primary";
+          const descending = req.descending ?? true;
+          const sortCol = sortBy === "secondary" ? "sortSecondary" : "sortPrimary";
+          const allRows = [...map.values()].sort((a, b) => compareRows(a, b, sortBy, descending));
+          let hidden = new Set();
+          if (req.dedupe && req.dedupe !== "none") {
+            const scopeGroups = req.dedupeGroupKeys ?? req.groupKeys;
+            const scopeGroupSet = scopeGroups ? new Set(scopeGroups.map(String)) : null;
+            const scopeRows = allRows.filter((row) =>
+              (!scopeGroupSet || scopeGroupSet.has(row.groupKey)) &&
+              (req.tag1Not === undefined || row.tag1 !== req.tag1Not) &&
+              (req.dedupeTag2Only === undefined || row.tag2 === req.dedupeTag2Only));
+            hidden = computeHidden(scopeRows, req.dedupe);
+          }
+          const idSet = req.ids ? new Set(req.ids.map(String)) : null;
+          const groupSet = req.groupKeys ? new Set(req.groupKeys.map(String)) : null;
+          const needle = req.search ? req.search.trim().toLowerCase() : null;
+          const matching = allRows.filter((row) => {
+            if (hidden.has(row.id)) return false;
+            if (idSet && !idSet.has(row.id)) return false;
+            if (groupSet && !groupSet.has(row.groupKey)) return false;
+            if (req.tag1 !== undefined && row.tag1 !== req.tag1) return false;
+            if (req.tag1Not !== undefined && row.tag1 === req.tag1Not) return false;
+            if (req.tag2 !== undefined && row.tag2 !== req.tag2) return false;
+            if (needle && !row.searchText.includes(needle)) return false;
+            if (req.sortMin !== undefined && row[sortCol] < req.sortMin) return false;
+            if (req.sortMax !== undefined && row[sortCol] > req.sortMax) return false;
+            return true;
+          });
+          const total = matching.length;
+          const offset = req.offset ?? 0;
+          const limit = req.limit ?? 50;
+          const slice = matching.slice(offset, offset + limit);
+          return {
+            items: req.idsOnly ? [] : slice.map(toWire),
+            ids: slice.map((row) => row.id),
+            total,
+            hasMore: offset + slice.length < total,
+          };
+        },
+        async counts(req) {
+          reads.push(`records.counts:${req.collection}`);
+          const map = colMap(req.collection);
+          const sortBy = req.sortBy ?? "primary";
+          const descending = req.descending ?? true;
+          const allRows = [...map.values()].sort((a, b) => compareRows(a, b, sortBy, descending));
+          const scopeGroups = req.dedupeGroupKeys ?? req.groupKeys;
+          const scopeGroupSet = scopeGroups ? new Set(scopeGroups.map(String)) : null;
+          const scopeRows = allRows.filter((row) =>
+            (!scopeGroupSet || scopeGroupSet.has(row.groupKey)) &&
+            (req.tag1Not === undefined || row.tag1 !== req.tag1Not) &&
+            (req.tag2 === undefined || row.tag2 === req.tag2));
+          const hidden = computeHidden(scopeRows, req.dedupe);
+          const targetGroups = req.groupKeys ? new Set(req.groupKeys.map(String)) : null;
+          const byGroup = {};
+          let total = 0;
+          for (const row of scopeRows) {
+            if (hidden.has(row.id)) continue;
+            if (targetGroups && !targetGroups.has(row.groupKey)) continue;
+            if (req.tag1 !== undefined && row.tag1 !== req.tag1) continue;
+            byGroup[row.groupKey] = (byGroup[row.groupKey] || 0) + 1;
+            total += 1;
+          }
+          return { byGroup, total };
+        },
+        async clear(collection) {
+          writes.push({ operation: "records.clear", key: collection ?? "*" });
+          if (collection) cols.delete(collection);
+          else cols.clear();
+          persistRecords();
+        },
+      };
+    }
     if (simulateBackground) {
       const events = window.__startupNative.events = [];
       let session;
@@ -222,7 +419,7 @@ export async function installNativeBoundary(page, {
       window.ToolBox.notifications = { post: async (...args) => { events.push(["notice", ...args]); } };
     }
   }, {
-    denySecure, failAuthRead, storedSettings: settings, simulateBackground,
+    denySecure, failAuthRead, storedSettings: settings, simulateBackground, enableRecords,
     storedTheme: STORED_THEME, storedCategoryExpanded: STORED_CATEGORY_EXPANDED,
     aiSecret: AI_SECRET, speechSecret: SPEECH_SECRET, auth, cacheRoot, cacheEntries, persistStorage,
   });
