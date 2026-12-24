@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { runtimeForeground } from "./foreground.js";
 import { SERVER_URL } from "./network.js";
 import { createImageCache } from "./imageCache.js";
 import { createMediaTransport } from "./mediaTransport.js";
@@ -7,6 +8,7 @@ import { imageDimensions } from "./imageDimensions.js";
 const RASTER_MIME = /^image\//i;
 const transport = createMediaTransport();
 const images = createImageCache({
+  foreground: runtimeForeground,
   load: (url, check, signal) => transport.load(url, {
     accept: "image/*",
     mime: RASTER_MIME, check, signal,

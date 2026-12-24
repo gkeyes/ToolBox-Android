@@ -12,6 +12,17 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RuntimeNetworkBudgetTest {
+    @Test
+    fun responseBudgetMatchesUtf8WithoutAllocatingAnotherPayload() {
+        val samples = listOf("", "a".repeat(256 * 1024), "汉字</p>😀", "\uD800x\uDC00", "\uD800\uD800\uDC00",
+            (0..0xffff).map { it.toChar() }.joinToString(""))
+        for (sample in samples) {
+            val response = EncodedRuntimeResponse(sample)
+            assertEquals(sample.toByteArray(Charsets.UTF_8).size, response.utf8Bytes)
+            assertEquals(sample.replace("</", "<\\/").toByteArray(Charsets.UTF_8).size.toLong(), response.streamUpperBoundBytes)
+        }
+    }
+
     private val identity = RuntimeSessionIdentity("com.example.network", 1, "generation", "0.8.0", "nonce",
         "https://network.toolbox.invalid/", setOf("network"))
     private var granted = true

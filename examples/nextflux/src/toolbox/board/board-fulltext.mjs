@@ -94,16 +94,27 @@ export function createBoardFullTextReader({
   fetchFullText,
   timeoutMs = FULLTEXT_TIMEOUT_MS,
   maxCache = 200,
+  maxCacheBytes = 4 * 1024 * 1024,
 } = {}) {
   const cache = new Map();
 
+  // Budget retained UTF-16 text, never the result returned to the caller.
+  let retained = 0;
+  function remove(key) {
+    const previous = cache.get(key);
+    if (!previous) return;
+    retained -= previous.bytes;
+    cache.delete(key);
+  }
   const remember = (key, entry) => {
-    if (cache.has(key)) cache.delete(key);
-    cache.set(key, entry);
-    if (cache.size > maxCache) {
-      const oldest = cache.keys().next().value;
-      cache.delete(oldest);
+    remove(key);
+    const bytes = 2 * (key.length + entry.text.length);
+    if (bytes > maxCacheBytes || maxCache <= 0) return;
+    while (cache.size && (cache.size >= maxCache || retained + bytes > maxCacheBytes)) {
+      remove(cache.keys().next().value);
     }
+    cache.set(key, { ...entry, bytes });
+    retained += bytes;
   };
 
   async function readDetailed(article, limit = Infinity, { signal, fetch = true } = {}) {
@@ -113,6 +124,8 @@ export function createBoardFullTextReader({
     const cacheKey = `${article.id}|${article.url || ""}`;
     const memo = cache.get(cacheKey);
     if (memo && (!fetch || memo.attemptedFetch || !needsFullText(memo.text))) {
+      cache.delete(cacheKey);
+      cache.set(cacheKey, memo);
       return { text: sliceLimit(memo.text, limit), source: memo.source };
     }
 
@@ -166,6 +179,7 @@ export function createBoardFullTextReader({
     },
     clear() {
       cache.clear();
+      retained = 0;
     },
   };
 }

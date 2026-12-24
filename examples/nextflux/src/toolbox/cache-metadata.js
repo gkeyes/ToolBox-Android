@@ -10,7 +10,7 @@ export const currentArticleMetadata = (row) => row?.metadataVersion === ARTICLE_
 // Keep the list's cleanTitle/extractTextFromHtml semantics without creating DOM nodes.
 const OMIT_TEXT = new Set(["script", "style", "iframe", "object", "embed", "svg", "math", "template"]);
 const OMIT_IMAGES = new Set(["script", "style", "iframe", "template"]);
-const WHITESPACE = /\s/;
+const WHITESPACE = /\s+/g;
 const PREVIEW_LENGTH = 300;
 
 export function cachedBodyText(html, limit) {
@@ -18,7 +18,27 @@ export function cachedBodyText(html, limit) {
 }
 
 function parseMetadata(html, textLimit, findImage = false, baseUrl) {
-  let text = "";
+  // Flatten once. Character-by-character concatenation otherwise leaves a
+  // chain of cons strings alive for every preview in the worker index.
+  const parts = [""];
+  let length = 0;
+  // Work in bounded chunks even for full articles with many short words.
+  const chunks = [];
+  function append(value, start, end) {
+    if (end <= start || length >= textLimit) return;
+    if (pendingSpace) {
+      parts.push(" ");
+      pendingSpace = false;
+      if (++length >= textLimit) return;
+    }
+    const stop = Math.min(end, start + textLimit - length);
+    parts.push(value.slice(start, stop));
+    length += stop - start;
+    if (parts.length >= 1024) {
+      chunks.push(parts.join(""));
+      parts.length = 1;
+    }
+  }
   let pendingSpace = false;
   let omittedTextDepth = 0;
   let omittedImageDepth = 0;
@@ -41,28 +61,30 @@ function parseMetadata(html, textLimit, findImage = false, baseUrl) {
       if (OMIT_IMAGES.has(name)) omittedImageDepth -= 1;
     },
     ontext(value) {
-      if (omittedTextDepth || text.length >= textLimit) return;
-      // Parser text callbacks may split entities and whitespace arbitrarily. Keep
-      // whitespace pending until real text follows, just like replace(/\s+/g, " ").trim().
-      // A bounded preview never retains a second copy of the complete article body.
-      for (let index = 0; index < value.length && text.length < textLimit; index += 1) {
-        const character = value[index];
-        if (WHITESPACE.test(character)) {
-          pendingSpace = text.length > 0;
-          continue;
+      if (omittedTextDepth || length >= textLimit) return;
+      // Limit each search to the remaining preview when a text node is huge.
+      // Entity callbacks may split words or whitespace across multiple calls.
+      let start = 0;
+      while (start < value.length && length < textLimit) {
+        const end = Math.min(value.length, start + Math.max(512, textLimit - length));
+        const block = value.slice(start, end);
+        WHITESPACE.lastIndex = 0;
+        let cursor = 0;
+        let match;
+        while (length < textLimit && (match = WHITESPACE.exec(block))) {
+          append(block, cursor, match.index);
+          pendingSpace = length > 0;
+          cursor = WHITESPACE.lastIndex;
         }
-        if (pendingSpace) {
-          text += " ";
-          pendingSpace = false;
-          if (text.length >= textLimit) break;
-        }
-        text += character;
+        append(block, cursor, block.length);
+        start = end;
       }
     },
   }, { xmlMode: false, decodeEntities: true });
 
   parser.end(html ? String(html) : "");
-  return { text, imageSources };
+  const tail = parts.join("");
+  return { text: chunks.length ? [...chunks, tail].join("") : tail, imageSources };
 }
 
 /**

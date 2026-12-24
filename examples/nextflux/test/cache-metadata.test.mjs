@@ -78,3 +78,12 @@ test("a tracker in data-src never becomes the cover beside a real src (recheck-1
   assert.equal(result.coverUrl, "https://www.dw.com/2026/real.jpg");
   assert.ok(!result.coverSources.some((source) => source.includes("pixel.gif")));
 });
+
+test("bounded preview and full text retain identical whitespace and entity semantics across chunk boundaries", async () => {
+  const { cachedBodyText } = await import("../src/toolbox/cache-metadata.js");
+  const html = "x".repeat(299) + " ".repeat(20000) + "<b>😀</b>&amp;" + " 字  a\n".repeat(6000);
+  const expected = "x".repeat(299) + " 😀&" + " 字 a".repeat(6000);
+  assert.equal(deriveArticleMetadata({ content: html }).previewText, expected.slice(0, 300));
+  assert.equal(cachedBodyText(html, Infinity), expected);
+  for (const n of [0, 1, 299, 300, 301, 302, 303, 512, 4096]) assert.equal(cachedBodyText(html, n), expected.slice(0, n));
+});

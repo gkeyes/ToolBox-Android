@@ -507,7 +507,29 @@ internal inline fun enforceRuntimeResponseLimit(
 }
 
 internal class EncodedRuntimeResponse(val text: String) {
-    val utf8Bytes: Int = text.toByteArray(Charsets.UTF_8).size
+    // Count directly on the wire string. Encoding the entire reply just to
+    // measure it used to allocate a second payload for every storage/media RPC.
+    val utf8Bytes: Int = wireSize(text)
+
+    private fun wireSize(value: String): Int {
+        var bytes = value.length.toLong()
+        var index = 0
+        while (index < value.length) {
+            val ch = value[index++]
+            when {
+                ch.code < 0x80 -> continue
+                ch.code < 0x800 -> bytes++
+                ch.code !in 0xD800..0xDFFF -> bytes += 2
+                ch.isHighSurrogate() && index < value.length && value[index].isLowSurrogate() -> {
+                    index++
+                    bytes += 2
+                }
+                // JVM UTF-8 replaces an unpaired surrogate with one '?' byte.
+            }
+        }
+        return Math.toIntExact(bytes)
+    }
+
     // Preserve the stream gate's existing conservative </ escaping budget without another string.
     val streamUpperBoundBytes: Long
         get() = utf8Bytes.toLong() + text.indices.count { index ->

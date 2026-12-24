@@ -433,3 +433,21 @@ test("boardViewMode preference loads from and persists to host-backed storage", 
   assert.equal(writes.length, 1);
   assert.equal(getPreference("boardViewMode"), "brief");
 });
+
+test("board body cache bounds retained text by bytes and promotes recent reads without truncating results", async () => {
+  const reads = [];
+  const reader = createBoardFullTextReader({
+    maxCacheBytes: 2100,
+    getCached: async ({ id }) => {
+      reads.push(id);
+      return { id, content: "文".repeat(id === 4 ? 2000 : 500) };
+    },
+  });
+  for (const id of [1, 2, 1, 3, 4, 1, 2, 4]) {
+    assert.equal((await reader.read({ id })).length, id === 4 ? 2000 : 500);
+  }
+  assert.deepEqual(reads, [1, 2, 3, 4, 2, 4]);
+  reader.clear();
+  await reader.read({ id: 2 });
+  assert.equal(reads.length, 7);
+});

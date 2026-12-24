@@ -3,6 +3,7 @@ const cancelled = () => Object.assign(new Error("图片加载已取消。"), { c
 // Only disposable image Blobs live here; article records never enter this cache.
 export function createImageCache({
   load,
+  foreground,
   maxIdle = 12,
   maxIdleBytes = 8 * 1024 * 1024,
   idleMs = 30000,
@@ -60,6 +61,14 @@ export function createImageCache({
     scheduleExpiry();
   }
 
+  // The app-wide cache lives as long as the runtime. Hidden WebViews may
+  // suspend expiry timers; only revoke URLs without an active viewer.
+  function evictIdle() {
+    for (const entry of idle.keys()) forget(entry);
+    scheduleExpiry();
+  }
+  foreground?.listen((visible) => { if (!visible) evictIdle(); });
+
   async function start(entry) {
     const check = () => {
       if (entry.epoch !== epoch || entry.invalidated || !entry.references) throw cancelled();
@@ -99,7 +108,7 @@ export function createImageCache({
         released = true;
         entry.references -= 1;
         if (entry.references) return;
-        if (entry.invalidated || !entry.blobUrl) forget(entry);
+        if (entry.invalidated || !entry.blobUrl || foreground?.get() === false) forget(entry);
         else {
           idle.set(entry, now());
           trimIdle();
@@ -128,10 +137,7 @@ export function createImageCache({
       }
       return lease(entry);
     },
-    evictIdle() {
-      for (const entry of idle.keys()) forget(entry);
-      scheduleExpiry();
-    },
+    evictIdle,
     clear() {
       epoch += 1;
       // Account teardown invalidates every lease, including late native replies.
