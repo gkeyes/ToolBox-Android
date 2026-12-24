@@ -15,12 +15,20 @@ const images = createImageCache({
   }),
 });
 
-export function setImageCachePerformanceMode(enabled) {
-  if (enabled) {
+export function setImageCachePerformanceTier(tier) {
+  if (tier === "extreme") {
+    images.setLimits({ maxIdle: 1, maxIdleBytes: 512 * 1024, idleMs: 1500 });
+  } else if (tier === "light") {
     images.setLimits({ maxIdle: 3, maxIdleBytes: 1.5 * 1024 * 1024, idleMs: 4000 });
+  } else if (tier === "frosted") {
+    images.setLimits({ maxIdle: 6, maxIdleBytes: 3 * 1024 * 1024, idleMs: 10000 });
   } else {
     images.setLimits({ maxIdle: 8, maxIdleBytes: 4 * 1024 * 1024, idleMs: 15000 });
   }
+}
+
+export function setImageCachePerformanceMode(enabled) {
+  setImageCachePerformanceTier(enabled ? "light" : "full");
 }
 const SHARE_IMAGE_BYTES = 32 * 1024 * 1024;
 const SHARE_IMAGE_MIME = /^image\/(?:jpeg|png|gif|webp)$/i;

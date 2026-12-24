@@ -16,6 +16,29 @@ value class BundleLocator(val value: String) {
 enum class SecurityProfile { STRICT, COMPAT }
 enum class ThemeMode { SYSTEM, LIGHT, DARK, MONET_SYSTEM, MONET_LIGHT, MONET_DARK }
 enum class ThemeStyle { MIUIX, LIQUID_GLASS }
+enum class PerformanceTier(val wireValue: String) {
+    /** Full iOS 26 liquid refraction, live blur, and motion. */
+    FULL("full"),
+    /** Classic frosted glass: live blur and highlight rims without refraction lenses. */
+    FROSTED("frosted"),
+    /** Low-power solid surfaces: disables live blur, refraction, and decorative motion. */
+    LIGHT("light"),
+    /** Extreme memory saving: flat solid surfaces, no shadows/transitions, aggressive trimming. */
+    EXTREME("extreme"),
+    ;
+
+    val isLowPower: Boolean get() = this == LIGHT || this == EXTREME
+    val isExtreme: Boolean get() = this == EXTREME
+
+    companion object {
+        fun fromWire(value: String?): PerformanceTier? =
+            value?.let { raw ->
+                entries.firstOrNull {
+                    it.wireValue.equals(raw, ignoreCase = true) || it.name.equals(raw, ignoreCase = true)
+                }
+            }
+    }
+}
 enum class InstallTransactionState { PREPARING, COMMITTING, COMPLETED, FAILED }
 enum class TaskState { QUEUED, RUNNING, COMPLETED, CANCELLED }
 enum class RunOutcome { SUCCEEDED, FAILED, CANCELLED }
@@ -145,9 +168,11 @@ data class HostSettings(
     val backgroundEnabled: Boolean = true,
     val themeStyle: ThemeStyle = ThemeStyle.LIQUID_GLASS,
     val reduceTransparency: Boolean = false,
-    val performanceMode: Boolean = false,
+    val performanceTier: PerformanceTier = PerformanceTier.FULL,
     val catalogLayout: CatalogLayout = CatalogLayout(),
-)
+) {
+    val performanceMode: Boolean get() = performanceTier.isLowPower
+}
 
 internal fun String.isValidTransactionId(): Boolean =
     isNotBlank()

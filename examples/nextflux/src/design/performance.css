@@ -1,11 +1,42 @@
 /*
- * Performance Mode: strips GPU-heavy backdrop blurs, SVG edge refraction,
- * multi-layer glass shadows and decorative transitions while keeping full
- * contrast, touch targets and layout geometry intact.
- *
- * Scoped strictly under html[data-nf-perf="true"] so default Liquid Glass
- * rendering is byte-for-byte unchanged when Performance Mode is off.
+ * 4-Tier Performance & Material Modes:
+ * - full (default): untouched Liquid Glass (edge SVG refraction + blur + motion).
+ * - frosted: classic frosted glass — keeps translucent blur and specular rims,
+ *   drops the heavy SVG feDisplacementMap lens and double-pass filter chain.
+ * - light (data-nf-perf="true"): strips all backdrop-filter blurs, refraction,
+ *   and decorative motion, replacing glass chrome with crisp solid surfaces.
+ * - extreme (data-nf-perf="true" + data-nf-perf-tier="extreme"): builds on light
+ *   by removing remaining shadows, transitions, and decorative animations.
  */
+
+/* Tier 1 — Classic Frosted Glass (no SVG displacement lens, single-pass blur). */
+html[data-nf-perf-tier="frosted"] {
+  --nf-glass-filter: blur(10px) saturate(160%) brightness(1.04);
+}
+
+html[data-nf-perf-tier="frosted"] .article-list-header > [data-sidebar="trigger"]::before,
+html[data-nf-perf-tier="frosted"] .article-list-inline-tabs .tabs__list::before,
+html[data-nf-perf-tier="frosted"] .article-list-scoped-tabs .tabs__list::before,
+html[data-nf-perf-tier="frosted"] .article-list-actions::before,
+html[data-nf-perf-tier="frosted"] .article-list-indicator::before,
+html[data-nf-perf-tier="frosted"] .action-buttons .reader-topbar-row .nextflux-close-button::before,
+html[data-nf-perf-tier="frosted"] .nextflux-gallery-share-button::before {
+  -webkit-backdrop-filter: var(--nf-glass-filter);
+  backdrop-filter: var(--nf-glass-filter);
+}
+
+html[data-nf-perf-tier="frosted"] .action-buttons .reader-dock::before,
+html[data-nf-perf-tier="frosted"] .action-buttons .reader-speech-slot:has(.nextflux-speech-bar)::before {
+  -webkit-backdrop-filter: blur(12px) saturate(160%) brightness(1.04);
+  backdrop-filter: blur(12px) saturate(160%) brightness(1.04);
+}
+
+html[data-nf-perf-tier="frosted"] .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button)::before {
+  -webkit-backdrop-filter: blur(8px) saturate(160%) brightness(1.04);
+  backdrop-filter: blur(8px) saturate(160%) brightness(1.04);
+}
+
+/* Tier 2 & Tier 3 — Solid high-contrast surfaces, zero real-time blur. */
 html[data-nf-perf="true"] {
   --nf-lens: none;
   --nf-glass-filter: none;
@@ -63,4 +94,33 @@ html[data-nf-perf="true"] .nextflux-context-scrim {
 html[data-nf-perf="true"] .nextflux-gallery-share-button,
 html[data-nf-perf="true"] .PhotoView-Slider__BannerRight > .PhotoView-Slider__toolbarIcon {
   background: rgb(28 28 30 / 0.88) !important;
+}
+
+/* Tier 3 — Extreme Memory Saving: zero drop shadows, zero decorative transitions. */
+html[data-nf-perf-tier="extreme"] {
+  --nf-glass-drop: none;
+  --nf-btn-drop: none;
+  --nf-menu-drop: none;
+  --shadow-custom-md: none;
+}
+
+html[data-nf-perf-tier="extreme"] *:not(.ds-spinner, .animate-spin),
+html[data-nf-perf-tier="extreme"] *::before,
+html[data-nf-perf-tier="extreme"] *::after {
+  transition-duration: 0ms !important;
+  animation-duration: 0ms !important;
+  animation-delay: 0ms !important;
+  scroll-behavior: auto !important;
+}
+
+html[data-nf-perf-tier="extreme"] .nextflux-modal-surface,
+html[data-nf-perf-tier="extreme"] .modal__dialog,
+html[data-nf-perf-tier="extreme"] .alert-dialog__dialog,
+html[data-nf-perf-tier="extreme"] .dropdown__popover,
+html[data-nf-perf-tier="extreme"] .popover,
+html[data-nf-perf-tier="extreme"] .toolbox-link-dialog,
+html[data-nf-perf-tier="extreme"] .nf-title-filter-toast,
+html[data-nf-perf-tier="extreme"] .nextflux-summary-dialog .nextflux-speech-bar,
+html[data-nf-perf-tier="extreme"] [data-sonner-toaster] [data-sonner-toast].nextflux-toast {
+  box-shadow: 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.28)) !important;
 }

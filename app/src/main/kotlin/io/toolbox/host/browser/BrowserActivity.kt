@@ -126,7 +126,7 @@ class BrowserActivity : ComponentActivity() {
                 mode = appearance.themeMode,
                 style = appearance.themeStyle,
                 reduceTransparency = appearance.reduceTransparency,
-                performanceMode = appearance.performanceMode,
+                performanceTier = appearance.performanceTier,
             ) {
                 BackHandler { goBack() }
                 Box(Modifier.fillMaxSize()) {

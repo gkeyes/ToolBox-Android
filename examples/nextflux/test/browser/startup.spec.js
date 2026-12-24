@@ -1817,3 +1817,58 @@ test("expanded category lifts only the header and disclosure without cloning fee
   await expect(page.locator('a[href^="#/feed/"]')).toHaveCount(0);
   await expect(page.locator(".nextflux-context-menu,.nextflux-context-lift,.nextflux-context-scrim")).toHaveCount(0);
 });
+
+test("4-tier performance mode syncs live from host and allows local override", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  await installNativeBoundary(page, {
+    auth: { serverUrl: "https://miniflux.xiaochen.win", username: "perf", userId: 7, token: "fixture", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0" },
+  });
+  await page.goto(`${PRODUCTION_URL}#/`);
+  const trigger = page.locator('.article-list-header > [data-sidebar="trigger"]');
+  await expect(trigger).toBeVisible();
+
+  const inspect = () => page.evaluate(() => {
+    const el = document.querySelector('.article-list-header > [data-sidebar="trigger"]');
+    const before = getComputedStyle(el, "::before");
+    const svgFilters = document.querySelectorAll('svg[data-nf-lens] filter').length;
+    return {
+      tier: document.documentElement.dataset.nfPerfTier ?? null,
+      perf: document.documentElement.dataset.nfPerf ?? null,
+      reduceMotion: document.documentElement.dataset.reduceMotion ?? null,
+      backdrop: before.backdropFilter || before.webkitBackdropFilter || "",
+      inlineLens: el.style.getPropertyValue("--nf-lens") || "",
+      transitionDuration: getComputedStyle(el).transitionDuration,
+      svgFilters,
+    };
+  });
+
+  // Tier 0 (full): default liquid glass, no perf attributes.
+  const full = await inspect();
+  expect(full.tier).toBeNull();
+  expect(full.perf).toBeNull();
+
+  // Tier 1 (frosted): real CSS blur kept, SVG lens cleared and zero filter nodes retained.
+  await page.evaluate(() => window.__startupNative.setRuntime(true, false, { performanceTier: "frosted", performanceMode: false }));
+  await expect.poll(inspect).toMatchObject({ tier: "frosted", perf: null, inlineLens: "", svgFilters: 0 });
+  const frosted = await inspect();
+  expect(frosted.backdrop).toContain("blur(");
+  expect(frosted.backdrop).not.toContain("url(");
+
+  // Tier 2 (light): solid surface, backdrop-filter stripped, reduced motion enabled.
+  await page.evaluate(() => window.__startupNative.setRuntime(true, false, { performanceTier: "light", performanceMode: true }));
+  await expect.poll(inspect).toMatchObject({ tier: "light", perf: "true", reduceMotion: "true", backdrop: "none", svgFilters: 0 });
+
+  // Tier 3 (extreme): solid surface, zero backdrop-filter, zero transition duration.
+  await page.evaluate(() => window.__startupNative.setRuntime(true, false, { performanceTier: "extreme", performanceMode: true }));
+  await expect.poll(inspect).toMatchObject({ tier: "extreme", perf: "true", reduceMotion: "true", backdrop: "none", transitionDuration: "0s", svgFilters: 0 });
+
+  // Local explicit override to frosted overrides host extreme tier live.
+  await page.evaluate(async () => {
+    const { updateSettings } = await import("/src/stores/settingsStore.js");
+    await updateSettings({ performanceTier: "frosted", performanceMode: false });
+  });
+  await expect.poll(inspect).toMatchObject({ tier: "frosted", perf: null, svgFilters: 0 });
+  const overridden = await inspect();
+  expect(overridden.backdrop).toContain("blur(");
+});

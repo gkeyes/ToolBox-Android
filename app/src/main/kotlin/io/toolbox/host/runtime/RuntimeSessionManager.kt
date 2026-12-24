@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.webkit.WebView
 import io.toolbox.core.data.CoreDataRepositories
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ToolVersion
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.data.SessionEvent
@@ -56,6 +57,7 @@ internal class RuntimeSessionManager(
     private val bridgeProvider: () -> RuntimeBridgeProvider,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val toolIcons: ToolIconLoader? = null,
+    private val onAggressiveMemoryTrim: (() -> Unit)? = null,
 ) : ForegroundRuntimeSessions {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -118,7 +120,7 @@ internal class RuntimeSessionManager(
     )
     private var recovered = false
     private var currentTheme = ThemeMode.SYSTEM
-    private var currentPerformanceMode = false
+    private var currentPerformanceTier = PerformanceTier.FULL
     private var configuration = Configuration(appContext.resources.configuration)
 
     init {
@@ -129,10 +131,11 @@ internal class RuntimeSessionManager(
             }
         }
         scope.launch {
-            repositories.settings.settings.map { it.performanceMode }.distinctUntilChanged().collect { enabled ->
-                currentPerformanceMode = enabled
-                toolIcons?.setPerformanceMode(enabled)
-                applyRuntimePerformanceMode()
+            repositories.settings.settings.map { it.performanceTier }.distinctUntilChanged().collect { tier ->
+                currentPerformanceTier = tier
+                toolIcons?.setPerformanceTier(tier)
+                applyRuntimePerformanceTier()
+                if (tier.isExtreme) onAggressiveMemoryTrim?.invoke()
             }
         }
         // A tap on a running tool's notification reaches it at once; otherwise onMainEntryLoaded delivers it.
@@ -168,29 +171,33 @@ internal class RuntimeSessionManager(
         hosts.values.forEach { RuntimeWebViewTheme.apply(it.webView, dark, configuration) }
     }
 
-    private fun applyRuntimePerformanceMode() {
+    private fun applyRuntimePerformanceTier() {
+        val lowPower = currentPerformanceTier.isLowPower
+        val extreme = currentPerformanceTier.isExtreme
         hosts.values.forEach { host ->
-            HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
+            HardenedRuntimeWebView.setPerformanceTier(host.webView, currentPerformanceTier.wireValue)
             val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
-            HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = currentPerformanceMode)
-            if (currentPerformanceMode && !foreground) {
-                HardenedRuntimeWebView.trimMemory(host.webView)
+            HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = lowPower)
+            if (extreme || (lowPower && !foreground)) {
+                HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = extreme && !foreground)
             }
         }
     }
 
     fun trimMemory(aggressive: Boolean) {
         scope.launch {
+            val lowPower = currentPerformanceTier.isLowPower
+            val extreme = currentPerformanceTier.isExtreme
             hosts.values.forEach { host ->
                 val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
                 if (!foreground) {
                     HardenedRuntimeWebView.setRendererPriority(
                         host.webView,
                         foreground = false,
-                        aggressive = aggressive || currentPerformanceMode,
+                        aggressive = aggressive || lowPower,
                     )
-                    HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
-                } else if (aggressive) {
+                    HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = extreme)
+                } else if (aggressive || extreme) {
                     HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
                 }
             }
@@ -265,7 +272,10 @@ internal class RuntimeSessionManager(
                 // still gets one bounded drain, with no extra deadline layered onto an old ticket.
                 val host = hosts[toolId]
                 if (host != null) HardenedRuntimeWebView.flushBeforeClose(host.webView, 2_000)
-                if (hosts[toolId] === host && toolId !in visibleTools) destroyHost(toolId)
+                if (hosts[toolId] === host && toolId !in visibleTools) {
+                    destroyHost(toolId)
+                    if (currentPerformanceTier.isExtreme) onAggressiveMemoryTrim?.invoke()
+                }
             } else {
                 hosts[toolId]?.let { host ->
                     host.state = RuntimeHostState.BACKGROUND_DETACHED
@@ -469,7 +479,9 @@ internal class RuntimeSessionManager(
         stateFlow(toolId).value = RuntimeUiState.Loading
         try {
             // Await persisted appearance before constructing WebView, avoiding a light first document.
-            currentTheme = withContext(Dispatchers.IO) { repositories.settings.settings.first().theme }
+            val initialSettings = withContext(Dispatchers.IO) { repositories.settings.settings.first() }
+            currentTheme = initialSettings.theme
+            currentPerformanceTier = initialSettings.performanceTier
             val installed = withContext(Dispatchers.IO) { repositories.catalog.observeTool(toolId).first() }
             val prepared = HostTrace.bestEffortAsyncSection("tool.prepare") {
                 withContext(Dispatchers.IO) { preparer.prepare(toolId, installed) }
@@ -540,7 +552,7 @@ internal class RuntimeSessionManager(
                             )
                             hosts[toolId] = host
                             publishedHosts.value = hosts.toMap()
-                            HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
+                            HardenedRuntimeWebView.setPerformanceTier(host.webView, currentPerformanceTier.wireValue)
                             updateWebViewPlayback(host)
                             updateSessionProjection()
                             stateFlow(toolId).value = host.toUiState()
@@ -675,15 +687,19 @@ internal class RuntimeSessionManager(
 
     private fun updateWebViewPlayback(host: RuntimeHost) {
         val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
+        val lowPower = currentPerformanceTier.isLowPower
+        val extreme = currentPerformanceTier.isExtreme
         HardenedRuntimeWebView.setRuntimeForeground(host.webView, foreground)
-        HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
-        HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = currentPerformanceMode)
+        HardenedRuntimeWebView.setPerformanceTier(host.webView, currentPerformanceTier.wireValue)
+        HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = lowPower)
         host.playback.setResumed(foreground)
         if (foreground) {
             // While a full-screen tool covers the home catalog, shrink home icon bitmaps.
-            toolIcons?.trimMemory(clear = currentPerformanceMode)
+            toolIcons?.trimMemory(clear = lowPower)
+            if (extreme) onAggressiveMemoryTrim?.invoke()
         } else {
-            HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
+            HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = extreme)
+            if (extreme) onAggressiveMemoryTrim?.invoke()
         }
     }
 

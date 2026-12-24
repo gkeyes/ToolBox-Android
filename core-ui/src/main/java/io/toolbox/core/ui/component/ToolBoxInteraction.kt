@@ -47,6 +47,7 @@ fun Modifier.toolBoxPressFeedback(
     shape: Shape = RectangleShape,
     scale: Float = ToolBoxMotion.PressScale,
 ): Modifier {
+    if (!ToolBoxThemeTokens.materials.motionEnabled) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val progress = animateFloatAsState(
         targetValue = if (enabled && pressed) 1f else 0f,

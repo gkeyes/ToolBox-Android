@@ -254,9 +254,11 @@ private fun SettingsHeroCard(onClick: () -> Unit, modifier: Modifier = Modifier)
 /** Summary of the material setting shown on the Appearance row. */
 internal val io.toolbox.core.data.HostSettings.materialLabel: String
     get() = when {
-        performanceMode -> "性能模式"
+        performanceTier == io.toolbox.core.data.PerformanceTier.EXTREME -> "极致省内存"
+        performanceTier == io.toolbox.core.data.PerformanceTier.LIGHT -> "流畅省电"
         reduceTransparency -> "实色材质"
-        else -> "透明材质"
+        performanceTier == io.toolbox.core.data.PerformanceTier.FROSTED -> "经典毛玻璃"
+        else -> "液态玻璃"
     }
 
 @Composable

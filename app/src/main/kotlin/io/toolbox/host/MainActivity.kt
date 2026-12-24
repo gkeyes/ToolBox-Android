@@ -24,9 +24,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.ui.component.ToolBoxToastHost
 import io.toolbox.core.ui.component.ToolBoxToasts
+import io.toolbox.core.ui.theme.ToolBoxPerformanceTier
 import io.toolbox.core.ui.theme.ToolBoxTheme
 import io.toolbox.core.ui.theme.ToolBoxThemeMode
 import io.toolbox.core.ui.theme.ToolBoxThemeStyle
@@ -151,20 +153,21 @@ class MainActivity : ComponentActivity() {
                     val themeMode = settingsState.theme.toToolBoxThemeMode()
                     // A legacy stored Miuix style still renders the single iOS look.
                     val themeStyle = ToolBoxThemeStyle.LiquidGlass
+                    val performanceTier = settingsState.performanceTier.toToolBoxPerformanceTier()
                     LaunchedEffect(themeMode) { applyLaunchNightMode(themeMode) }
                     SideEffect {
                         BrowserAppearance.current = BrowserAppearance(
                             themeMode = themeMode,
                             reduceTransparency = settingsState.reduceTransparency,
-                            performanceMode = settingsState.performanceMode,
                             themeStyle = themeStyle,
+                            performanceTier = performanceTier,
                         )
                     }
                     ToolBoxTheme(
                         mode = themeMode,
                         style = themeStyle,
                         reduceTransparency = settingsState.reduceTransparency,
-                        performanceMode = settingsState.performanceMode,
+                        performanceTier = performanceTier,
                     ) {
                         ApplySystemBarAppearance(themeMode)
                         Box(Modifier.fillMaxSize()) {
@@ -295,4 +298,11 @@ private fun ThemeMode.toToolBoxThemeMode(): ToolBoxThemeMode = when (this) {
     ThemeMode.MONET_SYSTEM -> ToolBoxThemeMode.MonetSystem
     ThemeMode.MONET_LIGHT -> ToolBoxThemeMode.MonetLight
     ThemeMode.MONET_DARK -> ToolBoxThemeMode.MonetDark
+}
+
+private fun PerformanceTier.toToolBoxPerformanceTier(): ToolBoxPerformanceTier = when (this) {
+    PerformanceTier.FULL -> ToolBoxPerformanceTier.Full
+    PerformanceTier.FROSTED -> ToolBoxPerformanceTier.Frosted
+    PerformanceTier.LIGHT -> ToolBoxPerformanceTier.Light
+    PerformanceTier.EXTREME -> ToolBoxPerformanceTier.Extreme
 }

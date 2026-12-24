@@ -41,6 +41,17 @@ enum class ToolBoxThemeStyle {
     LiquidGlass,
 }
 
+enum class ToolBoxPerformanceTier {
+    Full,
+    Frosted,
+    Light,
+    Extreme,
+    ;
+
+    val isLowPower: Boolean get() = this == Light || this == Extreme
+    val isExtreme: Boolean get() = this == Extreme
+}
+
 @Immutable
 data class ToolBoxColorScheme(
     val primary: Color,
@@ -173,9 +184,12 @@ data class ToolBoxSizes(
 @Immutable
 data class ToolBoxMaterialTokens(
     val realBlurEnabled: Boolean,
+    val refractionEnabled: Boolean,
     val topEdgeFadeEnabled: Boolean,
     val navigationLensEnabled: Boolean,
     val pressFeedbackEnabled: Boolean,
+    val shadowsEnabled: Boolean,
+    val motionEnabled: Boolean,
     /** Floating glass (tab bar, search circle, top round buttons) tint over the refracted page. */
     val glassTint: Color,
     val glassFallback: Color,
@@ -198,8 +212,11 @@ data class ToolBoxMaterialTokens(
     val navigationSelectionHighlight: Color,
     val navigationSelectionBorder: Color,
     val blurRadius: Dp,
+    val frostedBlurRadius: Dp = 10.dp,
     val noiseFactor: Float,
-)
+) {
+    val effectiveBlurRadius: Dp get() = if (refractionEnabled) blurRadius else frostedBlurRadius
+}
 
 // iOS 27 system palette. Accent and status colours are the accessible variants so that text
 // in these colours keeps 4.5:1 on grouped surfaces.
@@ -285,12 +302,16 @@ private val LocalToolBoxTextStyles = staticCompositionLocalOf { DefaultTextStyle
 private val LocalToolBoxThemeStyle = staticCompositionLocalOf { ToolBoxThemeStyle.LiquidGlass }
 private val LocalToolBoxRadii = staticCompositionLocalOf { LiquidGlassRadii }
 private val LocalToolBoxPerformanceMode = staticCompositionLocalOf { false }
+private val LocalToolBoxPerformanceTier = staticCompositionLocalOf { ToolBoxPerformanceTier.Full }
 private val LocalToolBoxMaterials = staticCompositionLocalOf {
     ToolBoxMaterialTokens(
         realBlurEnabled = false,
+        refractionEnabled = false,
         topEdgeFadeEnabled = false,
         navigationLensEnabled = false,
         pressFeedbackEnabled = false,
+        shadowsEnabled = true,
+        motionEnabled = true,
         glassTint = Color.White,
         glassFallback = Color.White,
         glassBorder = Color.Transparent,
@@ -314,6 +335,7 @@ fun ToolBoxTheme(
     style: ToolBoxThemeStyle = ToolBoxThemeStyle.LiquidGlass,
     reduceTransparency: Boolean = false,
     performanceMode: Boolean = false,
+    performanceTier: ToolBoxPerformanceTier = if (performanceMode) ToolBoxPerformanceTier.Light else ToolBoxPerformanceTier.Full,
     content: @Composable () -> Unit,
 ) {
     val usesDarkColors = when (mode) {
@@ -443,7 +465,7 @@ fun ToolBoxTheme(
             dark = usesDarkColors,
             enabled = true,
             reduceTransparency = reduceTransparency,
-            performanceMode = performanceMode,
+            performanceTier = performanceTier,
         )
         CompositionLocalProvider(
             LocalToolBoxColors provides colors,
@@ -451,7 +473,8 @@ fun ToolBoxTheme(
             LocalToolBoxThemeStyle provides style,
             LocalToolBoxRadii provides LiquidGlassRadii,
             LocalToolBoxMaterials provides materials,
-            LocalToolBoxPerformanceMode provides performanceMode,
+            LocalToolBoxPerformanceMode provides performanceTier.isLowPower,
+            LocalToolBoxPerformanceTier provides performanceTier,
             // Flat iOS press highlight, clipped by the pressed element's own shape; never a ripple.
             LocalIndication provides ToolBoxPressIndication,
             content = content,
@@ -511,6 +534,11 @@ object ToolBoxThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = LocalToolBoxPerformanceMode.current
+
+    val performanceTier: ToolBoxPerformanceTier
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalToolBoxPerformanceTier.current
 }
 
 internal fun liquidGlassColors(
@@ -536,19 +564,29 @@ internal fun liquidGlassMaterials(
     enabled: Boolean,
     reduceTransparency: Boolean,
     performanceMode: Boolean = false,
+    performanceTier: ToolBoxPerformanceTier = if (performanceMode) ToolBoxPerformanceTier.Light else ToolBoxPerformanceTier.Full,
 ): ToolBoxMaterialTokens {
-    val solid = reduceTransparency || performanceMode
+    val lowPower = performanceTier.isLowPower
+    val extreme = performanceTier.isExtreme
+    val frosted = performanceTier == ToolBoxPerformanceTier.Frosted
+    val solid = reduceTransparency || lowPower
     val overlayTone = if (dark) DarkOverlayGlass else Color.White
-    // Reduce Transparency or Performance Mode: every material becomes opaque in its own tone.
+    // Reduce Transparency or low-power tiers: every material becomes opaque in its own tone.
     fun overlay(alpha: Float) = overlayTone.copy(alpha = if (solid) 1f else alpha)
     return ToolBoxMaterialTokens(
         realBlurEnabled = enabled && !solid,
+        refractionEnabled = enabled && !solid && performanceTier == ToolBoxPerformanceTier.Full,
         topEdgeFadeEnabled = enabled && !solid,
-        navigationLensEnabled = enabled && !performanceMode,
-        pressFeedbackEnabled = enabled && !performanceMode,
+        navigationLensEnabled = enabled && !lowPower,
+        pressFeedbackEnabled = enabled && !lowPower,
+        shadowsEnabled = !extreme,
+        motionEnabled = !lowPower,
         // DualSim floating glass: rgba(255,255,255,0.24) / rgba(40,40,44,0.30).
+        // Classic frosted glass uses a slightly richer translucent fill without edge refraction.
         glassTint = when {
             solid -> colors.surface
+            frosted && dark -> DarkFloatingGlass.copy(alpha = 0.52f)
+            frosted -> Color.White.copy(alpha = 0.56f)
             dark -> DarkFloatingGlass.copy(alpha = 0.30f)
             else -> Color.White.copy(alpha = 0.24f)
         },
@@ -572,6 +610,7 @@ internal fun liquidGlassMaterials(
         navigationSelectionBorder = colors.primary.copy(alpha = if (dark) 0.38f else 0.24f),
         // Floating glass keeps the page legible: a small blur, the lens does the work.
         blurRadius = 2.dp,
+        frostedBlurRadius = 10.dp,
         noiseFactor = 0.015f,
     )
 }

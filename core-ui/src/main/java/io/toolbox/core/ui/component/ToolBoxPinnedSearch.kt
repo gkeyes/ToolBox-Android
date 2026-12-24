@@ -76,6 +76,7 @@ fun ToolBoxPinnedSearchField(
 ) {
     val density = LocalDensity.current
     val live = glassRendersLive()
+    val refraction = ToolBoxThemeTokens.materials.refractionEnabled
     val contentTopPx = with(density) { contentTop.roundToPx() }
     val pinnedTopPx = contentTopPx - with(density) { toolBoxPinnedSearchScroll(pinLift).roundToPx() }
     val tint = toolBoxSearchGlassTint()
@@ -106,8 +107,8 @@ fun ToolBoxPinnedSearchField(
                         shape = { CircleShape },
                         effects = {
                             vibrancy()
-                            blur(8.dp.toPx())
-                            lens(12.dp.toPx(), 24.dp.toPx())
+                            blur((if (refraction) 8.dp else 12.dp).toPx())
+                            if (refraction) lens(12.dp.toPx(), 24.dp.toPx())
                         },
                         onDrawSurface = { drawRect(tint) },
                     )

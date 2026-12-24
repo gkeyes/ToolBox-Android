@@ -32,4 +32,24 @@ class CatalogLayoutBackupCodecTest {
             assertEquals("CATALOG_LAYOUT", (error as BackupException).code)
         }
     }
+
+    @Test fun performanceTierRoundTripsAndMigratesLegacyPerformanceModeBackups() {
+        for (tier in PerformanceTier.entries) {
+            val encoded = BackupDataCodec.settings(HostSettings(performanceTier = tier))
+            val warnings = mutableListOf<String>()
+            val decoded = BackupDataCodec.settings(HostSettings(), encoded, warnings)
+            assertEquals(tier, decoded.performanceTier)
+            assertEquals(tier.isLowPower, decoded.performanceMode)
+            assertTrue(warnings.isEmpty())
+        }
+
+        val legacyOn = BackupDataCodec.settings(HostSettings(performanceTier = PerformanceTier.LIGHT)) - "performanceTier"
+        assertEquals(PerformanceTier.LIGHT, BackupDataCodec.settings(HostSettings(), legacyOn, mutableListOf()).performanceTier)
+
+        val legacyOff = BackupDataCodec.settings(HostSettings(performanceTier = PerformanceTier.FULL)) - "performanceTier"
+        assertEquals(
+            PerformanceTier.FULL,
+            BackupDataCodec.settings(HostSettings(performanceTier = PerformanceTier.EXTREME), legacyOff, mutableListOf()).performanceTier,
+        )
+    }
 }

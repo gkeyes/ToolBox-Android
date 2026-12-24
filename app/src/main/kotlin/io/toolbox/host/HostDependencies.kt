@@ -110,25 +110,10 @@ internal class HostDependencies(
         )
     }
 
-    val runtimeSessions = RuntimeSessionManager(
-        context = application,
-        repositories = repositories,
-        preparer = runtimePreparer,
-        permitProvider = runtimePermitProvider,
-        bridgeProvider = { runtimeBridgeProvider },
-        toolIcons = toolIcons,
-    )
-
-    private val background = ProductionHostBackgroundOperations(application, repositories, runtimeSessions)
-    val backgroundOperations: HostBackgroundOperations = background
-    val permissionSideEffects: HostPermissionSideEffects = background
     private val memoryTrimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dbTrimInFlight = AtomicBoolean(false)
 
-    fun trimMemory(aggressive: Boolean) {
-        toolIcons.trimMemory(clear = aggressive)
-        runtimeSessions.trimMemory(aggressive = aggressive)
-        background.evictIdleConnections()
+    private fun trimDatabaseMemory(aggressive: Boolean) {
         if (dbTrimInFlight.compareAndSet(false, true)) {
             memoryTrimScope.launch {
                 try {
@@ -141,6 +126,27 @@ internal class HostDependencies(
                 }
             }
         }
+    }
+
+    val runtimeSessions = RuntimeSessionManager(
+        context = application,
+        repositories = repositories,
+        preparer = runtimePreparer,
+        permitProvider = runtimePermitProvider,
+        bridgeProvider = { runtimeBridgeProvider },
+        toolIcons = toolIcons,
+        onAggressiveMemoryTrim = { trimDatabaseMemory(aggressive = true) },
+    )
+
+    private val background = ProductionHostBackgroundOperations(application, repositories, runtimeSessions)
+    val backgroundOperations: HostBackgroundOperations = background
+    val permissionSideEffects: HostPermissionSideEffects = background
+
+    fun trimMemory(aggressive: Boolean) {
+        toolIcons.trimMemory(clear = aggressive)
+        runtimeSessions.trimMemory(aggressive = aggressive)
+        background.evictIdleConnections()
+        trimDatabaseMemory(aggressive)
     }
 
     val packageOperations: HostPackageOperations by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {

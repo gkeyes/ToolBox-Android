@@ -1,7 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { atom, computed } from "nanostores";
 import { deferPreferenceWrites, flushPreferences, persistAiProfiles, TODAY_MERGE_CHARS } from "../toolbox/preferences.js";
-import { hostPerformanceMode } from "../toolbox/foreground.js";
+import { hostPerformanceMode, hostPerformanceTier } from "../toolbox/foreground.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
 import { normalizeAiLimits, normalizeAiReasoningEffort } from "../toolbox/ai-context.mjs";
@@ -10,6 +10,13 @@ import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
 
 export const SIDEBAR_WIDTH_MIN = 12;
 export const SIDEBAR_WIDTH_MAX = 24;
+export const RESOLVED_PERFORMANCE_TIERS = ["full", "frosted", "light", "extreme"];
+export const PERFORMANCE_TIERS = ["follow", ...RESOLVED_PERFORMANCE_TIERS];
+
+export function normalizePerformanceTier(value, legacyPerformanceMode = false) {
+  if (PERFORMANCE_TIERS.includes(value)) return value;
+  return legacyPerformanceMode === true ? "light" : "follow";
+}
 
 const defaultValue = {
   lineHeight: 1.8,
@@ -48,6 +55,7 @@ const defaultValue = {
   showUnreadByDefault: false,
   reduceMotion: false,
   performanceMode: false,
+  performanceTier: "follow", // follow, full, frosted, light, extreme
   borderRadius: 0.4, // 0-0.5rem
   interfaceFontSize: "16",
   showIndicator: true,
@@ -107,7 +115,11 @@ export function decodeSettings(str) {
     aiReasoningEffort: normalizeAiReasoningEffort(storedValue.aiReasoningEffort),
     ...normalizeAiLimits(storedValue),
     rememberReading: storedValue.rememberReading !== false,
-    performanceMode: storedValue.performanceMode === true,
+    performanceTier: normalizePerformanceTier(storedValue.performanceTier, storedValue.performanceMode === true),
+    performanceMode: (() => {
+      const tier = normalizePerformanceTier(storedValue.performanceTier, storedValue.performanceMode === true);
+      return tier === "light" || tier === "extreme";
+    })(),
     autoBoardEnabled: storedValue.autoBoardEnabled !== false,
     aiBackground: storedValue.aiBackground === true,
     aiCompletionAlerts: storedValue.aiCompletionAlerts === true,
@@ -124,7 +136,14 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         if ((key === "listWidthScale" || key === "sidebarWidth") && value[key] === defaultValue[key]) return acc;
         if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
-        if (key === "performanceMode" && value[key] !== true) return acc;
+        if (key === "performanceTier" && value[key] === "follow") return acc;
+        if (key === "performanceMode") {
+          const lowPower = value.performanceTier === "light" || value.performanceTier === "extreme"
+            || (value.performanceTier === "follow" && value.performanceMode === true);
+          if (!lowPower) return acc;
+          acc[key] = true;
+          return acc;
+        }
         if ((key === "aiBackground" || key === "aiCompletionAlerts") && value[key] !== true) return acc;
         if (key === "autoTodayMerge") {
           if (value[key] !== true) return acc;
@@ -205,8 +224,23 @@ export const resetSettings = () => {
   settingsState.set(newSettings);
 };
 
-// Effective performance mode: active whenever either NextFlux or the ToolBox host enables it.
+// Effective performance tier: local explicit choice overrides host; "follow" tracks ToolBox host.
+export const effectivePerformanceTier = computed(
+  [settingsState, hostPerformanceTier, hostPerformanceMode],
+  (settings, hostTier, hostMode) => {
+    const localTier = settings.performanceTier;
+    if (localTier && localTier !== "follow" && RESOLVED_PERFORMANCE_TIERS.includes(localTier)) {
+      return localTier;
+    }
+    if (settings.performanceMode === true) return "light";
+    if (RESOLVED_PERFORMANCE_TIERS.includes(hostTier) && hostTier !== "full") return hostTier;
+    if (hostMode) return "light";
+    return "full";
+  },
+);
+
+// Effective low-power performance mode: active in "light" and "extreme" tiers.
 export const effectivePerformanceMode = computed(
-  [settingsState, hostPerformanceMode],
-  (settings, host) => Boolean(settings.performanceMode || host),
+  effectivePerformanceTier,
+  (tier) => tier === "light" || tier === "extreme",
 );

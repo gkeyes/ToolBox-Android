@@ -2,7 +2,7 @@ import "./index.css";
 import "./compact-controls.css";
 import { initializePreferences, flushPreferences } from "./toolbox/preferences.js";
 import { installLinkHandling } from "./toolbox/actions.js";
-import { runtimeForeground, runtimeClosing, hostPerformanceMode } from "./toolbox/foreground.js";
+import { runtimeForeground, runtimeClosing, hostPerformanceMode, hostPerformanceTier } from "./toolbox/foreground.js";
 import { bindAiAccount } from "./toolbox/ai-jobs.js";
 import { installTouchPressCompat } from "./toolbox/touch-press.js";
 
@@ -14,10 +14,15 @@ let startupStage = "连接 ToolBox";
 async function boot() {
   if (!window.ToolBox) throw new Error("请在 ToolBox 中导入并打开此小工具。");
   await window.ToolBox.ready();
+  const validPerformanceTiers = new Set(["full", "frosted", "light", "extreme"]);
   window.ToolBox.runtime.onStateChanged((snapshot) => {
     runtimeClosing.set(snapshot.closing);
     runtimeForeground.set(snapshot.foreground && !snapshot.closing);
-    hostPerformanceMode.set(Boolean(snapshot.performanceMode));
+    const tier = validPerformanceTiers.has(snapshot.performanceTier)
+      ? snapshot.performanceTier
+      : (snapshot.performanceMode ? "light" : "full");
+    hostPerformanceTier.set(tier);
+    hostPerformanceMode.set(tier === "light" || tier === "extreme");
   });
   window.ToolBox.runtime.registerFlushHandler(async () => {
     // Stores must read the restored preference engine, including during early exit.

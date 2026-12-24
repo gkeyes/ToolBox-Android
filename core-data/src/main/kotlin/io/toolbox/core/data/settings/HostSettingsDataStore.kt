@@ -5,6 +5,7 @@ import androidx.datastore.core.DataMigration
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import io.toolbox.core.data.CoreDataInitializationException
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -30,7 +31,8 @@ private class HostAppearanceMigration(
     override suspend fun shouldMigrate(currentData: Preferences): Boolean =
         HostSettingsKeys.themeStyle !in currentData ||
             HostSettingsKeys.reduceTransparency !in currentData ||
-            HostSettingsKeys.performanceMode !in currentData
+            HostSettingsKeys.performanceMode !in currentData ||
+            HostSettingsKeys.performanceTier !in currentData
 
     override suspend fun migrate(currentData: Preferences): Preferences =
         currentData.toMutablePreferences().apply {
@@ -42,6 +44,11 @@ private class HostAppearanceMigration(
             }
             if (HostSettingsKeys.performanceMode !in this) {
                 this[HostSettingsKeys.performanceMode] = false
+            }
+            if (HostSettingsKeys.performanceTier !in this) {
+                val legacyPerf = this[HostSettingsKeys.performanceMode] == true
+                this[HostSettingsKeys.performanceTier] =
+                    if (legacyPerf) PerformanceTier.LIGHT.name else PerformanceTier.FULL.name
             }
         }
 

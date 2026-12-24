@@ -4,8 +4,14 @@ import { readFileSync } from "node:fs";
 import { atom } from "nanostores";
 import { createHighlightQueue } from "../src/reading/client.js";
 import { createImageCache } from "../src/toolbox/imageCache.js";
-import { decodeSettings, effectivePerformanceMode, settingsState } from "../src/stores/settingsStore.js";
-import { hostPerformanceMode } from "../src/toolbox/foreground.js";
+import {
+  decodeSettings,
+  effectivePerformanceMode,
+  effectivePerformanceTier,
+  normalizePerformanceTier,
+  settingsState,
+} from "../src/stores/settingsStore.js";
+import { hostPerformanceMode, hostPerformanceTier } from "../src/toolbox/foreground.js";
 
 test("highlight worker terminates when idle or backgrounded and respawns cleanly", async () => {
   const foreground = atom(true);
@@ -63,27 +69,62 @@ test("image cache setLimits tightens and evicts idle entries immediately", async
   cache.clear();
 });
 
-test("effectivePerformanceMode activates from either local setting or ToolBox host", () => {
+test("effectivePerformanceTier follows host across all 4 tiers and supports local overrides", () => {
   const origSettings = settingsState.get();
-  const origHost = hostPerformanceMode.get();
+  const origHostMode = hostPerformanceMode.get();
+  const origHostTier = hostPerformanceTier.get();
   try {
     hostPerformanceMode.set(false);
-    settingsState.set({ ...origSettings, performanceMode: false });
+    hostPerformanceTier.set("full");
+    settingsState.set({ ...origSettings, performanceTier: "follow", performanceMode: false });
+    assert.equal(effectivePerformanceTier.get(), "full");
     assert.equal(effectivePerformanceMode.get(), false);
 
+    // Host switches through all 4 tiers while NextFlux follows host.
+    hostPerformanceTier.set("frosted");
+    assert.equal(effectivePerformanceTier.get(), "frosted");
+    assert.equal(effectivePerformanceMode.get(), false);
+
+    hostPerformanceTier.set("light");
     hostPerformanceMode.set(true);
+    assert.equal(effectivePerformanceTier.get(), "light");
     assert.equal(effectivePerformanceMode.get(), true);
 
-    hostPerformanceMode.set(false);
+    hostPerformanceTier.set("extreme");
+    hostPerformanceMode.set(true);
+    assert.equal(effectivePerformanceTier.get(), "extreme");
+    assert.equal(effectivePerformanceMode.get(), true);
+
+    // Local explicit choice overrides host in either direction.
+    settingsState.set({ ...origSettings, performanceTier: "full", performanceMode: false });
+    assert.equal(effectivePerformanceTier.get(), "full");
     assert.equal(effectivePerformanceMode.get(), false);
 
-    settingsState.set({ ...origSettings, performanceMode: true });
+    settingsState.set({ ...origSettings, performanceTier: "frosted", performanceMode: false });
+    assert.equal(effectivePerformanceTier.get(), "frosted");
+    assert.equal(effectivePerformanceMode.get(), false);
+
+    // Legacy host boolean without tier still maps to light.
+    settingsState.set({ ...origSettings, performanceTier: "follow", performanceMode: false });
+    hostPerformanceTier.set("full");
+    hostPerformanceMode.set(true);
+    assert.equal(effectivePerformanceTier.get(), "light");
     assert.equal(effectivePerformanceMode.get(), true);
 
+    // Legacy local boolean decode & migration.
+    assert.equal(decodeSettings(JSON.stringify({ performanceMode: true })).performanceTier, "light");
     assert.equal(decodeSettings(JSON.stringify({ performanceMode: true })).performanceMode, true);
+    assert.equal(decodeSettings(JSON.stringify({})).performanceTier, "follow");
     assert.equal(decodeSettings(JSON.stringify({})).performanceMode, false);
+    assert.equal(decodeSettings(JSON.stringify({ performanceTier: "frosted" })).performanceTier, "frosted");
+    assert.equal(decodeSettings(JSON.stringify({ performanceTier: "frosted" })).performanceMode, false);
+    assert.equal(decodeSettings(JSON.stringify({ performanceTier: "extreme" })).performanceTier, "extreme");
+    assert.equal(decodeSettings(JSON.stringify({ performanceTier: "extreme" })).performanceMode, true);
+    assert.equal(normalizePerformanceTier("bogus", false), "follow");
+    assert.equal(normalizePerformanceTier("bogus", true), "light");
   } finally {
-    hostPerformanceMode.set(origHost);
+    hostPerformanceTier.set(origHostTier);
+    hostPerformanceMode.set(origHostMode);
     settingsState.set(origSettings);
   }
 });
@@ -96,8 +137,13 @@ test("lens.js bounds SVG filter region and releases canvas backing store", () =>
   assert.match(src, /export function setLensEnabled/);
 });
 
-test("performance.css scopes blur stripping strictly to data-nf-perf=true", () => {
+test("performance.css defines valid frosted blur, solid light surfaces, and zero-motion extreme tier", () => {
   const css = readFileSync(new URL("../src/design/performance.css", import.meta.url), "utf8");
+  assert.match(css, /html\[data-nf-perf-tier="frosted"\]/);
+  assert.match(css, /blur\(10px\)/);
+  assert.doesNotMatch(css, /html\[data-nf-perf-tier="frosted"\][^}]*--nf-lens:\s*none/);
   assert.match(css, /html\[data-nf-perf="true"\]/);
   assert.match(css, /backdrop-filter:\s*none\s*!important/);
+  assert.match(css, /html\[data-nf-perf-tier="extreme"\]/);
+  assert.match(css, /transition-duration:\s*0ms\s*!important/);
 });

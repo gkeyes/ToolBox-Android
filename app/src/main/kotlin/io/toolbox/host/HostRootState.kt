@@ -1,5 +1,6 @@
 package io.toolbox.host
 
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.data.ThemeStyle
 import io.toolbox.host.catalog.CatalogUiState
@@ -15,8 +16,10 @@ internal data class HostRootSettings(
     val theme: ThemeMode,
     val themeStyle: ThemeStyle,
     val reduceTransparency: Boolean,
-    val performanceMode: Boolean,
-)
+    val performanceTier: PerformanceTier,
+) {
+    val performanceMode: Boolean get() = performanceTier.isLowPower
+}
 
 internal fun SettingsUiState.rootSettings() = HostRootSettings(
     loaded = loaded,
@@ -24,7 +27,7 @@ internal fun SettingsUiState.rootSettings() = HostRootSettings(
     theme = settings.theme,
     themeStyle = settings.themeStyle,
     reduceTransparency = settings.reduceTransparency,
-    performanceMode = settings.performanceMode,
+    performanceTier = settings.performanceTier,
 )
 
 internal fun Flow<SettingsUiState>.rootSettings(): Flow<HostRootSettings> =

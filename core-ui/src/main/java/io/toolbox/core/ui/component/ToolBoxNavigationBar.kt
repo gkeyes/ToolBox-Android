@@ -240,19 +240,22 @@ private fun LiquidTabNavigationBar(
         isLightTheme = !dark,
         accentColor = colors.primary,
         containerColor = ToolBoxThemeTokens.materials.glassTint,
+        refractionEnabled = ToolBoxThemeTokens.materials.refractionEnabled,
     ) {
         items.forEachIndexed { index, item ->
             key(item.id) {
+                val selected = index == selectedIndex
+                val tabTint = if (!ToolBoxThemeTokens.materials.refractionEnabled && selected) colors.primary else colors.textPrimary
                 LiquidBottomTab(
                     onClick = { onItemSelected(item) },
                     modifier = Modifier
                         .then(item.testTag?.let(Modifier::testTag) ?: Modifier)
                         .semantics {
                             contentDescription = item.label
-                            this.selected = index == selectedIndex
+                            this.selected = selected
                         },
                 ) {
-                    TabContent(item, colors.textPrimary, iconOnly)
+                    TabContent(item, tabTint, iconOnly)
                 }
             }
         }

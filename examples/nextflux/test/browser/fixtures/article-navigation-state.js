@@ -21,7 +21,9 @@ export const settingsState = atom({
   fontFamily: "system-ui", feedIconShape: "circle", useGrayIcon: false,
 });
 export const hostPerformanceMode = atom(false);
+export const hostPerformanceTier = atom("full");
 export const effectivePerformanceMode = atom(false);
+export const effectivePerformanceTier = atom("full");
 export const themeState = atom({ lightTheme: "default" });
 export const currentThemeMode = atom("light");
 export const getAcknowledgedArticleState = () => undefined;

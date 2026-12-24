@@ -96,7 +96,9 @@ fun ToolBoxSegmentedControl(
     val dark = colors.surface.luminance() < 0.5f
     val trackFill = ToolBoxNeutralFill.copy(alpha = if (dark) 0.24f else 0.12f)
     val pillFill = if (dark) Color(0xFF636366) else Color.White
+    val materials = ToolBoxThemeTokens.materials
     val live = glassRendersLive()
+    val refraction = materials.refractionEnabled
     // An out-of-range index means nothing is selected: no thumb, every segment pickable. The
     // clamped index only positions the thumb.
     val hasSelection = selectedIndex in options.indices
@@ -265,7 +267,7 @@ fun ToolBoxSegmentedControl(
                     shape = { CircleShape },
                     effects = {
                         vibrancy()
-                        lens(10.dp.toPx(), 20.dp.toPx())
+                        if (refraction) lens(10.dp.toPx(), 20.dp.toPx())
                     },
                     onDrawSurface = { drawRect(pillFill.copy(alpha = 1f - 0.85f * lift.value)) },
                 ),
@@ -296,12 +298,18 @@ fun ToolBoxSegmentedControl(
             Box(
                 thumb
                     .zIndex(-1f)
-                    .shadow(
-                        elevation = 3.dp,
-                        shape = CircleShape,
-                        clip = false,
-                        ambientColor = Color.Black.copy(alpha = 0.12f),
-                        spotColor = Color.Black.copy(alpha = 0.12f),
+                    .then(
+                        if (materials.shadowsEnabled) {
+                            Modifier.shadow(
+                                elevation = 3.dp,
+                                shape = CircleShape,
+                                clip = false,
+                                ambientColor = Color.Black.copy(alpha = 0.12f),
+                                spotColor = Color.Black.copy(alpha = 0.12f),
+                            )
+                        } else {
+                            Modifier.border(0.5.dp, colors.divider, CircleShape)
+                        },
                     )
                     .clip(CircleShape)
                     .background(pillFill),

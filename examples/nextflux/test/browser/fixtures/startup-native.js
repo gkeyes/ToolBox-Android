@@ -130,7 +130,8 @@ export async function installNativeBoundary(page, {
       runtime: {
         onStateChanged(callback) {
           let revision = 1;
-          window.__startupNative.setRuntime = (foreground, closing = false) => callback({ generation: 1, revision: ++revision, foreground, closing });
+          window.__startupNative.setRuntime = (foreground, closing = false, extra = {}) =>
+            callback({ generation: 1, revision: ++revision, foreground, closing, ...extra });
           callback({ generation: 1, revision: 1, foreground: true, closing: false });
           return () => {};
         },

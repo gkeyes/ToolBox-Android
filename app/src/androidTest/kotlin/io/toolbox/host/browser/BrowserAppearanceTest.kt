@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Parcel
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.toolbox.core.ui.theme.ToolBoxPerformanceTier
 import io.toolbox.core.ui.theme.ToolBoxThemeMode
 import io.toolbox.core.ui.theme.ToolBoxThemeStyle
 import org.junit.Assert.assertEquals
@@ -44,6 +45,26 @@ class BrowserAppearanceTest {
             BrowserAppearance(ToolBoxThemeMode.Dark, true, ToolBoxThemeStyle.LiquidGlass),
             BrowserAppearance.fromIntent(parcelRoundTrip(original)),
         )
+    }
+
+    @Test
+    fun performanceTiersRoundTripAndLegacyPerformanceModeIntentMigratesToLight() {
+        for (tier in ToolBoxPerformanceTier.entries) {
+            val appearance = BrowserAppearance(
+                themeMode = ToolBoxThemeMode.Dark,
+                reduceTransparency = false,
+                themeStyle = ToolBoxThemeStyle.LiquidGlass,
+                performanceTier = tier,
+            )
+            val intent = Intent()
+            appearance.writeTo(intent)
+            assertEquals(appearance, BrowserAppearance.fromIntent(parcelRoundTrip(intent)))
+        }
+
+        val legacy = Intent().apply {
+            putExtra("io.toolbox.host.browser.PERFORMANCE_MODE", true)
+        }
+        assertEquals(ToolBoxPerformanceTier.Light, BrowserAppearance.fromIntent(parcelRoundTrip(legacy)).performanceTier)
     }
 
     private fun parcelRoundTrip(intent: Intent): Intent {

@@ -1,8 +1,8 @@
 import "./i18n";
 import { currentThemeMode, initTheme } from "@/stores/themeStore";
 import { useStore } from "@nanostores/react";
-import { effectivePerformanceMode, settingsState } from "@/stores/settingsStore.js";
-import { setImageCachePerformanceMode } from "@/toolbox/media.js";
+import { effectivePerformanceMode, effectivePerformanceTier, settingsState } from "@/stores/settingsStore.js";
+import { setImageCachePerformanceTier } from "@/toolbox/media.js";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { router } from "@/routes/index.jsx";
@@ -32,20 +32,28 @@ installSystemBack();
 // A tapped feed update notification opens its entry or feed.
 installNotificationOpen((route) => router.navigate(route));
 void restoreFeedNotifications().catch(() => {});
-function applyPerformanceMode(enabled) {
-  if (enabled) document.documentElement.dataset.nfPerf = "true";
-  else delete document.documentElement.dataset.nfPerf;
-  setLensEnabled(!enabled);
-  setGlassPressEnabled(!enabled);
-  setImageCachePerformanceMode(enabled);
+function applyPerformanceTier(tier) {
+  const root = document.documentElement;
+  if (tier && tier !== "full") root.dataset.nfPerfTier = tier;
+  else delete root.dataset.nfPerfTier;
+  const lowPower = tier === "light" || tier === "extreme";
+  if (lowPower) root.dataset.nfPerf = "true";
+  else delete root.dataset.nfPerf;
+  setLensEnabled(tier === "full");
+  setGlassPressEnabled(tier === "full" || tier === "frosted");
+  setImageCachePerformanceTier(tier);
 }
-if (effectivePerformanceMode.get()) document.documentElement.dataset.nfPerf = "true";
+{
+  const initialTier = effectivePerformanceTier.get();
+  if (initialTier && initialTier !== "full") document.documentElement.dataset.nfPerfTier = initialTier;
+  if (initialTier === "light" || initialTier === "extreme") document.documentElement.dataset.nfPerf = "true";
+}
 // Edge refraction on the floating glass chrome and buttons, and the glass
 // buttons' press state (see design/lens.js, design/glass-buttons.css).
 installLens();
 installGlassPress();
-applyPerformanceMode(effectivePerformanceMode.get());
-effectivePerformanceMode.listen(applyPerformanceMode);
+applyPerformanceTier(effectivePerformanceTier.get());
+effectivePerformanceTier.listen(applyPerformanceTier);
 // Reduced-motion preference must be on <html> before the first frame so CSS tokens snap.
 if (settingsState.get().reduceMotion || effectivePerformanceMode.get()) document.documentElement.dataset.reduceMotion = "true";
 

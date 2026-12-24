@@ -10,4 +10,5 @@ internal object HostSettingsKeys {
     val themeStyle = stringPreferencesKey("theme_style")
     val reduceTransparency = booleanPreferencesKey("reduce_transparency")
     val performanceMode = booleanPreferencesKey("performance_mode")
+    val performanceTier = stringPreferencesKey("performance_tier")
 }

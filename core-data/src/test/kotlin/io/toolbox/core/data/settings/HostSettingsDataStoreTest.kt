@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.edit
 import io.toolbox.core.data.CatalogLayout
 import io.toolbox.core.data.DataResult
 import io.toolbox.core.data.HostSettings
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.data.ThemeStyle
 import java.io.File
@@ -38,6 +39,7 @@ class HostSettingsDataStoreTest {
             assertEquals(ThemeStyle.LIQUID_GLASS.name, preferences()[HostSettingsKeys.themeStyle])
             assertEquals(false, preferences()[HostSettingsKeys.reduceTransparency])
             assertEquals(false, preferences()[HostSettingsKeys.performanceMode])
+            assertEquals(PerformanceTier.FULL.name, preferences()[HostSettingsKeys.performanceTier])
         }
     }
 
@@ -51,6 +53,7 @@ class HostSettingsDataStoreTest {
             assertEquals(ThemeStyle.MIUIX, settings.themeStyle)
             assertEquals(false, settings.reduceTransparency)
             assertEquals(false, settings.performanceMode)
+            assertEquals(PerformanceTier.FULL, settings.performanceTier)
         }
     }
 
@@ -63,11 +66,13 @@ class HostSettingsDataStoreTest {
                 it[HostSettingsKeys.performanceMode] = true
             }
         }
-        withStore(ThemeStyle.MIUIX) { repository, _ ->
+        withStore(ThemeStyle.MIUIX) { repository, preferences ->
             val settings = repository.settings.first()
             assertEquals(ThemeStyle.LIQUID_GLASS, settings.themeStyle)
             assertEquals(true, settings.reduceTransparency)
             assertEquals(true, settings.performanceMode)
+            assertEquals(PerformanceTier.LIGHT, settings.performanceTier)
+            assertEquals(PerformanceTier.LIGHT.name, preferences()[HostSettingsKeys.performanceTier])
         }
     }
 
@@ -77,12 +82,14 @@ class HostSettingsDataStoreTest {
             store.edit {
                 it[HostSettingsKeys.theme] = "SOLARIZED"
                 it[HostSettingsKeys.themeStyle] = "NEON"
+                it[HostSettingsKeys.performanceTier] = "QUANTUM"
             }
         }
         withStore(ThemeStyle.MIUIX) { repository, _ ->
             val settings = repository.settings.first()
             assertEquals(ThemeMode.SYSTEM, settings.theme)
             assertEquals(ThemeStyle.LIQUID_GLASS, settings.themeStyle)
+            assertEquals(PerformanceTier.FULL, settings.performanceTier)
         }
     }
 
@@ -93,12 +100,14 @@ class HostSettingsDataStoreTest {
             backgroundEnabled = false,
             themeStyle = ThemeStyle.MIUIX,
             reduceTransparency = true,
-            performanceMode = true,
+            performanceTier = PerformanceTier.EXTREME,
             catalogLayout = CatalogLayout(favorites = listOf("a", "b")),
         )
-        withStore(ThemeStyle.LIQUID_GLASS) { repository, _ ->
+        withStore(ThemeStyle.LIQUID_GLASS) { repository, preferences ->
             assertTrue(repository.update { expected } is DataResult.Success)
             assertEquals(expected, repository.settings.first())
+            assertEquals(true, preferences()[HostSettingsKeys.performanceMode])
+            assertEquals(PerformanceTier.EXTREME.name, preferences()[HostSettingsKeys.performanceTier])
         }
         withStore(ThemeStyle.LIQUID_GLASS) { repository, _ ->
             assertEquals(expected, repository.settings.first())
@@ -107,14 +116,22 @@ class HostSettingsDataStoreTest {
 
     @Test
     fun updateTransformsTheCurrentValueSoSuccessiveEditsCompose() = runBlocking {
-        withStore(ThemeStyle.LIQUID_GLASS) { repository, _ ->
+        withStore(ThemeStyle.LIQUID_GLASS) { repository, preferences ->
             repository.update { it.copy(theme = ThemeMode.LIGHT) }
             repository.update { it.copy(reduceTransparency = true) }
-            repository.update { it.copy(performanceMode = true) }
-            val settings = repository.settings.first()
-            assertEquals(ThemeMode.LIGHT, settings.theme)
-            assertEquals(true, settings.reduceTransparency)
-            assertEquals(true, settings.performanceMode)
+            repository.update { it.copy(performanceTier = PerformanceTier.FROSTED) }
+            val frosted = repository.settings.first()
+            assertEquals(ThemeMode.LIGHT, frosted.theme)
+            assertEquals(true, frosted.reduceTransparency)
+            assertEquals(PerformanceTier.FROSTED, frosted.performanceTier)
+            assertEquals(false, frosted.performanceMode)
+            assertEquals(false, preferences()[HostSettingsKeys.performanceMode])
+
+            repository.update { it.copy(performanceTier = PerformanceTier.LIGHT) }
+            val light = repository.settings.first()
+            assertEquals(PerformanceTier.LIGHT, light.performanceTier)
+            assertEquals(true, light.performanceMode)
+            assertEquals(true, preferences()[HostSettingsKeys.performanceMode])
         }
     }
 

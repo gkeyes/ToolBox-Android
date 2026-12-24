@@ -169,15 +169,23 @@ const stateHarness = runtimeHarness(request => ({ ok: true,
 await stateHarness.settle();
 assert.equal(stateHarness.sent.filter(request => request.method === 'ready').length, 1, 'SDK must send ready once');
 const revisions = [];
-stateHarness.page.ToolBox.runtime.onStateChanged(state => revisions.push(state.revision));
+const tiers = [];
+stateHarness.page.ToolBox.runtime.onStateChanged(state => {
+  revisions.push(state.revision);
+  tiers.push([state.performanceTier, state.performanceMode]);
+});
 await stateHarness.settle();
 assert.deepEqual(revisions, [0]);
-const foregroundState = { generation: 'generation', revision: 1, foreground: true, closing: false };
+assert.deepEqual(tiers, [['full', false]]);
+const foregroundState = { generation: 'generation', revision: 1, foreground: true, closing: false, performanceTier: 'frosted', performanceMode: false };
 stateHarness.emit({ type: 'runtimeState', data: foregroundState });
 stateHarness.emit({ type: 'runtimeState', data: foregroundState });
 stateHarness.emit({ type: 'runtimeState', data: { ...foregroundState, revision: 0 } });
-assert.deepEqual(revisions, [0, 1], 'Duplicate or stale revisions must not reach listeners');
-assert.equal((await stateHarness.page.ToolBox.runtime.getState()).revision, 1);
+stateHarness.emit({ type: 'runtimeState', data: { generation: 'generation', revision: 2, foreground: true, closing: false, performanceTier: 'extreme', performanceMode: true } });
+stateHarness.emit({ type: 'runtimeState', data: { generation: 'generation', revision: 3, foreground: true, closing: false, performanceMode: true } });
+assert.deepEqual(revisions, [0, 1, 2, 3], 'Duplicate or stale revisions must not reach listeners');
+assert.deepEqual(tiers, [['full', false], ['frosted', false], ['extreme', true], ['light', true]]);
+assert.equal((await stateHarness.page.ToolBox.runtime.getState()).revision, 3);
 assert.equal(stateHarness.sent.filter(request => request.method === 'ready').length, 1);
 
 const eventsHarness = runtimeHarness();

@@ -1,12 +1,20 @@
 import { useStore } from "@nanostores/react";
-import { sidebarIconStyle as iconStyleOf, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX } from "@/stores/settingsStore";
-import { hostPerformanceMode } from "@/toolbox/foreground.js";
+import {
+  sidebarIconStyle as iconStyleOf,
+  SIDEBAR_WIDTH_MIN,
+  SIDEBAR_WIDTH_MAX,
+  effectivePerformanceTier,
+  updateSettings,
+} from "@/stores/settingsStore";
+import { hostPerformanceTier } from "@/toolbox/foreground.js";
 import {
   ItemWrapper,
+  MenuRow,
   SelItem,
   SwitchItem,
   SliderItem,
 } from "@/components/ui/settingItem.jsx";
+import { Dropdown, Label } from "@heroui/react";
 import {
   CandyOff,
   Circle,
@@ -31,17 +39,53 @@ import { useSettingFields } from "./useSettingFields.jsx";
 
 export default function Appearance() {
   const { settings, t, field } = useSettingFields();
-  const hostPerf = useStore(hostPerformanceMode);
+  const hostTier = useStore(hostPerformanceTier);
+  const activeTier = useStore(effectivePerformanceTier);
+  const perfField = field("performanceTier", "settings.appearance.performanceTier", Zap, "amber");
+  const tierLabels = {
+    follow: t("settings.appearance.performanceTierFollow"),
+    full: t("settings.appearance.performanceTierFull"),
+    frosted: t("settings.appearance.performanceTierFrosted"),
+    light: t("settings.appearance.performanceTierLight"),
+    extreme: t("settings.appearance.performanceTierExtreme"),
+  };
+  const tierDescriptions = {
+    full: t("settings.appearance.performanceTierFullDesc"),
+    frosted: t("settings.appearance.performanceTierFrostedDesc"),
+    light: t("settings.appearance.performanceTierLightDesc"),
+    extreme: t("settings.appearance.performanceTierExtremeDesc"),
+  };
+  const selectedTier = settings.performanceTier || "follow";
+  const perfDescription = selectedTier === "follow"
+    ? t("settings.appearance.performanceTierFollowing", { tier: tierLabels[hostTier] || tierLabels.full })
+    : tierDescriptions[activeTier] || tierDescriptions.full;
   return (
     <>
       <Theme />
       <ItemWrapper title={t("settings.appearance.display")}>
-        <SwitchItem
-          {...field("performanceMode", "settings.appearance.performanceMode", Zap, "amber")}
-          description={hostPerf
-            ? t("settings.appearance.performanceModeHostActive")
-            : t("settings.appearance.performanceModeDescription")}
-        />
+        <MenuRow
+          label={perfField.label}
+          icon={perfField.icon}
+          description={perfDescription}
+          value={tierLabels[selectedTier] || tierLabels.follow}
+          selectedKeys={new Set([selectedTier])}
+          disallowEmptySelection
+          onSelectionChange={(values) => {
+            const next = values.currentKey;
+            if (!next) return;
+            void updateSettings({
+              performanceTier: next,
+              performanceMode: next === "light" || next === "extreme",
+            });
+          }}
+        >
+          {["follow", "full", "frosted", "light", "extreme"].map((value) => (
+            <Dropdown.Item id={value} key={value} textValue={tierLabels[value]}>
+              <Dropdown.ItemIndicator />
+              <Label>{tierLabels[value]}</Label>
+            </Dropdown.Item>
+          ))}
+        </MenuRow>
         <SelItem
           {...field("interfaceFontSize", "settings.appearance.interfaceDisplay", MonitorCog, "green")}
           options={[

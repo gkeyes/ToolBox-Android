@@ -59,6 +59,8 @@ object HardenedRuntimeWebView {
 
     fun setPerformanceMode(webView: WebView, performanceMode: Boolean) = RuntimeBridgeLifecycle.setPerformanceMode(webView, performanceMode)
 
+    fun setPerformanceTier(webView: WebView, performanceTier: String) = RuntimeBridgeLifecycle.setPerformanceTier(webView, performanceTier)
+
     fun setRendererPriority(webView: WebView, foreground: Boolean, aggressive: Boolean = false) {
         runCatching {
             val priority = when {

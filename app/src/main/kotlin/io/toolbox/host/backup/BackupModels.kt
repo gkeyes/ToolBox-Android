@@ -67,7 +67,7 @@ internal object BackupDataCodec {
     fun settings(value: HostSettings): Map<String, Any?> = mapOf(
         "dataVersion" to 1, "theme" to value.theme.name, "themeStyle" to value.themeStyle.name,
         "backgroundEnabled" to value.backgroundEnabled, "reduceTransparency" to value.reduceTransparency,
-        "performanceMode" to value.performanceMode,
+        "performanceMode" to value.performanceMode, "performanceTier" to value.performanceTier.name,
         "catalogLayout" to J.parse(io.toolbox.core.data.settings.CatalogLayoutCodec.encode(value.catalogLayout).toByteArray()),
     )
     fun settings(old: HostSettings, data: Map<String, Any?>, warnings: MutableList<String>): HostSettings {
@@ -75,19 +75,24 @@ internal object BackupDataCodec {
             warnings += "宿主设置格式不兼容，保留当前设置；请升级 ToolBox 后再次恢复。"
             return old
         }
-        BackupArchive.unknown(data, setOf("dataVersion", "theme", "themeStyle", "backgroundEnabled", "reduceTransparency", "performanceMode", "catalogLayout"), warnings)
+        BackupArchive.unknown(data, setOf("dataVersion", "theme", "themeStyle", "backgroundEnabled", "reduceTransparency", "performanceMode", "performanceTier", "catalogLayout"), warnings)
         fun <T : Enum<T>> enumValue(name: String, values: Array<T>, fallback: T): T {
             val raw = data[name] ?: return fallback
             val selected = values.firstOrNull { it.name == J.string(raw) }
             if (selected == null) warnings += "外观字段 $name 暂不支持，已保留本机值。"
             return selected ?: fallback
         }
+        val restoredTier = when {
+            "performanceTier" in data -> enumValue("performanceTier", PerformanceTier.entries.toTypedArray(), old.performanceTier)
+            "performanceMode" in data -> if (J.bool(data["performanceMode"])) PerformanceTier.LIGHT else PerformanceTier.FULL
+            else -> old.performanceTier
+        }
         return old.copy(
             theme = enumValue("theme", ThemeMode.entries.toTypedArray(), old.theme),
             themeStyle = enumValue("themeStyle", ThemeStyle.entries.toTypedArray(), old.themeStyle),
             backgroundEnabled = data["backgroundEnabled"]?.let(J::bool) ?: old.backgroundEnabled,
             reduceTransparency = data["reduceTransparency"]?.let(J::bool) ?: old.reduceTransparency,
-            performanceMode = data["performanceMode"]?.let(J::bool) ?: old.performanceMode,
+            performanceTier = restoredTier,
             catalogLayout = if ("catalogLayout" !in data) old.catalogLayout else try {
                 io.toolbox.core.data.settings.CatalogLayoutCodec.decode(J.encode(data["catalogLayout"]))
             } catch (_: Exception) { throw BackupException("CATALOG_LAYOUT") },

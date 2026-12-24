@@ -1,6 +1,7 @@
 package io.toolbox.host.icons
 
 import io.toolbox.core.data.CatalogEntry
+import io.toolbox.core.data.PerformanceTier
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -64,9 +65,18 @@ internal class ToolIconLoader(
     }
 
     fun setPerformanceMode(enabled: Boolean) {
-        val targetBytes = if (enabled) 1 * 1024 * 1024 else 4 * 1024 * 1024
+        setPerformanceTier(if (enabled) PerformanceTier.LIGHT else PerformanceTier.FULL)
+    }
+
+    fun setPerformanceTier(tier: PerformanceTier) {
+        val targetBytes = when (tier) {
+            PerformanceTier.FULL, PerformanceTier.FROSTED -> 4 * 1024 * 1024
+            PerformanceTier.LIGHT -> 1 * 1024 * 1024
+            PerformanceTier.EXTREME -> 512 * 1024
+        }
         synchronized(cacheLock) {
             if (cache.maxSize() != targetBytes) cache.resize(targetBytes)
+            if (tier == PerformanceTier.EXTREME) cache.trimToSize(targetBytes)
         }
     }
 

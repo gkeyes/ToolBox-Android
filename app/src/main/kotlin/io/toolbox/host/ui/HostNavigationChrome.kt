@@ -208,16 +208,21 @@ private fun PrimaryPager(
     val destinations = MainDestination.entries
     val latestSelected = rememberUpdatedState(selected)
     val latestOnDestination = rememberUpdatedState(onDestination)
+    val performanceTier = ToolBoxThemeTokens.performanceTier
 
     LaunchedEffect(selected) {
         val targetPage = selected.ordinal
         if (pagerState.currentPage != targetPage || pagerState.currentPageOffsetFraction != 0f) {
-            pagerState.animateScrollToPage(
-                page = targetPage,
-                animationSpec = ToolBoxMotion.pageSpec(
-                    distance = abs(targetPage - pagerState.currentPage),
-                ),
-            )
+            if (performanceTier.isExtreme) {
+                pagerState.scrollToPage(targetPage)
+            } else {
+                pagerState.animateScrollToPage(
+                    page = targetPage,
+                    animationSpec = ToolBoxMotion.pageSpec(
+                        distance = abs(targetPage - pagerState.currentPage),
+                    ),
+                )
+            }
         }
     }
 
@@ -237,7 +242,7 @@ private fun PrimaryPager(
     HorizontalPager(
         state = pagerState,
         modifier = modifier,
-        beyondViewportPageCount = 1,
+        beyondViewportPageCount = if (performanceTier.isLowPower) 0 else 1,
         userScrollEnabled = userScrollEnabled && layout.isCompact,
     ) { page ->
         Box(

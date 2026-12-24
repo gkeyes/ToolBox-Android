@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import io.toolbox.core.data.DataResult
 import io.toolbox.core.data.HostSettings
 import io.toolbox.core.data.HostSettingsRepository
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.data.ThemeStyle
 import kotlinx.coroutines.CancellationException
@@ -27,7 +28,8 @@ internal class DataStoreHostSettingsRepository(
             preferences[HostSettingsKeys.backgroundEnabled] = next.backgroundEnabled
             preferences[HostSettingsKeys.themeStyle] = next.themeStyle.name
             preferences[HostSettingsKeys.reduceTransparency] = next.reduceTransparency
-            preferences[HostSettingsKeys.performanceMode] = next.performanceMode
+            preferences[HostSettingsKeys.performanceTier] = next.performanceTier.name
+            preferences[HostSettingsKeys.performanceMode] = next.performanceTier.isLowPower
             preferences[HostSettingsKeys.catalogLayout] = CatalogLayoutCodec.encode(next.catalogLayout)
         }
         DataResult.Success(Unit)
@@ -43,7 +45,8 @@ private fun Preferences.toSettings() = HostSettings(
     backgroundEnabled = get(HostSettingsKeys.backgroundEnabled) ?: true,
     themeStyle = get(HostSettingsKeys.themeStyle).enumOrDefault(ThemeStyle.LIQUID_GLASS),
     reduceTransparency = get(HostSettingsKeys.reduceTransparency) ?: false,
-    performanceMode = get(HostSettingsKeys.performanceMode) ?: false,
+    performanceTier = PerformanceTier.fromWire(get(HostSettingsKeys.performanceTier))
+        ?: if (get(HostSettingsKeys.performanceMode) == true) PerformanceTier.LIGHT else PerformanceTier.FULL,
     catalogLayout = get(HostSettingsKeys.catalogLayout)?.let(CatalogLayoutCodec::decode) ?: io.toolbox.core.data.CatalogLayout(),
 )
 

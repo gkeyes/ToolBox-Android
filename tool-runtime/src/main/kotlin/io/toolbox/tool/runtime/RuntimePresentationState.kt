@@ -11,6 +11,7 @@ data class RuntimePresentationState(
     val foreground: Boolean,
     val closing: Boolean,
     val performanceMode: Boolean = false,
+    val performanceTier: String = RuntimePresentationCoordinator.PERFORMANCE_TIER_FULL,
 )
 
 interface RuntimeLifecycleHandler {
@@ -60,9 +61,18 @@ internal class RuntimePresentationCoordinator(
         return true
     }
 
-    @Synchronized fun setPerformanceMode(performanceMode: Boolean): Boolean {
-        if (current.performanceMode == performanceMode) return false
-        current = current.copy(revision = current.revision + 1, performanceMode = performanceMode)
+    @Synchronized fun setPerformanceMode(performanceMode: Boolean): Boolean =
+        setPerformanceTier(if (performanceMode) PERFORMANCE_TIER_LIGHT else PERFORMANCE_TIER_FULL)
+
+    @Synchronized fun setPerformanceTier(tier: String): Boolean {
+        val normalized = normalizePerformanceTier(tier)
+        val lowPower = normalized == PERFORMANCE_TIER_LIGHT || normalized == PERFORMANCE_TIER_EXTREME
+        if (current.performanceTier == normalized && current.performanceMode == lowPower) return false
+        current = current.copy(
+            revision = current.revision + 1,
+            performanceMode = lowPower,
+            performanceTier = normalized,
+        )
         return true
     }
 
@@ -112,6 +122,7 @@ internal class RuntimePresentationCoordinator(
         put("foreground", RpcValue.Bool(current.foreground))
         put("closing", RpcValue.Bool(current.closing))
         put("performanceMode", RpcValue.Bool(current.performanceMode))
+        put("performanceTier", RpcValue.StringValue(current.performanceTier))
         closeTicket?.let { put("closeToken", RpcValue.StringValue(it.token)) }
     })
 
@@ -123,6 +134,19 @@ internal class RuntimePresentationCoordinator(
 
     companion object {
         const val CLOSE_TIMEOUT_MILLIS = 2_000L
+        const val PERFORMANCE_TIER_FULL = "full"
+        const val PERFORMANCE_TIER_FROSTED = "frosted"
+        const val PERFORMANCE_TIER_LIGHT = "light"
+        const val PERFORMANCE_TIER_EXTREME = "extreme"
+        private val VALID_PERFORMANCE_TIERS = setOf(
+            PERFORMANCE_TIER_FULL,
+            PERFORMANCE_TIER_FROSTED,
+            PERFORMANCE_TIER_LIGHT,
+            PERFORMANCE_TIER_EXTREME,
+        )
+
+        fun normalizePerformanceTier(tier: String?): String =
+            tier?.lowercase()?.takeIf { it in VALID_PERFORMANCE_TIERS } ?: PERFORMANCE_TIER_FULL
         val CLEANUP_METHODS = setOf("network.closeMedia", "browser.closeEmbedded", "share.image.cancel")
         val CONTROL_METHODS = setOf("ready", "runtime.getState", "runtime.ackEvents", "runtime.flushComplete") + CLEANUP_METHODS
         private val CLOSE_METHODS = CONTROL_METHODS + setOf(

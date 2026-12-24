@@ -7,7 +7,7 @@ import CodeBlock from "./CodeBlock.jsx";
 import { createReadingRenderer } from "@/reading/renderer.js";
 import { createHighlightQueue, startProgressiveReading } from "@/reading/client.js";
 import { runtimeForeground } from "@/toolbox/foreground.js";
-import { effectivePerformanceMode } from "@/stores/settingsStore.js";
+import { effectivePerformanceTier } from "@/stores/settingsStore.js";
 import { sameReadingSource } from "@/lib/articleReadingState.js";
 import { imageIsInline, imageLineOpen } from "@/reading/inlineImage.mjs";
 
@@ -75,7 +75,13 @@ function ProgressiveArticle({ articleId, html, baseUrl, title, shownOriginal, on
     const root = rootRef.current;
     const highlights = createHighlightQueue({
       foreground: runtimeForeground,
-      idleMs: () => (effectivePerformanceMode.get() ? 2000 : 10000),
+      idleMs: () => {
+        const tier = effectivePerformanceTier.get();
+        if (tier === "extreme") return 800;
+        if (tier === "light") return 2000;
+        if (tier === "frosted") return 6000;
+        return 10000;
+      },
     });
     const items = [];
     let mounted = true, lastPortalCount = 0, firstScreenReady = false;

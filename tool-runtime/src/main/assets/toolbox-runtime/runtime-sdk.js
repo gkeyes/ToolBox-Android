@@ -106,16 +106,19 @@
     stateListeners.set(listener, runtimeState.revision);
     try { listener(runtimeState); } catch (_) {}
   };
+  const validPerformanceTiers = { full: 'full', frosted: 'frosted', light: 'light', extreme: 'extreme' };
   const receiveState = state => {
     if (!state || state.generation !== __TOOLBOX_GENERATION__ || !Number.isSafeInteger(state.revision) ||
         state.revision < 0 || typeof state.foreground !== 'boolean' || typeof state.closing !== 'boolean' ||
         (runtimeState && state.revision <= runtimeState.revision)) return;
+    const performanceTier = validPerformanceTiers[state.performanceTier] || (state.performanceMode ? 'light' : 'full');
     runtimeState = Object.freeze({
       generation: state.generation,
       revision: state.revision,
       foreground: state.foreground,
       closing: state.closing,
-      performanceMode: Boolean(state.performanceMode),
+      performanceMode: Boolean(state.performanceMode || performanceTier === 'light' || performanceTier === 'extreme'),
+      performanceTier,
     });
     closeToken = state.closing ? state.closeToken : null;
     stateListeners.forEach((_, listener) => replayState(listener));

@@ -56,6 +56,7 @@ fun LiquidButton(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16f.dp),
     height: Dp = 48f.dp,
     blurRadius: Dp = 2f.dp,
+    refractionEnabled: Boolean = true,
     content: @Composable RowScope.() -> Unit
 ) {
     val animationScope = rememberCoroutineScope()
@@ -74,7 +75,7 @@ fun LiquidButton(
                 effects = {
                     vibrancy()
                     blur(blurRadius.toPx())
-                    lens(12f.dp.toPx(), 24f.dp.toPx())
+                    if (refractionEnabled) lens(12f.dp.toPx(), 24f.dp.toPx())
                 },
                 // iOS 26: the rim light swings toward the finger and brightens while pressed.
                 highlight = if (isInteractive) {

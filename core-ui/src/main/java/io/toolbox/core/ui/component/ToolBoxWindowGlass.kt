@@ -217,17 +217,20 @@ internal fun Modifier.snapshotGlass(
     val scale by rememberUpdatedState(layerScale)
     val backdrop = remember(copy) { WindowCopyBackdrop(copy, layerScale?.let { { scale?.invoke() ?: 1f } }) }
     val lensShape = remember(cornerRadius) { RoundedCornerShape(cornerRadius) }
+    val refraction = ToolBoxThemeTokens.materials.refractionEnabled
     return drawBackdrop(
         backdrop = backdrop,
         shape = { lensShape },
         effects = {
             vibrancy()
             blur(blurRadius.toPx())
-            lens(
-                refractionHeight = 20.dp.toPx(),
-                refractionAmount = 36.dp.toPx(),
-                depthEffect = true,
-            )
+            if (refraction) {
+                lens(
+                    refractionHeight = 20.dp.toPx(),
+                    refractionAmount = 36.dp.toPx(),
+                    depthEffect = true,
+                )
+            }
         },
         highlight = { Highlight.Default },
         shadow = null,

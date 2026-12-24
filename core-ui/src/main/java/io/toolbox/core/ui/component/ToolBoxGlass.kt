@@ -90,20 +90,24 @@ fun Modifier.toolBoxGlassEffect(
         return toolBoxSolidGlass(shape, borderWidth)
     }
     val tint = materials.glassTint
+    val refraction = materials.refractionEnabled
+    val blurRadius = materials.effectiveBlurRadius
     return drawBackdrop(
         backdrop = state.backdrop,
         shape = { lensShape },
         effects = {
             vibrancy()
-            blur(materials.blurRadius.toPx())
-            lens(
-                refractionHeight = 16.dp.toPx(),
-                refractionAmount = 32.dp.toPx(),
-                depthEffect = true,
-            )
+            blur(blurRadius.toPx())
+            if (refraction) {
+                lens(
+                    refractionHeight = 16.dp.toPx(),
+                    refractionAmount = 32.dp.toPx(),
+                    depthEffect = true,
+                )
+            }
         },
         highlight = { Highlight.Default },
-        shadow = { Shadow.Default },
+        shadow = if (materials.shadowsEnabled) ({ Shadow.Default }) else null,
         onDrawSurface = { drawRect(tint) },
     )
 }

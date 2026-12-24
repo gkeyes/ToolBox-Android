@@ -6,6 +6,7 @@ import io.toolbox.core.data.CatalogRepository
 import io.toolbox.core.data.DataResult
 import io.toolbox.core.data.HostSettings
 import io.toolbox.core.data.HostSettingsRepository
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.host.HostBackgroundOperations
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,10 @@ internal class SettingsViewModel(
         updateAppearance { it.copy(reduceTransparency = enabled) }
 
     fun setPerformanceMode(enabled: Boolean) =
-        updateAppearance { it.copy(performanceMode = enabled) }
+        setPerformanceTier(if (enabled) PerformanceTier.LIGHT else PerformanceTier.FULL)
+
+    fun setPerformanceTier(tier: PerformanceTier) =
+        updateAppearance { it.copy(performanceTier = tier) }
 
     fun retryAppearanceUpdate() {
         failedAppearanceUpdate?.let(appearanceUpdates::trySend)

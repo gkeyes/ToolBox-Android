@@ -66,7 +66,8 @@ fun ToolBoxGlassIconButton(
         tint != null -> Color.White
         else -> colors.textPrimary
     }
-    val live = ToolBoxThemeTokens.materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
+    val materials = ToolBoxThemeTokens.materials
+    val live = materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
     val recorded = glassState != null && glassRendersLive()
     val described = modifier
         .size(size)
@@ -78,8 +79,9 @@ fun ToolBoxGlassIconButton(
             modifier = described,
             enabled = enabled,
             // Disabled fades the fill, not a layer around the button (that would clip its shadow).
-            surfaceColor = tint?.copy(alpha = if (enabled) 0.9f else 0.38f) ?: ToolBoxThemeTokens.materials.glassTint,
-            blurRadius = if (recorded) 2.dp else LocalToolBoxButtonBlur.current,
+            surfaceColor = tint?.copy(alpha = if (enabled) 0.9f else 0.38f) ?: materials.glassTint,
+            blurRadius = if (recorded) materials.effectiveBlurRadius else LocalToolBoxButtonBlur.current,
+            refractionEnabled = materials.refractionEnabled,
             // A round icon button centres its glyph; the default 16dp text padding would leave
             // only 12dp of a 44dp button for a 20dp icon.
             contentPadding = PaddingValues(0.dp),
@@ -116,7 +118,8 @@ fun ToolBoxGlassCapsule(
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
-    val live = ToolBoxThemeTokens.materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
+    val materials = ToolBoxThemeTokens.materials
+    val live = materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
     if (live) {
         LiquidButton(
             onClick = onClick,
@@ -124,7 +127,8 @@ fun ToolBoxGlassCapsule(
             modifier = modifier,
             enabled = enabled,
             surfaceColor = surface,
-            blurRadius = LocalToolBoxButtonBlur.current,
+            blurRadius = if (materials.refractionEnabled) LocalToolBoxButtonBlur.current else maxOf(LocalToolBoxButtonBlur.current, materials.frostedBlurRadius),
+            refractionEnabled = materials.refractionEnabled,
             contentPadding = contentPadding,
             height = height,
             content = content,
@@ -174,13 +178,14 @@ fun Modifier.toolBoxClearGlass(
     shadowEnabled: Boolean = true,
     solidEdge: Color? = null,
 ): Modifier {
-    val live = ToolBoxThemeTokens.materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
+    val materials = ToolBoxThemeTokens.materials
+    val live = materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
     if (!live) {
         val fill = clip(shape).background(solid)
         return if (solidEdge == null) fill else fill.border(SolidGlassEdgeWidth, solidEdge, shape)
     }
     val backdrop = LocalToolBoxButtonBackdrop.current ?: emptyBackdrop()
-    val blurRadius = LocalToolBoxButtonBlur.current
+    val blurRadius = if (materials.refractionEnabled) LocalToolBoxButtonBlur.current else maxOf(LocalToolBoxButtonBlur.current, materials.frostedBlurRadius)
     return drawBackdrop(
         backdrop = backdrop,
         shape = { shape },
@@ -188,7 +193,7 @@ fun Modifier.toolBoxClearGlass(
             vibrancy()
             blur(blurRadius.toPx())
         },
-        shadow = if (shadowEnabled) GlassDropShadow else null,
+        shadow = if (shadowEnabled && materials.shadowsEnabled) GlassDropShadow else null,
         onDrawSurface = { drawRect(tint) },
     )
 }

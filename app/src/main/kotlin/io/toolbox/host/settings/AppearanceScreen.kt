@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.toolbox.core.data.PerformanceTier
 import io.toolbox.core.data.ThemeMode
 import io.toolbox.core.ui.component.ToolBoxGroupedSurface
 import io.toolbox.core.ui.component.ToolBoxIcon
@@ -74,6 +75,7 @@ internal fun AppearanceScreen(
             onThemeModeSelected = viewModel::selectTheme,
             onReduceTransparencyChanged = viewModel::setReduceTransparency,
             onPerformanceModeChanged = viewModel::setPerformanceMode,
+            onPerformanceTierSelected = viewModel::setPerformanceTier,
             onRetry = viewModel::retryAppearanceUpdate,
             contentPadding = mergePadding(
                 chromePadding,
@@ -96,6 +98,7 @@ internal fun AppearanceContent(
     onThemeModeSelected: (ThemeMode) -> Unit,
     onReduceTransparencyChanged: (Boolean) -> Unit,
     onPerformanceModeChanged: (Boolean) -> Unit = {},
+    onPerformanceTierSelected: (PerformanceTier) -> Unit = { onPerformanceModeChanged(it.isLowPower) },
     onRetry: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(
         horizontal = ToolBoxThemeTokens.spacing.two,
@@ -121,9 +124,10 @@ internal fun AppearanceContent(
         item("preview") {
             Box(Modifier.toolBoxEntrance(entrance, 0)) {
                 AppearancePreview(
-                    settings.theme,
-                    settings.theme.usesSystemColor,
-                    settings.reduceTransparency || settings.performanceMode,
+                    mode = settings.theme,
+                    systemColor = settings.theme.usesSystemColor,
+                    reduceTransparency = settings.reduceTransparency,
+                    performanceTier = settings.performanceTier,
                 )
             }
         }
@@ -164,38 +168,146 @@ internal fun AppearanceContent(
                     tint = SettingsIconTint.Graphite,
                     enabled = state.loaded,
                 )
-                SettingsRowSeparator()
-                SettingsSwitchRow(
-                    title = "性能模式",
-                    modifier = Modifier.testTag(HostTestTags.AppearancePerformanceMode),
-                    summary = "关闭液态玻璃与动效，同步通知小工具降低内存与耗电",
-                    checked = settings.performanceMode,
-                    onCheckedChange = onPerformanceModeChanged,
-                    icon = ToolBoxIconKey.Device,
-                    tint = SettingsIconTint.Amber,
-                    enabled = state.loaded,
-                )
             }
         }
+        item("perf-tier-title") {
+            Box(Modifier.padding(top = 26.dp, bottom = 7.dp)) { SectionHeader("性能与材质档位") }
+        }
+        item("perf-tier-settings") {
+            PerformanceTierPicker(
+                selected = settings.performanceTier,
+                onSelect = onPerformanceTierSelected,
+                enabled = state.loaded,
+                modifier = Modifier
+                    .toolBoxEntrance(entrance, 3)
+                    .testTag(HostTestTags.AppearancePerformanceMode),
+            )
+        }
         item("footer") {
-            SettingsFooter("外观与材质仅影响 ToolBox；性能模式会同步通知支持的小工具以进一步降低显存与内存占用。")
+            SettingsFooter("外观与颜色仅影响 ToolBox；性能与材质档位会实时同步通知 NextFlux 等支持的小工具，无需重启即可生效。")
+        }
+    }
+}
+
+private data class PerformanceTierOption(
+    val tier: PerformanceTier,
+    val title: String,
+    val summary: String,
+    val icon: ToolBoxIconKey,
+    val tint: SettingsIconTint,
+)
+
+private val PerformanceTierOptions = listOf(
+    PerformanceTierOption(
+        tier = PerformanceTier.FULL,
+        title = "液态玻璃",
+        summary = "完整边缘折射、实时模糊与弹簧动效（默认）",
+        icon = ToolBoxIconKey.Palette,
+        tint = SettingsIconTint.Blue,
+    ),
+    PerformanceTierOption(
+        tier = PerformanceTier.FROSTED,
+        title = "经典毛玻璃（均衡推荐）",
+        summary = "保留半透明毛玻璃与高光边框，移除折射镜头，大幅降低显存",
+        icon = ToolBoxIconKey.Device,
+        tint = SettingsIconTint.Cyan,
+    ),
+    PerformanceTierOption(
+        tier = PerformanceTier.LIGHT,
+        title = "流畅省电",
+        summary = "关闭实时模糊与装饰动效，改用高对比实色表面",
+        icon = ToolBoxIconKey.Clock,
+        tint = SettingsIconTint.Amber,
+    ),
+    PerformanceTierOption(
+        tier = PerformanceTier.EXTREME,
+        title = "极致省内存",
+        summary = "零动效零阴影，最小图片缓存，后台立即回收 SQLite 与 WebView 内存",
+        icon = ToolBoxIconKey.Shield,
+        tint = SettingsIconTint.Green,
+    ),
+)
+
+@Composable
+private fun PerformanceTierPicker(
+    selected: PerformanceTier,
+    onSelect: (PerformanceTier) -> Unit,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberToolBoxHaptics()
+    val colors = ToolBoxThemeTokens.colors
+    ToolBoxGroupedSurface(modifier.selectableGroup()) {
+        PerformanceTierOptions.forEachIndexed { index, option ->
+            if (index > 0) SettingsRowSeparator()
+            val isSelected = option.tier == selected
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .testTag(HostTestTags.appearancePerformanceTier(option.tier.wireValue))
+                    .selectable(
+                        selected = isSelected,
+                        enabled = enabled,
+                        role = Role.RadioButton,
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            if (!isSelected) {
+                                haptics.tick()
+                                onSelect(option.tier)
+                            }
+                        },
+                    )
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                SettingsIconTile(option.icon, option.tint, enabled = enabled)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    AppText(
+                        option.title,
+                        textStyle = ToolBoxThemeTokens.textStyles.body,
+                        weight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                    AppText(
+                        option.summary,
+                        textStyle = ToolBoxThemeTokens.textStyles.sectionTitle,
+                        color = colors.textSecondary,
+                    )
+                }
+                ModeCheck(isSelected)
+            }
         }
     }
 }
 
 /** Uses the live theme's real accent, surfaces and type; the blobs only show the material. */
 @Composable
-private fun AppearancePreview(mode: ThemeMode, systemColor: Boolean, reduceTransparency: Boolean) {
+private fun AppearancePreview(
+    mode: ThemeMode,
+    systemColor: Boolean,
+    reduceTransparency: Boolean,
+    performanceTier: PerformanceTier = PerformanceTier.FULL,
+) {
     val colors = ToolBoxThemeTokens.colors
     val materials = ToolBoxThemeTokens.materials
     val dark = colors.background.luminance() < 0.5f
     val blobAlpha = if (dark) 0.55f else 0.8f
-    val materialLabel = if (reduceTransparency) "实色材质" else "透明材质"
+    val solid = reduceTransparency || performanceTier.isLowPower
+    val materialLabel = when {
+        performanceTier == PerformanceTier.EXTREME -> "极致省内存"
+        performanceTier == PerformanceTier.LIGHT -> "流畅省电"
+        reduceTransparency -> "实色材质"
+        performanceTier == PerformanceTier.FROSTED -> "经典毛玻璃"
+        else -> "液态玻璃"
+    }
     val accent = colors.primary
     val panelShape = toolBoxShape(22.dp)
     val surface = colors.surface
     val glassTint = materials.glassTint
-    val glassLive = !reduceTransparency && materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
+    val glassLive = !solid && materials.realBlurEnabled && LocalView.current.isHardwareAccelerated
+    val refractionLive = glassLive && performanceTier == PerformanceTier.FULL && materials.refractionEnabled
     val blobBackdrop = rememberLayerBackdrop()
     Column(Modifier.fillMaxWidth().testTag("appearance_preview")) {
         Box(Modifier.padding(bottom = 7.dp)) { SectionHeader("颜色与排版预览") }
@@ -209,7 +321,7 @@ private fun AppearancePreview(mode: ThemeMode, systemColor: Boolean, reduceTrans
                 },
         ) {
             // The colour blobs are recorded as a backdrop, so the sample panel is real glass over
-            // them: blurred, refracted at the rim, with the specular highlight.
+            // them: blurred, refracted at the rim (in Full tier), with the specular highlight.
             Box(
                 Modifier
                     .matchParentSize()
@@ -247,16 +359,24 @@ private fun AppearancePreview(mode: ThemeMode, systemColor: Boolean, reduceTrans
                                 shape = { RoundedCornerShape(22.dp) },
                                 effects = {
                                     vibrancy()
-                                    blur(10.dp.toPx())
-                                    lens(14.dp.toPx(), 28.dp.toPx())
+                                    blur((if (refractionLive) 10.dp else 14.dp).toPx())
+                                    if (refractionLive) lens(14.dp.toPx(), 28.dp.toPx())
                                 },
                                 onDrawSurface = { drawRect(glassTint) },
                             )
                         } else {
-                            Modifier.clip(panelShape).background(if (reduceTransparency) colors.raised else materials.glassTint)
+                            Modifier.clip(panelShape).background(if (solid) colors.raised else materials.glassTint)
                         },
                     )
-                    .border(0.5.dp, if (reduceTransparency) Color.Transparent else materials.glassBorder, panelShape)
+                    .border(
+                        0.5.dp,
+                        when {
+                            performanceTier == PerformanceTier.EXTREME -> colors.divider
+                            solid -> Color.Transparent
+                            else -> materials.glassBorder
+                        },
+                        panelShape,
+                    )
                     .padding(horizontal = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),

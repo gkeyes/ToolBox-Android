@@ -125,7 +125,8 @@ export function installLens({ doc = document, win = window, foreground = runtime
   const filters = new Map(); // geometry key -> { id, node }
   const bound = new Map(); // element -> { inset, key }
   let nextId = 0;
-  let enabled = doc.documentElement?.dataset?.nfPerf !== "true";
+  let enabled = doc.documentElement?.dataset?.nfPerf !== "true"
+    && (!doc.documentElement?.dataset?.nfPerfTier || doc.documentElement.dataset.nfPerfTier === "full");
   let suspended = Boolean(doc.hidden) || foreground?.get?.() === false;
   const isActive = () => enabled && !suspended;
 
