@@ -41,6 +41,28 @@ class TbxScopeTest(unittest.TestCase):
         self.assertIn("media-compat", result["browser_test_filter"])
         self.assertTrue(result["unit_test_filter"])
 
+    def test_targeted_nextflux_source_narrows_browser_specs(self):
+        board = tbx.selected_tests("nextflux", ["examples/nextflux/src/toolbox/board/board.js"], "", False)
+        self.assertFalse(board["full_tests"])
+        self.assertTrue(board["unit_test_filter"])
+        self.assertEqual("test/browser/board.spec.js,test/browser/interval-board.spec.js", board["browser_test_filter"])
+
+        cache = tbx.selected_tests("nextflux", ["examples/nextflux/src/toolbox/native-cache.js"], "", False)
+        self.assertEqual(
+            "test/browser/packaged-startup.spec.js,test/browser/startup.spec.js,test/browser/today.spec.js",
+            cache["browser_test_filter"],
+        )
+
+        fixture = tbx.selected_tests("nextflux", ["examples/nextflux/test/browser/fixtures/controls-state.js"], "", False)
+        self.assertEqual("", fixture["unit_test_filter"])
+        self.assertEqual("test/browser/controls.spec.js", fixture["browser_test_filter"])
+
+    def test_shared_host_change_uses_nextflux_smoke_browser_suite(self):
+        result = tbx.selected_tests("nextflux", ["core-data/src/main/kotlin/io/toolbox/core/data/ToolRecords.kt"], "", False)
+        self.assertFalse(result["full_tests"])
+        self.assertTrue(result["unit_test_filter"])
+        self.assertEqual("test/browser/packaged-startup.spec.js", result["browser_test_filter"])
+
     def test_manual_full_stays_full(self):
         self.assertTrue(tbx.selected_tests("nextflux", [], "", True)["full_tests"])
 

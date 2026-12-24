@@ -9,9 +9,10 @@ const preparePreview = process.env.GITHUB_ACTIONS === "true" && process.env.NEXT
 export default defineConfig({
   testDir: ".",
   testMatch: ["reading.spec.js", "controls.spec.js", "sidebar-notifications.spec.js", "title-filter.spec.js", "article-navigation.spec.js", "media-compat.spec.js", "startup.spec.js", "packaged-startup.spec.js", "touch-press.spec.js", "gallery-swipe.spec.js", "board.spec.js", "interval-board.spec.js", "today.spec.js", "backlog.spec.js"],
-  fullyParallel: false,
-  // Files have isolated browser contexts. Keep tests within each file ordered.
-  workers: process.env.CI ? 2 : 1,
+  fullyParallel: true,
+  // Each test creates an isolated browser context/page. Use all 4 CI vCPUs and fail fast on systemic breaks.
+  workers: process.env.CI ? 4 : 1,
+  maxFailures: process.env.CI ? 5 : 0,
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   timeout: 30_000,

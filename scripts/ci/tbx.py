@@ -172,6 +172,46 @@ NEXTFLUX_CSS_TESTS = {
     "src/design/ios27.css": {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/touch-press.spec.js", "test/browser/sidebar-notifications.spec.js", "test/browser/article-navigation.spec.js"},
 }
 
+# Smoke browser suite used when only shared host/CI files change (Chromium runs against a JS mock, not Android Kotlin).
+NEXTFLUX_SHARED_BROWSER_TESTS = {"test/browser/packaged-startup.spec.js"}
+
+# Targeted source-prefix -> browser spec mapping for NextFlux. Matched entries still run all fast Node unit tests
+# (for JS/JSX changes); unmapped core files (e.g. src/App.jsx, src/main.jsx, src/unknown.js) fall back to all specs.
+NEXTFLUX_SOURCE_BROWSER_RULES = (
+    (("src/toolbox/board/", "src/components/Board/"), {"test/browser/board.spec.js", "test/browser/interval-board.spec.js"}),
+    (("src/toolbox/today/", "src/stores/today", "src/components/ArticleList/useTodayList.jsx"), {"test/browser/today.spec.js", "test/browser/startup.spec.js"}),
+    (("src/toolbox/backlog/", "src/stores/backlog", "src/components/ArticleList/useBacklogList.jsx"), {"test/browser/backlog.spec.js"}),
+    (("src/toolbox/title-filter/", "src/components/ArticleList/components/FeedTitleFilterButton.jsx"), {"test/browser/title-filter.spec.js"}),
+    (("src/toolbox/feed-notifications.js", "src/components/FeedList/components/SidebarFeedNotifications.jsx", "src/components/FeedList/components/FeedNotifyPrompts.jsx"), {"test/browser/sidebar-notifications.spec.js"}),
+    (("src/toolbox/media", "src/reading/media", "src/reading/hls", "src/reading/youtube"), {"test/browser/media-compat.spec.js"}),
+    (("src/toolbox/touch-press.js", "src/toolbox/touch-drag.js"), {"test/browser/touch-press.spec.js", "test/browser/gallery-swipe.spec.js"}),
+    (("src/components/ArticleView/components/ImageGallery",), {"test/browser/gallery-swipe.spec.js"}),
+    (("src/toolbox/cache", "src/toolbox/native-cache.js", "src/db/storage.js"), {"test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js", "test/browser/today.spec.js"}),
+    (("src/components/ArticleView/", "src/reading/", "src/hooks/useArticleSwipeBack.js"), {"test/browser/reading.spec.js", "test/browser/article-navigation.spec.js", "test/browser/controls.spec.js", "test/browser/media-compat.spec.js"}),
+    (("src/components/Settings/", "src/stores/settingsStore.js", "src/toolbox/preferences.js"), {"test/browser/controls.spec.js", "test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js"}),
+    (("src/components/FeedList/", "src/stores/feedsStore.js"), {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/sidebar-notifications.spec.js"}),
+    (("src/components/ArticleList/", "src/stores/articlesStore.js", "src/stores/searchStore.js", "src/components/Search/"), {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/today.spec.js"}),
+    (("src/locales/",), {"test/browser/startup.spec.js", "test/browser/controls.spec.js"}),
+    (("src/api/",), {"test/browser/startup.spec.js", "test/browser/board.spec.js", "test/browser/today.spec.js"}),
+    (("src/toolbox/speech/",), {"test/browser/controls.spec.js", "test/browser/board.spec.js"}),
+    (("src/toolbox/background.js", "src/stores/syncStore.js"), {"test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js", "test/browser/sidebar-notifications.spec.js"}),
+)
+
+NEXTFLUX_FIXTURE_BROWSER_RULES = (
+    (("test/browser/fixtures/controls-",), {"test/browser/controls.spec.js"}),
+    (("test/browser/fixtures/article-navigation",), {"test/browser/article-navigation.spec.js"}),
+    (("test/browser/fixtures/sidebar-notifications",), {"test/browser/sidebar-notifications.spec.js"}),
+    (("test/browser/fixtures/title-filter",), {"test/browser/title-filter.spec.js"}),
+    (("test/browser/fixtures/startup-native.js",), {"test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js", "test/browser/board.spec.js", "test/browser/today.spec.js", "test/browser/backlog.spec.js"}),
+)
+
+
+def nextflux_targeted_browser_tests(relative, rules):
+    for prefixes, specs in rules:
+        if any(relative.startswith(prefix) for prefix in prefixes):
+            return specs
+    return None
+
 
 def selected_tests(name, changed, requested_filter, full, registry=None):
     registry = registry or targets()
@@ -204,8 +244,16 @@ def selected_tests(name, changed, requested_filter, full, registry=None):
                 continue
             elif name == "nextflux" and relative in NEXTFLUX_CSS_TESTS:
                 selected |= NEXTFLUX_CSS_TESTS[relative] & browser_files
-            elif name == "nextflux" and (relative.startswith("src/") or relative.startswith("test/browser/fixtures/")
-                                         or relative.startswith("public/")
+            elif name == "nextflux" and relative.startswith("test/browser/fixtures/"):
+                matched_specs = nextflux_targeted_browser_tests(relative, NEXTFLUX_FIXTURE_BROWSER_RULES)
+                selected |= (matched_specs & browser_files) if matched_specs is not None else browser_files
+            elif name == "nextflux" and relative.startswith("src/"):
+                matched_specs = nextflux_targeted_browser_tests(relative, NEXTFLUX_SOURCE_BROWSER_RULES)
+                if matched_specs is not None:
+                    selected |= unit_files | (matched_specs & browser_files)
+                else:
+                    selected |= allowed
+            elif name == "nextflux" and (relative.startswith("public/")
                                          or relative in {"index.html", "tailwind.config.js", "postcss.config.js", "vite.config.js"}):
                 selected |= allowed
             elif name == "nextflux" and relative in {"test/browser/playwright.config.js", "test/browser/vite.config.js"}:
@@ -228,7 +276,12 @@ def selected_tests(name, changed, requested_filter, full, registry=None):
                 # A path without a narrower mapping runs every registered test for this tool.
                 return {**result, "full_tests": True}
         if shared:
-            selected |= allowed
+            if name == "nextflux":
+                # Shared host/CI changes do not exercise Android Kotlin inside Chromium mocks;
+                # run fast unit tests plus the packaged-bundle smoke suite instead of all 361 browser cases.
+                selected |= unit_files | (NEXTFLUX_SHARED_BROWSER_TESTS & browser_files)
+            else:
+                selected |= allowed
         selected |= {path for path in shared_tests(name, registry) if path in changed}
     result["unit_test_filter"] = ",".join(sorted(selected & unit_files))
     if name == "github-actions-watcher":
@@ -303,15 +356,31 @@ def run_selected_tests(name, test_filter, browser=False):
     if browser:
         source = ROOT / "examples" / name / ("test/browser" if name == "nextflux" else "")
         paths = [Path(value).name if name == "nextflux" else value for value in selected]
+        # List all selected specs in one Playwright startup instead of spawning Node once per spec file.
+        listing = subprocess.run(["npx", "playwright", "test", "--list", *paths], cwd=source, text=True, capture_output=True, check=True)
+        print(listing.stdout, end="")
+        count = re.search(r"Total: (\d+) tests?", listing.stdout)
+        if not count or int(count[1]) == 0:
+            raise ValueError(f"No Playwright tests matched {', '.join(paths)}")
         for path in paths:
-            listing = subprocess.run(["npx", "playwright", "test", "--list", path], cwd=source, text=True, capture_output=True, check=True)
-            print(listing.stdout, end="")
-            count = re.search(r"Total: (\d+) tests?", listing.stdout)
-            if not count or int(count[1]) == 0:
+            basename = Path(path).name
+            if not re.search(rf"(?:^|[/\\\s]){re.escape(basename)}:\d+:", listing.stdout, re.MULTILINE):
                 raise ValueError(f"No Playwright tests matched {path}")
         execute(["npx", "playwright", "test", *paths], source)
     else:
-        for path in selected:
+        batched = [path for path in selected if not path.startswith("scripts/") and path not in name_patterns]
+        individual = [path for path in selected if path.startswith("scripts/") or path in name_patterns]
+        if batched:
+            source = ROOT / "examples" / name
+            command = ["node"] + (["--import", "tsx"] if name == "socialcoach" else []) + ["--test", "--test-reporter=tap", *batched]
+            completed = subprocess.run(command, cwd=source, text=True, capture_output=True)
+            sys.stdout.write(completed.stdout)
+            sys.stderr.write(completed.stderr)
+            completed.check_returncode()
+            count = re.findall(r"^# pass (\d+)\s*$", completed.stdout, re.MULTILINE)
+            if not count or int(count[-1]) == 0:
+                raise ValueError(f"No Node tests executed for {name}: {', '.join(batched)}")
+        for path in individual:
             source = ROOT if path.startswith("scripts/") else ROOT / "examples" / name
             command = ["node"] + (["--import", "tsx"] if name == "socialcoach" else []) + ["--test", "--test-reporter=tap"]
             if path in name_patterns:
