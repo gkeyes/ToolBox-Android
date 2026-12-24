@@ -63,6 +63,13 @@ internal class ToolIconLoader(
         }
     }
 
+    fun setPerformanceMode(enabled: Boolean) {
+        val targetBytes = if (enabled) 1 * 1024 * 1024 else 4 * 1024 * 1024
+        synchronized(cacheLock) {
+            if (cache.maxSize() != targetBytes) cache.resize(targetBytes)
+        }
+    }
+
     /** Memory only: Compose can draw a validated hot entry before starting its IO load. */
     fun cached(toolId: String, expectedVersionCode: Int? = null): Bitmap? = synchronized(cacheLock) {
         val version = cachedVersions[toolId] ?: return@synchronized null

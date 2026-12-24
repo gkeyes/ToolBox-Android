@@ -2,7 +2,7 @@ import "./index.css";
 import "./compact-controls.css";
 import { initializePreferences, flushPreferences } from "./toolbox/preferences.js";
 import { installLinkHandling } from "./toolbox/actions.js";
-import { runtimeForeground, runtimeClosing } from "./toolbox/foreground.js";
+import { runtimeForeground, runtimeClosing, hostPerformanceMode } from "./toolbox/foreground.js";
 import { bindAiAccount } from "./toolbox/ai-jobs.js";
 import { installTouchPressCompat } from "./toolbox/touch-press.js";
 
@@ -17,6 +17,7 @@ async function boot() {
   window.ToolBox.runtime.onStateChanged((snapshot) => {
     runtimeClosing.set(snapshot.closing);
     runtimeForeground.set(snapshot.foreground && !snapshot.closing);
+    hostPerformanceMode.set(Boolean(snapshot.performanceMode));
   });
   window.ToolBox.runtime.registerFlushHandler(async () => {
     // Stores must read the restored preference engine, including during early exit.

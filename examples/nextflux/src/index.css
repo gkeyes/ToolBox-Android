@@ -9,6 +9,7 @@
 @import "./design/lens-host.css";
 @import "./design/panel-glass.css";
 @import "./design/inline-actions.css";
+@import "./design/performance.css";
 
 @config '../tailwind.config.js';
 

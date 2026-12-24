@@ -57,11 +57,11 @@ class ToolBoxApplication : Application(), BackgroundWorkerDependencyOwner {
     @Suppress("DEPRECATION")
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        val icons = dependencies?.toolIcons ?: return
+        val deps = dependencies ?: return
         when {
             level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
-                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> icons.trimMemory(clear = true)
-            level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> icons.trimMemory(clear = false)
+                level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> deps.trimMemory(aggressive = true)
+            level == android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> deps.trimMemory(aggressive = false)
         }
     }
 

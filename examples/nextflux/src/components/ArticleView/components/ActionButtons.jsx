@@ -46,7 +46,7 @@ import minifluxAPI from "@/api/miniflux";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { hasIntegrations } from "@/stores/basicInfoStore.js";
-import { settingsState } from "@/stores/settingsStore.js";
+import { effectivePerformanceMode, settingsState } from "@/stores/settingsStore.js";
 import {
   aiSummaries, openArticleSummary, stopArticleSummary, summaryAccount,
 } from "@/stores/aiStore.js";
@@ -247,7 +247,7 @@ function ActionButtons() {
             label={$activeArticle?.starred === 1 ? t("common.unstar") : t("common.star")}
             ref={buttonRef}
             onPress={() => {
-              $activeArticle?.starred === 0 && Confetti(buttonRef);
+              if ($activeArticle?.starred === 0 && !effectivePerformanceMode.get()) Confetti(buttonRef);
               handleToggleStar($activeArticle);
             }}
           >

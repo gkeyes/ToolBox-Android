@@ -57,6 +57,23 @@ object HardenedRuntimeWebView {
 
     fun setRuntimeForeground(webView: WebView, foreground: Boolean) = RuntimeBridgeLifecycle.setForeground(webView, foreground)
 
+    fun setPerformanceMode(webView: WebView, performanceMode: Boolean) = RuntimeBridgeLifecycle.setPerformanceMode(webView, performanceMode)
+
+    fun setRendererPriority(webView: WebView, foreground: Boolean, aggressive: Boolean = false) {
+        runCatching {
+            val priority = when {
+                foreground -> WebView.RENDERER_PRIORITY_IMPORTANT
+                aggressive -> WebView.RENDERER_PRIORITY_WAIVED
+                else -> WebView.RENDERER_PRIORITY_BOUND
+            }
+            webView.setRendererPriorityPolicy(priority, !foreground)
+        }
+    }
+
+    fun trimMemory(webView: WebView, clearDiskFiles: Boolean = false) {
+        runCatching { webView.clearCache(clearDiskFiles) }
+    }
+
     suspend fun flushBeforeClose(webView: WebView, timeoutMillis: Long? = null): Boolean =
         RuntimeBridgeLifecycle.flushBeforeClose(webView, timeoutMillis)
 

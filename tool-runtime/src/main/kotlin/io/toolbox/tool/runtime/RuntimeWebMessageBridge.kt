@@ -300,6 +300,10 @@ class RuntimeBridgeSession internal constructor(
         if (active.get() && presentation.setForeground(foreground)) queuePresentation(webView)
     }
 
+    internal fun setPerformanceMode(webView: WebView, performanceMode: Boolean) {
+        if (active.get() && presentation.setPerformanceMode(performanceMode)) queuePresentation(webView)
+    }
+
     internal suspend fun flushBeforeClose(webView: WebView, timeoutMillis: Long?): Boolean {
         if (!active.get()) return false
         val ticket = presentation.beginClose(timeoutMillis)
@@ -559,6 +563,10 @@ internal object RuntimeBridgeLifecycle {
 
     fun setForeground(webView: WebView, foreground: Boolean) {
         sessions[webView]?.setForeground(webView, foreground)
+    }
+
+    fun setPerformanceMode(webView: WebView, performanceMode: Boolean) {
+        sessions[webView]?.setPerformanceMode(webView, performanceMode)
     }
 
     suspend fun flushBeforeClose(webView: WebView, timeoutMillis: Long?): Boolean = sessions[webView]?.flushBeforeClose(webView, timeoutMillis) == true

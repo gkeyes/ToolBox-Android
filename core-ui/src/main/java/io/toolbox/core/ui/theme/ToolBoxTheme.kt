@@ -284,6 +284,7 @@ private val LocalToolBoxColors = staticCompositionLocalOf { LightToolBoxColors }
 private val LocalToolBoxTextStyles = staticCompositionLocalOf { DefaultTextStyles }
 private val LocalToolBoxThemeStyle = staticCompositionLocalOf { ToolBoxThemeStyle.LiquidGlass }
 private val LocalToolBoxRadii = staticCompositionLocalOf { LiquidGlassRadii }
+private val LocalToolBoxPerformanceMode = staticCompositionLocalOf { false }
 private val LocalToolBoxMaterials = staticCompositionLocalOf {
     ToolBoxMaterialTokens(
         realBlurEnabled = false,
@@ -312,6 +313,7 @@ fun ToolBoxTheme(
     mode: ToolBoxThemeMode = ToolBoxThemeMode.Light,
     style: ToolBoxThemeStyle = ToolBoxThemeStyle.LiquidGlass,
     reduceTransparency: Boolean = false,
+    performanceMode: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val usesDarkColors = when (mode) {
@@ -441,6 +443,7 @@ fun ToolBoxTheme(
             dark = usesDarkColors,
             enabled = true,
             reduceTransparency = reduceTransparency,
+            performanceMode = performanceMode,
         )
         CompositionLocalProvider(
             LocalToolBoxColors provides colors,
@@ -448,6 +451,7 @@ fun ToolBoxTheme(
             LocalToolBoxThemeStyle provides style,
             LocalToolBoxRadii provides LiquidGlassRadii,
             LocalToolBoxMaterials provides materials,
+            LocalToolBoxPerformanceMode provides performanceMode,
             // Flat iOS press highlight, clipped by the pressed element's own shape; never a ripple.
             LocalIndication provides ToolBoxPressIndication,
             content = content,
@@ -502,6 +506,11 @@ object ToolBoxThemeTokens {
         @Composable
         @ReadOnlyComposable
         get() = LocalToolBoxTextStyles.current
+
+    val performanceMode: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalToolBoxPerformanceMode.current
 }
 
 internal fun liquidGlassColors(
@@ -526,18 +535,20 @@ internal fun liquidGlassMaterials(
     dark: Boolean,
     enabled: Boolean,
     reduceTransparency: Boolean,
+    performanceMode: Boolean = false,
 ): ToolBoxMaterialTokens {
+    val solid = reduceTransparency || performanceMode
     val overlayTone = if (dark) DarkOverlayGlass else Color.White
-    // Reduce Transparency: every material becomes opaque in its own tone.
-    fun overlay(alpha: Float) = overlayTone.copy(alpha = if (reduceTransparency) 1f else alpha)
+    // Reduce Transparency or Performance Mode: every material becomes opaque in its own tone.
+    fun overlay(alpha: Float) = overlayTone.copy(alpha = if (solid) 1f else alpha)
     return ToolBoxMaterialTokens(
-        realBlurEnabled = enabled && !reduceTransparency,
-        topEdgeFadeEnabled = enabled && !reduceTransparency,
-        navigationLensEnabled = enabled,
-        pressFeedbackEnabled = enabled,
+        realBlurEnabled = enabled && !solid,
+        topEdgeFadeEnabled = enabled && !solid,
+        navigationLensEnabled = enabled && !performanceMode,
+        pressFeedbackEnabled = enabled && !performanceMode,
         // DualSim floating glass: rgba(255,255,255,0.24) / rgba(40,40,44,0.30).
         glassTint = when {
-            reduceTransparency -> colors.surface
+            solid -> colors.surface
             dark -> DarkFloatingGlass.copy(alpha = 0.30f)
             else -> Color.White.copy(alpha = 0.24f)
         },
@@ -552,7 +563,7 @@ internal fun liquidGlassMaterials(
         menuFallback = overlay(1f),
         overlayBorder = if (dark) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.60f),
         sheetCard = when {
-            reduceTransparency -> colors.surface
+            solid -> colors.surface
             dark -> Color(0xFF767680).copy(alpha = 0.20f)
             else -> Color.White.copy(alpha = 0.60f)
         },

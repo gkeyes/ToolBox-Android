@@ -75,14 +75,45 @@ export function createHighlightQueue({
   createWorker = () => new Worker(new URL("../lib/highlight-worker.js", import.meta.url), { type: "module" }),
   schedule = (callback) => setTimeout(callback, 0),
   unschedule = (handle) => clearTimeout(handle),
+  idleMs = 10000,
+  foreground,
 } = {}) {
-  let worker, active, scheduled, disposed = false, nextId = 0;
+  let worker, active, scheduled, idleTimer = null, disposed = false, nextId = 0;
   const pending = [];
+  const clearIdle = () => {
+    if (idleTimer !== null) clearTimeout(idleTimer);
+    idleTimer = null;
+  };
+  const terminateWorker = () => {
+    clearIdle();
+    if (!worker) return;
+    worker.removeEventListener("message", receive);
+    worker.removeEventListener("error", failed);
+    worker.removeEventListener("messageerror", failed);
+    worker.terminate();
+    worker = null;
+  };
+  const scheduleIdleTerminate = () => {
+    clearIdle();
+    if (disposed || !worker || active || pending.length) return;
+    const delay = typeof idleMs === "function" ? idleMs() : idleMs;
+    if (!Number.isFinite(delay) || delay < 0) return;
+    if (delay === 0 || foreground?.get?.() === false) { terminateWorker(); return; }
+    idleTimer = setTimeout(() => {
+      idleTimer = null;
+      if (!active && !pending.length) terminateWorker();
+    }, delay);
+    idleTimer?.unref?.();
+  };
+  const unsubForeground = foreground?.listen?.((visible) => {
+    if (!visible && !active && !pending.length) terminateWorker();
+  });
   const pump = () => {
     scheduled = null;
     if (disposed || active) return;
     active = pending.shift();
-    if (!active) return;
+    if (!active) { scheduleIdleTerminate(); return; }
+    clearIdle();
     try {
       if (!worker) {
         worker = createWorker();
@@ -99,12 +130,14 @@ export function createHighlightQueue({
     const task = active;
     active = null;
     if (!task.cancelled && data.type === "highlight:result") task.publish(data.html);
-    queuePump();
+    if (pending.length) queuePump();
+    else scheduleIdleTerminate();
   };
-  const failed = () => { worker?.terminate(); worker = null; active = null; queuePump(); };
+  const failed = () => { terminateWorker(); active = null; queuePump(); };
   return {
     enqueue(code, language, publish) {
       if (disposed) return () => {};
+      clearIdle();
       const task = { id: ++nextId, code, language, publish, cancelled: false };
       pending.push(task);
       queuePump();
@@ -116,10 +149,11 @@ export function createHighlightQueue({
     },
     dispose() {
       disposed = true;
+      unsubForeground?.();
       if (scheduled != null) unschedule(scheduled);
       pending.length = 0;
       active = null;
-      worker?.terminate();
+      terminateWorker();
     },
   };
 }

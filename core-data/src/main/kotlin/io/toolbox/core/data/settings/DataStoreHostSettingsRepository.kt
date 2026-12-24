@@ -27,6 +27,7 @@ internal class DataStoreHostSettingsRepository(
             preferences[HostSettingsKeys.backgroundEnabled] = next.backgroundEnabled
             preferences[HostSettingsKeys.themeStyle] = next.themeStyle.name
             preferences[HostSettingsKeys.reduceTransparency] = next.reduceTransparency
+            preferences[HostSettingsKeys.performanceMode] = next.performanceMode
             preferences[HostSettingsKeys.catalogLayout] = CatalogLayoutCodec.encode(next.catalogLayout)
         }
         DataResult.Success(Unit)
@@ -42,6 +43,7 @@ private fun Preferences.toSettings() = HostSettings(
     backgroundEnabled = get(HostSettingsKeys.backgroundEnabled) ?: true,
     themeStyle = get(HostSettingsKeys.themeStyle).enumOrDefault(ThemeStyle.LIQUID_GLASS),
     reduceTransparency = get(HostSettingsKeys.reduceTransparency) ?: false,
+    performanceMode = get(HostSettingsKeys.performanceMode) ?: false,
     catalogLayout = get(HostSettingsKeys.catalogLayout)?.let(CatalogLayoutCodec::decode) ?: io.toolbox.core.data.CatalogLayout(),
 )
 

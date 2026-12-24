@@ -15,6 +15,7 @@ internal data class HostRootSettings(
     val theme: ThemeMode,
     val themeStyle: ThemeStyle,
     val reduceTransparency: Boolean,
+    val performanceMode: Boolean,
 )
 
 internal fun SettingsUiState.rootSettings() = HostRootSettings(
@@ -23,6 +24,7 @@ internal fun SettingsUiState.rootSettings() = HostRootSettings(
     theme = settings.theme,
     themeStyle = settings.themeStyle,
     reduceTransparency = settings.reduceTransparency,
+    performanceMode = settings.performanceMode,
 )
 
 internal fun Flow<SettingsUiState>.rootSettings(): Flow<HostRootSettings> =

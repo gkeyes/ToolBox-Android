@@ -53,7 +53,7 @@ class ToolNetworkProxy private constructor(
         configureClient: (OkHttpClient.Builder) -> Unit,
     ) : this(Dns.SYSTEM, null, resources, { false }, configureClient)
 
-    private val client by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val clientLazy = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
             .cache(null)
             .cookieJar(CookieJar.NO_COOKIES)
@@ -71,6 +71,14 @@ class ToolNetworkProxy private constructor(
             .dns(dns)
             .apply(configureClient)
             .build()
+    }
+    private val client by clientLazy
+
+    /** Evicts idle pooled sockets without disturbing in-flight calls or forcing lazy initialization. */
+    fun evictIdleConnections() {
+        if (clientLazy.isInitialized()) {
+            runCatching { client.connectionPool.evictAll() }
+        }
     }
 
     internal fun clientForRequest(timeoutMillis: Long, endpoint: HttpUrl? = null): OkHttpClient = client.newBuilder()

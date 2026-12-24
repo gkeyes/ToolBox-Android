@@ -21,6 +21,7 @@ object HostTestTags {
     const val AppearanceMode = "appearance_mode"
     const val AppearanceSystemColor = "appearance_system_color"
     const val AppearanceReduceTransparency = "appearance_reduce_transparency"
+    const val AppearancePerformanceMode = "appearance_performance_mode"
 }
 
 enum class MainDestination(val label: String) {

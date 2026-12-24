@@ -37,6 +37,7 @@ class HostSettingsDataStoreTest {
             assertEquals(HostSettings(), repository.settings.first())
             assertEquals(ThemeStyle.LIQUID_GLASS.name, preferences()[HostSettingsKeys.themeStyle])
             assertEquals(false, preferences()[HostSettingsKeys.reduceTransparency])
+            assertEquals(false, preferences()[HostSettingsKeys.performanceMode])
         }
     }
 
@@ -49,6 +50,7 @@ class HostSettingsDataStoreTest {
             assertEquals(false, settings.backgroundEnabled)
             assertEquals(ThemeStyle.MIUIX, settings.themeStyle)
             assertEquals(false, settings.reduceTransparency)
+            assertEquals(false, settings.performanceMode)
         }
     }
 
@@ -58,12 +60,14 @@ class HostSettingsDataStoreTest {
             store.edit {
                 it[HostSettingsKeys.themeStyle] = ThemeStyle.LIQUID_GLASS.name
                 it[HostSettingsKeys.reduceTransparency] = true
+                it[HostSettingsKeys.performanceMode] = true
             }
         }
         withStore(ThemeStyle.MIUIX) { repository, _ ->
             val settings = repository.settings.first()
             assertEquals(ThemeStyle.LIQUID_GLASS, settings.themeStyle)
             assertEquals(true, settings.reduceTransparency)
+            assertEquals(true, settings.performanceMode)
         }
     }
 
@@ -89,6 +93,7 @@ class HostSettingsDataStoreTest {
             backgroundEnabled = false,
             themeStyle = ThemeStyle.MIUIX,
             reduceTransparency = true,
+            performanceMode = true,
             catalogLayout = CatalogLayout(favorites = listOf("a", "b")),
         )
         withStore(ThemeStyle.LIQUID_GLASS) { repository, _ ->
@@ -105,9 +110,11 @@ class HostSettingsDataStoreTest {
         withStore(ThemeStyle.LIQUID_GLASS) { repository, _ ->
             repository.update { it.copy(theme = ThemeMode.LIGHT) }
             repository.update { it.copy(reduceTransparency = true) }
+            repository.update { it.copy(performanceMode = true) }
             val settings = repository.settings.first()
             assertEquals(ThemeMode.LIGHT, settings.theme)
             assertEquals(true, settings.reduceTransparency)
+            assertEquals(true, settings.performanceMode)
         }
     }
 

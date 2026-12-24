@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
                         BrowserAppearance.current = BrowserAppearance(
                             themeMode = themeMode,
                             reduceTransparency = settingsState.reduceTransparency,
+                            performanceMode = settingsState.performanceMode,
                             themeStyle = themeStyle,
                         )
                     }
@@ -163,6 +164,7 @@ class MainActivity : ComponentActivity() {
                         mode = themeMode,
                         style = themeStyle,
                         reduceTransparency = settingsState.reduceTransparency,
+                        performanceMode = settingsState.performanceMode,
                     ) {
                         ApplySystemBarAppearance(themeMode)
                         Box(Modifier.fillMaxSize()) {

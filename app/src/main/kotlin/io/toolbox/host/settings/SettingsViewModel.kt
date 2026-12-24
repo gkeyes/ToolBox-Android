@@ -49,6 +49,9 @@ internal class SettingsViewModel(
     fun setReduceTransparency(enabled: Boolean) =
         updateAppearance { it.copy(reduceTransparency = enabled) }
 
+    fun setPerformanceMode(enabled: Boolean) =
+        updateAppearance { it.copy(performanceMode = enabled) }
+
     fun retryAppearanceUpdate() {
         failedAppearanceUpdate?.let(appearanceUpdates::trySend)
     }

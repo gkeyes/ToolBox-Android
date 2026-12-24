@@ -1,7 +1,8 @@
 import "./i18n";
 import { currentThemeMode, initTheme } from "@/stores/themeStore";
 import { useStore } from "@nanostores/react";
-import { settingsState } from "@/stores/settingsStore.js";
+import { effectivePerformanceMode, settingsState } from "@/stores/settingsStore.js";
+import { setImageCachePerformanceMode } from "@/toolbox/media.js";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import { router } from "@/routes/index.jsx";
@@ -12,7 +13,7 @@ import { imageGalleryActive } from "@/stores/articlesStore.js";
 import { installOverlayJanitor } from "@/toolbox/overlayJanitor.js";
 import { installSystemBack } from "@/toolbox/systemBack.js";
 import { installNotificationOpen, restoreFeedNotifications } from "@/toolbox/feed-notifications.js";
-import { installGlassPress, installLens } from "@/design/lens.js";
+import { installGlassPress, installLens, setGlassPressEnabled, setLensEnabled } from "@/design/lens.js";
 import {
   Info,
   CircleCheck,
@@ -31,12 +32,22 @@ installSystemBack();
 // A tapped feed update notification opens its entry or feed.
 installNotificationOpen((route) => router.navigate(route));
 void restoreFeedNotifications().catch(() => {});
+function applyPerformanceMode(enabled) {
+  if (enabled) document.documentElement.dataset.nfPerf = "true";
+  else delete document.documentElement.dataset.nfPerf;
+  setLensEnabled(!enabled);
+  setGlassPressEnabled(!enabled);
+  setImageCachePerformanceMode(enabled);
+}
+if (effectivePerformanceMode.get()) document.documentElement.dataset.nfPerf = "true";
 // Edge refraction on the floating glass chrome and buttons, and the glass
 // buttons' press state (see design/lens.js, design/glass-buttons.css).
 installLens();
 installGlassPress();
+applyPerformanceMode(effectivePerformanceMode.get());
+effectivePerformanceMode.listen(applyPerformanceMode);
 // Reduced-motion preference must be on <html> before the first frame so CSS tokens snap.
-if (settingsState.get().reduceMotion) document.documentElement.dataset.reduceMotion = "true";
+if (settingsState.get().reduceMotion || effectivePerformanceMode.get()) document.documentElement.dataset.reduceMotion = "true";
 
 // Sonner follows NextFlux's own light/dark choice; left on its default it kept
 // light-theme description text on dark glass.

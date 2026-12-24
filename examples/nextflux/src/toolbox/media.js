@@ -14,6 +14,14 @@ const images = createImageCache({
     mime: RASTER_MIME, check, signal,
   }),
 });
+
+export function setImageCachePerformanceMode(enabled) {
+  if (enabled) {
+    images.setLimits({ maxIdle: 3, maxIdleBytes: 1.5 * 1024 * 1024, idleMs: 4000 });
+  } else {
+    images.setLimits({ maxIdle: 8, maxIdleBytes: 4 * 1024 * 1024, idleMs: 15000 });
+  }
+}
 const SHARE_IMAGE_BYTES = 32 * 1024 * 1024;
 const SHARE_IMAGE_MIME = /^image\/(?:jpeg|png|gif|webp)$/i;
 const INLINE_IMAGE_HEADER = /^data:(image\/[a-z0-9.+-]+);base64,/i;

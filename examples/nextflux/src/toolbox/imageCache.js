@@ -4,15 +4,18 @@ const cancelled = () => Object.assign(new Error("图片加载已取消。"), { c
 export function createImageCache({
   load,
   foreground,
-  maxIdle = 12,
-  maxIdleBytes = 8 * 1024 * 1024,
-  idleMs = 30000,
+  maxIdle = 8,
+  maxIdleBytes = 4 * 1024 * 1024,
+  idleMs = 15000,
   now = () => Date.now(),
   setTimer = (callback, delay) => setTimeout(callback, delay),
   clearTimer = (timer) => clearTimeout(timer),
   createUrl = (blob) => URL.createObjectURL(blob),
   revokeUrl = (url) => URL.revokeObjectURL(url),
 }) {
+  let idleCountLimit = maxIdle;
+  let idleBytesLimit = maxIdleBytes;
+  let idleDurationMs = idleMs;
   const bySource = new Map();
   const byBlob = new Map();
   const entries = new Set();
@@ -43,7 +46,7 @@ export function createImageCache({
     expiryTimer = null;
     const oldest = idle.values().next().value;
     if (oldest !== undefined) {
-      expiryTimer = setTimer(trimIdle, Math.max(0, oldest + idleMs - now()));
+      expiryTimer = setTimer(trimIdle, Math.max(0, oldest + idleDurationMs - now()));
       // Browser timers are numbers; Node verification should not wait 30 seconds.
       expiryTimer?.unref?.();
     }
@@ -52,9 +55,9 @@ export function createImageCache({
   function trimIdle() {
     let bytes = 0;
     for (const entry of idle.keys()) bytes += entry.bytes;
-    const cutoff = now() - idleMs;
+    const cutoff = now() - idleDurationMs;
     for (const [entry, releasedAt] of idle) {
-      if (releasedAt > cutoff && idle.size <= maxIdle && bytes <= maxIdleBytes) break;
+      if (releasedAt > cutoff && idle.size <= idleCountLimit && bytes <= idleBytesLimit) break;
       bytes -= entry.bytes;
       forget(entry);
     }
@@ -138,6 +141,12 @@ export function createImageCache({
       return lease(entry);
     },
     evictIdle,
+    setLimits({ maxIdle: nextMaxIdle, maxIdleBytes: nextMaxIdleBytes, idleMs: nextIdleMs } = {}) {
+      if (Number.isFinite(nextMaxIdle) && nextMaxIdle >= 0) idleCountLimit = nextMaxIdle;
+      if (Number.isFinite(nextMaxIdleBytes) && nextMaxIdleBytes >= 0) idleBytesLimit = nextMaxIdleBytes;
+      if (Number.isFinite(nextIdleMs) && nextIdleMs >= 0) idleDurationMs = nextIdleMs;
+      trimIdle();
+    },
     clear() {
       epoch += 1;
       // Account teardown invalidates every lease, including late native replies.

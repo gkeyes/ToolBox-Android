@@ -145,6 +145,7 @@ data class HostSettings(
     val backgroundEnabled: Boolean = true,
     val themeStyle: ThemeStyle = ThemeStyle.LIQUID_GLASS,
     val reduceTransparency: Boolean = false,
+    val performanceMode: Boolean = false,
     val catalogLayout: CatalogLayout = CatalogLayout(),
 )
 

@@ -1,6 +1,7 @@
 import { persistentAtom } from "@nanostores/persistent";
-import { atom } from "nanostores";
+import { atom, computed } from "nanostores";
 import { deferPreferenceWrites, flushPreferences, persistAiProfiles, TODAY_MERGE_CHARS } from "../toolbox/preferences.js";
+import { hostPerformanceMode } from "../toolbox/foreground.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
 import { normalizeAiLimits } from "../toolbox/ai-context.mjs";
@@ -46,6 +47,7 @@ const defaultValue = {
   defaultExpandCategory: false, // 默认展开分类
   showUnreadByDefault: false,
   reduceMotion: false,
+  performanceMode: false,
   borderRadius: 0.4, // 0-0.5rem
   interfaceFontSize: "16",
   showIndicator: true,
@@ -103,6 +105,7 @@ export function decodeSettings(str) {
     aiApiProtocol: normalizeAiApiProtocol(storedValue.aiApiProtocol),
     ...normalizeAiLimits(storedValue),
     rememberReading: storedValue.rememberReading !== false,
+    performanceMode: storedValue.performanceMode === true,
     autoBoardEnabled: storedValue.autoBoardEnabled !== false,
     aiBackground: storedValue.aiBackground === true,
     aiCompletionAlerts: storedValue.aiCompletionAlerts === true,
@@ -119,6 +122,7 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         if ((key === "listWidthScale" || key === "sidebarWidth") && value[key] === defaultValue[key]) return acc;
         if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
+        if (key === "performanceMode" && value[key] !== true) return acc;
         if ((key === "aiBackground" || key === "aiCompletionAlerts") && value[key] !== true) return acc;
         if (key === "autoTodayMerge") {
           if (value[key] !== true) return acc;
@@ -197,3 +201,9 @@ export const resetSettings = () => {
 
   settingsState.set(newSettings);
 };
+
+// Effective performance mode: active whenever either NextFlux or the ToolBox host enables it.
+export const effectivePerformanceMode = computed(
+  [settingsState, hostPerformanceMode],
+  (settings, host) => Boolean(settings.performanceMode || host),
+);

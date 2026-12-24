@@ -10,6 +10,7 @@ data class RuntimePresentationState(
     val revision: Long,
     val foreground: Boolean,
     val closing: Boolean,
+    val performanceMode: Boolean = false,
 )
 
 interface RuntimeLifecycleHandler {
@@ -59,6 +60,12 @@ internal class RuntimePresentationCoordinator(
         return true
     }
 
+    @Synchronized fun setPerformanceMode(performanceMode: Boolean): Boolean {
+        if (current.performanceMode == performanceMode) return false
+        current = current.copy(revision = current.revision + 1, performanceMode = performanceMode)
+        return true
+    }
+
     @Synchronized fun beginClose(timeoutMillis: Long? = CLOSE_TIMEOUT_MILLIS): CloseTicket {
         closeTicket?.let { return it }
         return CloseTicket(UUID.randomUUID().toString(), timeoutMillis?.let { nowMillis() + it }).also {
@@ -104,6 +111,7 @@ internal class RuntimePresentationCoordinator(
         put("revision", RpcValue.Number(current.revision.toDouble()))
         put("foreground", RpcValue.Bool(current.foreground))
         put("closing", RpcValue.Bool(current.closing))
+        put("performanceMode", RpcValue.Bool(current.performanceMode))
         closeTicket?.let { put("closeToken", RpcValue.StringValue(it.token)) }
     })
 

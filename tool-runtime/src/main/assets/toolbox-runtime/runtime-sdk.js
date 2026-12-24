@@ -110,7 +110,13 @@
     if (!state || state.generation !== __TOOLBOX_GENERATION__ || !Number.isSafeInteger(state.revision) ||
         state.revision < 0 || typeof state.foreground !== 'boolean' || typeof state.closing !== 'boolean' ||
         (runtimeState && state.revision <= runtimeState.revision)) return;
-    runtimeState = Object.freeze({ generation: state.generation, revision: state.revision, foreground: state.foreground, closing: state.closing });
+    runtimeState = Object.freeze({
+      generation: state.generation,
+      revision: state.revision,
+      foreground: state.foreground,
+      closing: state.closing,
+      performanceMode: Boolean(state.performanceMode),
+    });
     closeToken = state.closing ? state.closeToken : null;
     stateListeners.forEach((_, listener) => replayState(listener));
     if (!state.foreground || state.closing) {

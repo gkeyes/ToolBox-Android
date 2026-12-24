@@ -73,6 +73,7 @@ internal fun AppearanceScreen(
             state = state,
             onThemeModeSelected = viewModel::selectTheme,
             onReduceTransparencyChanged = viewModel::setReduceTransparency,
+            onPerformanceModeChanged = viewModel::setPerformanceMode,
             onRetry = viewModel::retryAppearanceUpdate,
             contentPadding = mergePadding(
                 chromePadding,
@@ -94,6 +95,7 @@ internal fun AppearanceContent(
     state: SettingsUiState,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onReduceTransparencyChanged: (Boolean) -> Unit,
+    onPerformanceModeChanged: (Boolean) -> Unit = {},
     onRetry: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(
         horizontal = ToolBoxThemeTokens.spacing.two,
@@ -118,7 +120,11 @@ internal fun AppearanceContent(
         }
         item("preview") {
             Box(Modifier.toolBoxEntrance(entrance, 0)) {
-                AppearancePreview(settings.theme, settings.theme.usesSystemColor, settings.reduceTransparency)
+                AppearancePreview(
+                    settings.theme,
+                    settings.theme.usesSystemColor,
+                    settings.reduceTransparency || settings.performanceMode,
+                )
             }
         }
         item("color-title") {
@@ -158,10 +164,21 @@ internal fun AppearanceContent(
                     tint = SettingsIconTint.Graphite,
                     enabled = state.loaded,
                 )
+                SettingsRowSeparator()
+                SettingsSwitchRow(
+                    title = "性能模式",
+                    modifier = Modifier.testTag(HostTestTags.AppearancePerformanceMode),
+                    summary = "关闭液态玻璃与动效，同步通知小工具降低内存与耗电",
+                    checked = settings.performanceMode,
+                    onCheckedChange = onPerformanceModeChanged,
+                    icon = ToolBoxIconKey.Device,
+                    tint = SettingsIconTint.Amber,
+                    enabled = state.loaded,
+                )
             }
         }
         item("footer") {
-            SettingsFooter("更改自动保存，仅影响 ToolBox；小工具内部样式不变。")
+            SettingsFooter("外观与材质仅影响 ToolBox；性能模式会同步通知支持的小工具以进一步降低显存与内存占用。")
         }
     }
 }

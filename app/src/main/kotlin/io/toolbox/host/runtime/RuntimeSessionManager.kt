@@ -118,6 +118,7 @@ internal class RuntimeSessionManager(
     )
     private var recovered = false
     private var currentTheme = ThemeMode.SYSTEM
+    private var currentPerformanceMode = false
     private var configuration = Configuration(appContext.resources.configuration)
 
     init {
@@ -125,6 +126,13 @@ internal class RuntimeSessionManager(
             repositories.settings.settings.map { it.theme }.distinctUntilChanged().collect { mode ->
                 currentTheme = mode
                 applyRuntimeTheme()
+            }
+        }
+        scope.launch {
+            repositories.settings.settings.map { it.performanceMode }.distinctUntilChanged().collect { enabled ->
+                currentPerformanceMode = enabled
+                toolIcons?.setPerformanceMode(enabled)
+                applyRuntimePerformanceMode()
             }
         }
         // A tap on a running tool's notification reaches it at once; otherwise onMainEntryLoaded delivers it.
@@ -158,6 +166,35 @@ internal class RuntimeSessionManager(
     private fun applyRuntimeTheme() {
         val dark = currentTheme.runtimeDarkTheme(RuntimeWebViewTheme.isSystemDark(configuration))
         hosts.values.forEach { RuntimeWebViewTheme.apply(it.webView, dark, configuration) }
+    }
+
+    private fun applyRuntimePerformanceMode() {
+        hosts.values.forEach { host ->
+            HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
+            val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
+            HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = currentPerformanceMode)
+            if (currentPerformanceMode && !foreground) {
+                HardenedRuntimeWebView.trimMemory(host.webView)
+            }
+        }
+    }
+
+    fun trimMemory(aggressive: Boolean) {
+        scope.launch {
+            hosts.values.forEach { host ->
+                val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
+                if (!foreground) {
+                    HardenedRuntimeWebView.setRendererPriority(
+                        host.webView,
+                        foreground = false,
+                        aggressive = aggressive || currentPerformanceMode,
+                    )
+                    HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
+                } else if (aggressive) {
+                    HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
+                }
+            }
+        }
     }
 
     val sessions: StateFlow<List<RuntimeBackgroundSessionUi>> = mutableSessions.asStateFlow()
@@ -503,6 +540,7 @@ internal class RuntimeSessionManager(
                             )
                             hosts[toolId] = host
                             publishedHosts.value = hosts.toMap()
+                            HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
                             updateWebViewPlayback(host)
                             updateSessionProjection()
                             stateFlow(toolId).value = host.toUiState()
@@ -638,7 +676,15 @@ internal class RuntimeSessionManager(
     private fun updateWebViewPlayback(host: RuntimeHost) {
         val foreground = host.state == RuntimeHostState.ATTACHED && hostActivityResumed
         HardenedRuntimeWebView.setRuntimeForeground(host.webView, foreground)
+        HardenedRuntimeWebView.setPerformanceMode(host.webView, currentPerformanceMode)
+        HardenedRuntimeWebView.setRendererPriority(host.webView, foreground, aggressive = currentPerformanceMode)
         host.playback.setResumed(foreground)
+        if (foreground) {
+            // While a full-screen tool covers the home catalog, shrink home icon bitmaps.
+            toolIcons?.trimMemory(clear = currentPerformanceMode)
+        } else {
+            HardenedRuntimeWebView.trimMemory(host.webView, clearDiskFiles = false)
+        }
     }
 
     private fun stateFlow(toolId: String): MutableStateFlow<RuntimeUiState> =

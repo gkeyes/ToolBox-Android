@@ -176,6 +176,7 @@ internal class HostBackupService(
             if (localSettings.theme != settings.theme) add("明暗模式或系统取色")
             if (localSettings.themeStyle != settings.themeStyle) add("界面风格")
             if (localSettings.reduceTransparency != settings.reduceTransparency) add(if (settings.reduceTransparency) "减少透明度开启" else "减少透明度关闭")
+            if (localSettings.performanceMode != settings.performanceMode) add(if (settings.performanceMode) "性能模式开启" else "性能模式关闭")
             if (localSettings.backgroundEnabled != settings.backgroundEnabled) add(if (settings.backgroundEnabled) "后台运行开启" else "后台运行关闭")
             if (localSettings.catalogLayout != settings.catalogLayout) add("收藏与分组布局")
         }

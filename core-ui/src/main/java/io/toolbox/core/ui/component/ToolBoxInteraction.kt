@@ -145,12 +145,15 @@ private val playedEntrances = java.util.Collections.synchronizedSet(HashSet<Stri
 
 @Composable
 fun rememberToolBoxEntrance(key: String): ToolBoxEntrance {
+    val performanceMode = io.toolbox.core.ui.theme.ToolBoxThemeTokens.performanceMode
     val total = (ToolBoxMotion.StaggerMaxItems * ToolBoxMotion.StaggerStepMillis +
         ToolBoxMotion.EntranceDurationMillis).toFloat()
-    val clock = remember(key) { Animatable(if (key in playedEntrances) total else 0f) }
-    LaunchedEffect(clock) {
+    val clock = remember(key) { Animatable(if (performanceMode || key in playedEntrances) total else 0f) }
+    LaunchedEffect(clock, performanceMode) {
         playedEntrances += key
-        if (clock.value < total) {
+        if (performanceMode) {
+            if (clock.value < total) clock.snapTo(total)
+        } else if (clock.value < total) {
             clock.animateTo(total, tween(total.toInt(), easing = LinearEasing))
         }
     }
@@ -183,6 +186,7 @@ fun Modifier.toolBoxGlassPress(
     /** Null: a white additive glow (over glass). A colour: that wash at full press, for bare controls on a light page. */
     glow: androidx.compose.ui.graphics.Color? = null,
 ): Modifier {
+    if (io.toolbox.core.ui.theme.ToolBoxThemeTokens.performanceMode) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val progress = animateFloatAsState(
         targetValue = if (enabled && pressed) 1f else 0f,

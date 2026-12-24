@@ -385,6 +385,10 @@ internal class ProductionHostBackgroundOperations(
         runtimeSessions.releaseTool(toolId)
     }
 
+    fun evictIdleConnections() {
+        network.evictIdleConnections()
+    }
+
     override suspend fun cancelAll(toolIds: Collection<String>) {
         completeBackgroundCancellation(
             { delegate.cancelAll(toolIds) },

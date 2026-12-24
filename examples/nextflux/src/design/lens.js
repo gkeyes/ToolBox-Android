@@ -9,11 +9,20 @@
 // without this module, or on an engine that can't take url() in
 // backdrop-filter, the chrome stays frosted glass.
 
+import { runtimeForeground } from "../toolbox/foreground.js";
+
 const NS = "http://www.w3.org/2000/svg";
 const EDGE = 16; // px of rim that bends
 const SCALE = 21; // displacement strength, as on the boards (lens 38 × 0.55)
-const REGION = 4096; // px of filter region around the element (see filterFor)
-const SPARE_MAPS = 12; // unused edge maps kept for sizes that come back
+// Keep the filter region large enough to cover the viewport without forcing
+// Skia/Chromium to back an 8192x8192 GPU scratch surface per control.
+const MIN_REGION = 1024;
+const MAX_REGION = 2048;
+const SPARE_MAPS = 2; // unused edge maps kept for sizes that come back
+const regionFor = (win) => Math.min(
+  MAX_REGION,
+  Math.max(MIN_REGION, Math.ceil(Math.max(win?.innerWidth || 0, win?.innerHeight || 0))),
+);
 
 // What gets a lens, and the inset of the painted disc inside the element
 // (the close button paints its 44px disc on ::before, 2px inside a 48px target).
@@ -85,10 +94,25 @@ export function edgeMap(doc, width, height, radius) {
     }
   }
   context.putImageData(image, 0, 0);
-  return canvas.toDataURL();
+  const url = canvas.toDataURL();
+  // Release the temporary Canvas2D Skia backing store immediately.
+  canvas.width = 0;
+  canvas.height = 0;
+  return url;
 }
 
-export function installLens({ doc = document, win = window } = {}) {
+let activeLensController = null;
+let activeGlassPressController = null;
+
+export function setLensEnabled(enabled) {
+  activeLensController?.setEnabled?.(Boolean(enabled));
+}
+
+export function setGlassPressEnabled(enabled) {
+  activeGlassPressController?.setEnabled?.(Boolean(enabled));
+}
+
+export function installLens({ doc = document, win = window, foreground = runtimeForeground } = {}) {
   if (!lensSupported(win) || typeof win.ResizeObserver !== "function") return null;
   const svg = doc.createElementNS(NS, "svg");
   svg.setAttribute("aria-hidden", "true");
@@ -101,18 +125,22 @@ export function installLens({ doc = document, win = window } = {}) {
   const filters = new Map(); // geometry key -> { id, node }
   const bound = new Map(); // element -> { inset, key }
   let nextId = 0;
+  let enabled = doc.documentElement?.dataset?.nfPerf !== "true";
+  let suspended = Boolean(doc.hidden) || foreground?.get?.() === false;
+  const isActive = () => enabled && !suspended;
+
   const filterFor = (key, width, height, radius) => {
     if (filters.has(key)) return filters.get(key).id;
     const href = edgeMap(doc, width, height, radius);
     if (!href) return null;
     const id = `nf-lens-${nextId++}`;
+    const region = regionFor(win);
     const filter = doc.createElementNS(NS, "filter");
-    // The region is far larger than the element and the map sits on neutral
-    // grey: Chromium leaves any backdrop outside the region unfiltered (losing
-    // the blur too), and inside some overlays its filter space doesn't start at
-    // the element. There the map lands elsewhere and the glass stays plain
-    // frosted instead of losing its blur.
-    const attrs = { id, x: -REGION, y: -REGION, width: REGION * 2 + width, height: REGION * 2 + height, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" };
+    // The region covers the viewport around the element and the map sits on
+    // neutral grey: Chromium leaves any backdrop outside the region unfiltered
+    // (losing the blur too), and inside some overlays its filter space doesn't
+    // start at the element.
+    const attrs = { id, x: -region, y: -region, width: region * 2 + width, height: region * 2 + height, filterUnits: "userSpaceOnUse", primitiveUnits: "userSpaceOnUse", "color-interpolation-filters": "sRGB" };
     for (const [name, value] of Object.entries(attrs)) filter.setAttribute(name, String(value));
     const neutral = doc.createElementNS(NS, "feFlood");
     for (const [name, value] of Object.entries({ "flood-color": "rgb(128,128,128)", result: "neutral" })) neutral.setAttribute(name, String(value));
@@ -151,7 +179,17 @@ export function installLens({ doc = document, win = window } = {}) {
     }
   };
 
+  const releaseFilters = () => {
+    for (const [element, entry] of bound) {
+      entry.key = null;
+      element.style.removeProperty("--nf-lens");
+    }
+    for (const { node } of filters.values()) node.remove();
+    filters.clear();
+  };
+
   const update = (element) => {
+    if (!isActive()) return;
     const entry = bound.get(element);
     if (!entry) return;
     // Layout size, not getBoundingClientRect: a sheet or alert measured while
@@ -188,7 +226,13 @@ export function installLens({ doc = document, win = window } = {}) {
     if (root.matches?.(ALL)) bind(root);
     if (root.firstElementChild) for (const element of root.querySelectorAll(ALL)) bind(element);
   };
-  const scan = () => { prune(); bindWithin(doc.body); };
+  const scan = () => {
+    if (!isActive()) return;
+    prune();
+    bindWithin(doc.body);
+    for (const element of bound.keys()) update(element);
+    prune();
+  };
 
   let added = new Set();
   let removed = false;
@@ -197,6 +241,7 @@ export function installLens({ doc = document, win = window } = {}) {
     frame = 0;
     const roots = added;
     added = new Set();
+    if (!isActive()) { removed = false; return; }
     if (removed) { removed = false; prune(); }
     for (const root of roots) {
       if (!root.isConnected) continue;
@@ -207,6 +252,7 @@ export function installLens({ doc = document, win = window } = {}) {
     }
   };
   const mutations = new win.MutationObserver((records) => {
+    if (!isActive()) return;
     for (const record of records) {
       // Filter definitions and text replacements never introduce controls.
       if (record.target === svg) continue;
@@ -217,19 +263,57 @@ export function installLens({ doc = document, win = window } = {}) {
     }
     if (!frame && (added.size || removed)) frame = win.requestAnimationFrame(flush);
   });
-  mutations.observe(doc.body, { childList: true, subtree: true });
-  scan();
 
-  return {
+  const syncActivity = () => {
+    if (isActive()) {
+      mutations.observe(doc.body, { childList: true, subtree: true });
+      scan();
+    } else {
+      mutations.disconnect();
+      if (frame) { win.cancelAnimationFrame(frame); frame = 0; }
+      added.clear();
+      removed = false;
+      releaseFilters();
+    }
+  };
+  const onVisibility = () => {
+    const nextSuspended = Boolean(doc.hidden) || foreground?.get?.() === false;
+    if (nextSuspended === suspended) return;
+    suspended = nextSuspended;
+    syncActivity();
+  };
+  doc.addEventListener("visibilitychange", onVisibility);
+  const unsubForeground = foreground?.listen?.((visible) => {
+    const nextSuspended = Boolean(doc.hidden) || !visible;
+    if (nextSuspended === suspended) return;
+    suspended = nextSuspended;
+    syncActivity();
+  });
+
+  syncActivity();
+
+  const controller = {
     scan,
+    setEnabled(next) {
+      const value = Boolean(next);
+      if (value === enabled) return;
+      enabled = value;
+      syncActivity();
+    },
     dispose() {
+      if (activeLensController === controller) activeLensController = null;
+      doc.removeEventListener("visibilitychange", onVisibility);
+      unsubForeground?.();
       mutations.disconnect();
       resizes.disconnect();
       if (frame) win.cancelAnimationFrame(frame);
-      for (const element of bound.keys()) element.style.removeProperty("--nf-lens");
+      releaseFilters();
+      bound.clear();
       svg.remove();
     },
   };
+  activeLensController = controller;
+  return controller;
 }
 
 // Press state for the glass buttons: where the finger is (the sheen follows
@@ -239,6 +323,7 @@ const PRESSABLE = ".button:not(.nf-set-row), .nextflux-close-button, .tabs__tab,
 const DISABLED = ':disabled, [data-disabled="true"], [aria-disabled="true"]';
 export function installGlassPress({ doc = document } = {}) {
   const win = doc.defaultView;
+  let enabled = doc.documentElement?.dataset?.nfPerf !== "true";
   let pressed = null;
   let frame = null;
   let x, y;
@@ -255,6 +340,7 @@ export function installGlassPress({ doc = document } = {}) {
     pressed = null;
   };
   const start = (event) => {
+    if (!enabled) return;
     const point = event.touches ? event.touches[0] : event;
     const element = event.target?.closest?.(PRESSABLE);
     if (event.touches?.length > 1) return release();
@@ -313,7 +399,15 @@ export function installGlassPress({ doc = document } = {}) {
   listeners.push(["visibilitychange", () => { if (doc.hidden) release(); }]);
   for (const [type, handler] of listeners) doc.addEventListener(type, handler, options);
   win?.addEventListener("blur", release);
+  const controller = {
+    setEnabled(next) {
+      enabled = Boolean(next);
+      if (!enabled) release();
+    },
+  };
+  activeGlassPressController = controller;
   return () => {
+    if (activeGlassPressController === controller) activeGlassPressController = null;
     for (const [type, handler] of listeners) doc.removeEventListener(type, handler, options);
     win?.removeEventListener("blur", release);
     release();

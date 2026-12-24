@@ -1,4 +1,6 @@
+import { useStore } from "@nanostores/react";
 import { sidebarIconStyle as iconStyleOf, SIDEBAR_WIDTH_MIN, SIDEBAR_WIDTH_MAX } from "@/stores/settingsStore";
+import { hostPerformanceMode } from "@/toolbox/foreground.js";
 import {
   ItemWrapper,
   SelItem,
@@ -22,16 +24,24 @@ import {
   MoveHorizontal,
   SquareRoundCorner,
   Shapes,
+  Zap,
 } from "lucide-react";
 import Theme from "./components/Theme";
 import { useSettingFields } from "./useSettingFields.jsx";
 
 export default function Appearance() {
   const { settings, t, field } = useSettingFields();
+  const hostPerf = useStore(hostPerformanceMode);
   return (
     <>
       <Theme />
       <ItemWrapper title={t("settings.appearance.display")}>
+        <SwitchItem
+          {...field("performanceMode", "settings.appearance.performanceMode", Zap, "amber")}
+          description={hostPerf
+            ? t("settings.appearance.performanceModeHostActive")
+            : t("settings.appearance.performanceModeDescription")}
+        />
         <SelItem
           {...field("interfaceFontSize", "settings.appearance.interfaceDisplay", MonitorCog, "green")}
           options={[

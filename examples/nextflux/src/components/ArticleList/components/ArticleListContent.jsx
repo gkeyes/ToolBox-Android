@@ -35,7 +35,7 @@ import { dayField } from "@/lib/format.js";
 import { isSyncing } from "@/stores/syncStore.js";
 import { useTranslation } from "react-i18next";
 import { loadArticles } from "@/stores/articlesStore";
-import { settingsState } from "@/stores/settingsStore.js";
+import { effectivePerformanceMode, settingsState } from "@/stores/settingsStore.js";
 import { cn } from "@/lib/utils.js";
 import { createArticleRequestGate } from "@/lib/articleReadingState.js";
 import { toast } from "sonner";
@@ -191,6 +191,7 @@ export default function ArticleListContent({
   const activeId = parseInt(articleId);
   const $filter = useStore(filter);
   const $isSyncing = useStore(isSyncing);
+  const perfMode = useStore(effectivePerformanceMode);
   const isSinglePane = useIsSinglePane();
   // Only the split pane scrolls its list to follow the reader.
   const index = useMemo(() => {
@@ -443,7 +444,7 @@ export default function ArticleListContent({
             ref={virtuosoRef}
             scrollerRef={setListScroller}
             className="v-list h-full"
-            overscan={{ main: 400, reverse: 200 }}
+            overscan={perfMode ? { main: 120, reverse: 60 } : { main: 400, reverse: 200 }}
             data={$loading ? EMPTY : articles}
             computeItemKey={computeArticleKey}
             rangeChanged={setVisibleRange}

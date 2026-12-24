@@ -10,7 +10,7 @@ import { watchToday } from "@/stores/todayStore.js";
 import { watchMerges } from "@/stores/todayMerge.js";
 import { watchBacklog } from "@/stores/backlog.js";
 import { startAutoSync, stopAutoSync } from "@/stores/syncStore.js";
-import { settingsState, sidebarWidthRem } from "@/stores/settingsStore.js";
+import { effectivePerformanceMode, settingsState, sidebarWidthRem } from "@/stores/settingsStore.js";
 import { useStore } from "@nanostores/react";
 import AppModals from "@/components/AppModals.jsx";
 import { useHotkeys } from "@/hooks/useHotkeys.js";
@@ -34,6 +34,7 @@ function App() {
   useEffect(watchMerges, []);
   useEffect(watchBacklog, []);
   const { syncInterval, reduceMotion, listWidthScale, sidebarWidth } = useStore(viewSettings);
+  const perfMode = useStore(effectivePerformanceMode);
   const [backgroundReady, setBackgroundReady] = useState(false);
   useEffect(() => {
     let mounted = true;
@@ -58,7 +59,7 @@ function App() {
   }, []);
 
   useZoom();
-  useReducedMotionAttribute(reduceMotion);
+  useReducedMotionAttribute(reduceMotion || perfMode);
   useBorderRadius();
   return (
     <SidebarProvider style={{

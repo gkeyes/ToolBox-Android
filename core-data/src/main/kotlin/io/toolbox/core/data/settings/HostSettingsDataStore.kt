@@ -29,7 +29,8 @@ private class HostAppearanceMigration(
 ) : DataMigration<Preferences> {
     override suspend fun shouldMigrate(currentData: Preferences): Boolean =
         HostSettingsKeys.themeStyle !in currentData ||
-            HostSettingsKeys.reduceTransparency !in currentData
+            HostSettingsKeys.reduceTransparency !in currentData ||
+            HostSettingsKeys.performanceMode !in currentData
 
     override suspend fun migrate(currentData: Preferences): Preferences =
         currentData.toMutablePreferences().apply {
@@ -38,6 +39,9 @@ private class HostAppearanceMigration(
             }
             if (HostSettingsKeys.reduceTransparency !in this) {
                 this[HostSettingsKeys.reduceTransparency] = false
+            }
+            if (HostSettingsKeys.performanceMode !in this) {
+                this[HostSettingsKeys.performanceMode] = false
             }
         }
 

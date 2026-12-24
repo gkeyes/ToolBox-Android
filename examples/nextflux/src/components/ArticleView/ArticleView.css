@@ -214,7 +214,6 @@ div.force-dark-code-theme .shiki span {
   pointer-events: none;
   background: rgb(0 0 0);
   opacity: 0;
-  will-change: opacity;
 }
 .nextflux-transition-effect {
   position: fixed;
@@ -224,13 +223,11 @@ div.force-dark-code-theme .shiki span {
   z-index: 19;
   pointer-events: none;
   transform: translate3d(0,0,0);
-  will-change: transform;
 }
 .nextflux-transition-shadow {
   position: absolute;
   inset: 0;
   opacity: 0;
-  will-change: opacity;
   background: linear-gradient(
     90deg,
     rgb(0 0 0 / 0) 0%,

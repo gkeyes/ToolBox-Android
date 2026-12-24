@@ -119,6 +119,15 @@ internal class HostDependencies(
     val backgroundOperations: HostBackgroundOperations = background
     val permissionSideEffects: HostPermissionSideEffects = background
 
+    fun trimMemory(aggressive: Boolean) {
+        toolIcons.trimMemory(clear = aggressive)
+        runtimeSessions.trimMemory(aggressive = aggressive)
+        background.evictIdleConnections()
+        if (aggressive) {
+            runCatching { android.database.sqlite.SQLiteDatabase.releaseMemory() }
+        }
+    }
+
     val packageOperations: HostPackageOperations by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         io.toolbox.host.backup.SerializedPackageOperations(
             ProductionHostPackageOperations(
