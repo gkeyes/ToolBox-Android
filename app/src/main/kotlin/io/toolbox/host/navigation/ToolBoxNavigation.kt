@@ -509,10 +509,8 @@ internal fun ToolBoxNavigation(
                         isTop = runtimeRoute == null && index == retainedRoutes.lastIndex,
                         hiddenByRuntime = sourceHiddenByRuntime,
                         modifier = Modifier.zIndex(index + 1f),
-                        onRemove = {
-                            if (secondaryBackStack.lastOrNull() == route) {
-                                secondaryBackStack.removeLastOrNull()
-                            }
+                        popIfTop = {
+                            secondaryBackStack.lastOrNull() == route && secondaryBackStack.removeLastOrNull() != null
                         },
                     ) { requestBack, signalReady ->
                         SecondaryRouteContent(

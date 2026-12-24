@@ -35,6 +35,7 @@ import io.toolbox.core.ui.component.ToolBoxGlassActivity
 import io.toolbox.host.HostTrace
 import io.toolbox.host.runtime.RuntimeViewModel
 import io.toolbox.host.ui.RuntimeShellScreen
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 @Composable
@@ -45,12 +46,14 @@ internal fun RetainedSecondaryPage(
     isTop: Boolean,
     hiddenByRuntime: Boolean,
     modifier: Modifier = Modifier,
-    onRemove: () -> Unit,
+    popIfTop: () -> Boolean,
     content: @Composable (() -> Unit, () -> Unit) -> Unit,
 ) {
     val layoutDirection = LocalLayoutDirection.current
     val trailingDirection = if (layoutDirection == LayoutDirection.Rtl) -1f else 1f
     val coroutineScope = rememberCoroutineScope()
+    val currentlyTop by rememberUpdatedState(isTop)
+    val popCurrent by rememberUpdatedState(popIfTop)
     var leaving by remember(route) { mutableStateOf(false) }
     var presentationReady by remember(route) { mutableStateOf(false) }
     var contentReady by remember(route) { mutableStateOf(false) }
@@ -59,17 +62,27 @@ internal fun RetainedSecondaryPage(
         if (!presentationReady || !contentReady) return@LaunchedEffect
         HostTrace.bestEffortAsyncSection("nav.enter") {
             withFrameNanos { }
-            progress.animateTo(0f, animationSpec = RetainedPageMotion)
+            if (!leaving) progress.animateTo(0f, animationSpec = RetainedPageMotion)
         }
     }
 
     val requestBack: () -> Unit = {
-        if (isTop && !leaving) {
+        if (currentlyTop && !leaving) {
             leaving = true
             coroutineScope.launch {
                 HostTrace.bestEffortAsyncSection("nav.return") {
-                    progress.animateTo(1f, animationSpec = RetainedPageMotion)
-                    onRemove()
+                    // Animatable cancels its caller when a competing gesture takes
+                    // ownership. An accepted Back must still finish exactly once.
+                    try {
+                        progress.animateTo(1f, animationSpec = RetainedPageMotion)
+                    } finally {
+                        // Never pop on disposal. A new page may already cover us:
+                        // restore this page for when the user returns to it.
+                        if (coroutineScope.isActive && !popCurrent()) {
+                            leaving = false
+                            coroutineScope.launch { if (!leaving) progress.snapTo(0f) }
+                        }
+                    }
                 }
             }
         }
@@ -78,14 +91,14 @@ internal fun RetainedSecondaryPage(
     // Predictive back: the page follows the system back gesture and either springs away on
     // commit or springs back on cancel. A plain Back press delivers no progress events and
     // takes the same commit path as the on-screen back button.
-    PredictiveBackHandler(enabled = isTop && !leaving) { events ->
+    PredictiveBackHandler(enabled = isTop) { events ->
         try {
             events.collect { event ->
-                progress.snapTo(PredictiveBackTravel * event.progress)
+                if (currentlyTop && !leaving) progress.snapTo(PredictiveBackTravel * event.progress)
             }
             requestBack()
         } catch (cancelled: CancellationException) {
-            coroutineScope.launch { progress.animateTo(0f, animationSpec = RetainedPageMotion) }
+            coroutineScope.launch { if (!leaving) progress.animateTo(0f, animationSpec = RetainedPageMotion) }
             throw cancelled
         }
     }
@@ -124,6 +137,7 @@ internal fun RetainedSecondaryPage(
         ToolBoxGlassActivity(active = glassVisible && !hiddenByRuntime) {
             content(requestBack) { contentReady = true }
         }
+        if (leaving) NavigationInputBlocker()
     }
 }
 
