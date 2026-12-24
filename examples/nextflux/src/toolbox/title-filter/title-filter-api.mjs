@@ -1,3 +1,4 @@
+import { fromBase64, toBase64 } from "../../lib/base64.mjs";
 import { filterError, FILTER_FIELD } from "./title-filter-rules.mjs";
 
 /** Same trusted server and native network bridge as the original reader.
@@ -16,7 +17,7 @@ export function createTitleFilterApi({ feedId, authState, auth, serverUrl, isCur
     if (auth.authType === "token" && typeof auth.token === "string" && auth.token) return { "X-Auth-Token": auth.token };
     if (auth.authType === "basic" && auth.username && auth.password) {
       const bytes = new TextEncoder().encode(`${auth.username}:${auth.password}`);
-      return { Authorization: "Basic " + btoa(Array.from(bytes, byte => String.fromCharCode(byte)).join("")) };
+      return { Authorization: "Basic " + toBase64(bytes) };
     }
     throw filterError("AUTH_REQUIRED", "请先登录 Miniflux。");
   }
@@ -58,7 +59,7 @@ export function createTitleFilterApi({ feedId, authState, auth, serverUrl, isCur
     }
     try {
       const text = response.bodyEncoding === "base64"
-        ? new TextDecoder().decode(Uint8Array.from(atob(response.body), char => char.charCodeAt(0)))
+        ? new TextDecoder().decode(fromBase64(response.body))
         : response.body;
       const data = JSON.parse(text);
       if (!data || Number(data.id) !== id) throw new Error("identity");

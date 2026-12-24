@@ -85,9 +85,11 @@ async function fixture(t, { automatic = false, persisted = new Map() } = {}) {
     emit(event) { f.catalog().syncedAt = new Date(event.syncedAt); f.syncCommitted.set(event); },
   };
   f.db = {
-    async getArticleIds() {
+    async getArticleIds({ filter, createdAfter } = {}) {
       const userId = String(f.authState.get().userId);
-      const articleIds = f.catalog(userId).rows.map((row) => row.id);
+      const articleIds = f.catalog(userId).rows.filter((row) =>
+        (!filter || row.status === filter) && (createdAfter === undefined || Date.parse(row.created_at || "") > createdAfter)
+      ).map((row) => row.id);
       await f.hooks.articleIds?.(userId);
       return articleIds;
     },

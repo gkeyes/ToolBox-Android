@@ -1,3 +1,4 @@
+import { fromBase64, toBase64 } from "../lib/base64.mjs";
 // Account API traffic is bound to this server so credentials cannot leak to media origins.
 import { SERVER_URL, SERVER_HOST } from "./server.mjs";
 export { SERVER_URL };
@@ -17,7 +18,7 @@ export function assertServerUrl(value) {
 
 export function basicAuth(username, password) {
   const bytes = new TextEncoder().encode(`${username}:${password}`);
-  return "Basic " + btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
+  return "Basic " + toBase64(bytes);
 }
 
 function transportError(code) {
@@ -59,7 +60,7 @@ export async function request(value, options = {}) {
 
 export function responseText(response) {
   if (response.bodyEncoding !== "base64") return response.body || "";
-  return new TextDecoder().decode(Uint8Array.from(atob(response.body), (char) => char.charCodeAt(0)));
+  return new TextDecoder().decode(fromBase64(response.body));
 }
 
 // Keep the retry deadline, never the raw response headers or response body.

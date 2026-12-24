@@ -1,3 +1,4 @@
+import { fromBase64 } from "./base64.mjs";
 function googleFont(name, weights = "400;500;600;700", preview = "Aa") {
   const family = name.replaceAll(" ", "+");
   const url = "https://fonts.googleapis.com/css2?family=" + family + ":wght@" + weights + "&display=swap";
@@ -144,7 +145,7 @@ async function fontRequest(url, kind) {
 
 function readBytes(response) {
   if (response.bodyEncoding !== "base64" || typeof response.body !== "string" || !/^[A-Za-z0-9+/]*={0,2}$/.test(response.body)) throw new Error("字体文件内容无效。");
-  const bytes = Uint8Array.from(atob(response.body), (char) => char.charCodeAt(0));
+  const bytes = fromBase64(response.body);
   if (!bytes.length) throw new Error("字体文件内容无效。");
   return bytes;
 }

@@ -1,6 +1,6 @@
 import { feedCatalog } from "../../lib/feedScope.mjs";
 import { getArticleById, getCachedArticleMetadata, getFeeds } from "@/db/storage.js";
-import { boardArticle, rankedUnread, todaysUnread } from "./board.mjs";
+import { boardArticle, rankedUnread, startOfDay, todaysUnread } from "./board.mjs";
 import { createBoardFullTextReader } from "./board-fulltext.mjs";
 
 // Lazy-load full-text extractors only when an article actually needs web/server
@@ -23,9 +23,15 @@ const fullTextReader = createBoardFullTextReader({
 export async function loadBoardArticles(settings, { ids, today = false } = {}) {
   if (ids?.length === 0) return [];
   const feeds = feedCatalog(await getFeeds(), settings.showHiddenFeeds);
-  const rows = await getCachedArticleMetadata({ ids, filter: "unread" });
+  // Freeze the same day on both sides of the worker boundary, even at midnight.
+  const now = new Date();
+  const rows = await getCachedArticleMetadata({
+    ids, filter: "unread", projection: "board", feedIds: [...feeds.keys()],
+    boardDay: today ? { start: startOfDay(now).getTime(), now: now.getTime() } : undefined,
+  });
   const rank = today ? todaysUnread : rankedUnread;
   return rank(rows, {
+    now: today ? now : now.getTime(),
     isVisibleFeed: (id) => feeds.has(id),
     hideDuplicates: settings.hideDuplicateArticles !== false,
     duplicateMatch: settings.duplicateMatch,

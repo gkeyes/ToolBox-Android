@@ -1,3 +1,4 @@
+import { toBase64 } from "../lib/base64.mjs";
 import { feedCatalog, scopedFeedIds } from "../lib/feedScope.mjs";
 import { currentArticleMetadata, deriveArticleMetadata } from "./cache-metadata.js";
 import { decodeCacheValue, loadLegacyCache, LEGACY_PREFIX, LEGACY_MANIFEST_KEY } from "./cache-legacy.js";
@@ -49,11 +50,7 @@ async function encodeDocument(value, compress) {
   if (!compress || text.length < MIN_COMPRESSION_CHARS || typeof globalThis.CompressionStream !== "function" ||
       typeof globalThis.DecompressionStream !== "function") return { codec: "json", text };
   const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
-  const parts = [];
-  for (let offset = 0; offset < bytes.length; offset += 32768) {
-    parts.push(String.fromCharCode(...bytes.subarray(offset, offset + 32768)));
-  }
-  return { codec: "gzip-base64", text: btoa(parts.join("")) };
+  return { codec: "gzip-base64", text: toBase64(bytes) };
 }
 
 async function bodyDigest(value) {
@@ -169,23 +166,34 @@ export function createArticleCache(storage, options = {}) {
           header.partBytes.some((size) => !Number.isSafeInteger(size) || size < 2 || size > 6 * (PART_CHARS + 1) + 2)) throw invalid();
       for (let part = 0; part < header.parts; part += 1) partRequests.push({ key: `${refs[index]}.p${part}`, bytes: header.partBytes[part] + 64 });
     }
-    const parts = [];
-    let requestKeys = [];
-    let requestBytes = 0;
-    for (const request of partRequests) {
-      if (requestKeys.length && (requestBytes + request.bytes > BATCH_BYTES || requestKeys.length >= BATCH_KEYS)) {
-        parts.push(...await readMany(requestKeys, expectedEpoch)); requestKeys = []; requestBytes = 0;
-      }
-      requestKeys.push(request.key); requestBytes += request.bytes;
-    }
-    if (requestKeys.length) parts.push(...await readMany(requestKeys, expectedEpoch));
+    // Decode complete documents as soon as the next native batch arrives.
+    // Never retain the serialized contents of an entire index level alongside
+    // all its parsed rows. The order, quotas and number of native reads stay fixed.
+    let batch = [];
+    let nextPart = 0;
+    let cursor = 0;
     const values = [];
-    let offset = 0;
     for (const header of headers) {
       let encoded = header.text;
       if (encoded === undefined) {
-        const chunks = parts.slice(offset, offset + header.parts);
-        offset += header.parts;
+        const chunks = [];
+        while (chunks.length < header.parts) {
+          if (cursor === batch.length) {
+            const keys = [];
+            let bytes = 0;
+            while (nextPart < partRequests.length && keys.length < BATCH_KEYS) {
+              const request = partRequests[nextPart];
+              if (keys.length && bytes + request.bytes > BATCH_BYTES) break;
+              keys.push(request.key);
+              bytes += request.bytes;
+              nextPart++;
+            }
+            batch = await readMany(keys, expectedEpoch);
+            cursor = 0;
+          }
+          chunks.push(batch[cursor]);
+          batch[cursor++] = null;
+        }
         if (chunks.some((part, index) => typeof part !== "string" || !part.length || part.length > PART_CHARS + 1 ||
             (index < chunks.length - 1 && part.length < PART_CHARS) || jsonBytes(part) !== header.partBytes[index]) ||
             chunks.reduce((total, part) => total + part.length, 0) !== header.length) throw invalid();
@@ -615,7 +623,9 @@ export function createArticleCache(storage, options = {}) {
     (query.filter === "unread" ? row.status === "unread" :
       query.filter === "starred" ? row.starred === 1 : row.status !== "removed") &&
     (query.statusNot === undefined || row.status !== query.statusNot) &&
-    (!query.keyword || row.title?.toLowerCase().includes(query.keyword));
+    (!query.keyword || row.title?.toLowerCase().includes(query.keyword)) &&
+    (query.createdAfter === undefined || Date.parse(row.created_at || "") > query.createdAfter) &&
+    (!query.boardDay || arrivedAt(row, query.boardDay.now) >= query.boardDay.start);
   // Catalogue maps are immutable within a snapshot and shared until a feed changes.
   const visibleCatalogs = new WeakMap();
   function visibleCatalog(feeds) {
@@ -1183,6 +1193,18 @@ export function createArticleCache(storage, options = {}) {
       const ids = await selectSnapshot((current) => matchingRows(current, prepareQuery(current, query), true));
       await ensureArticleMetadata(ids);
       checkEpoch(expectedEpoch);
+      if (query?.projection === "board") {
+        // Build just the primitive fields the board consumes. PostMessage
+        // already clones the result; never copy covers or private cache refs.
+        const rows = [];
+        for (const id of ids) {
+          const row = snapshot.maps.articles.get(id);
+          if (!row) continue;
+          const { feedId, status, url, published_at, created_at, previewText } = row;
+          rows.push({ id, feedId, status, titleText: row.titleText || row.title, url, published_at, created_at, previewText });
+        }
+        return rows;
+      }
       return ids.map((id) => publicRow(snapshot.maps.articles.get(id))).filter(Boolean);
     },
     counts: (feedIds, view) => selectSnapshot((current) => shownCounts(current, feedIds, view)),

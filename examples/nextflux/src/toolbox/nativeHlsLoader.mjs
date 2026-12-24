@@ -100,7 +100,7 @@ export function createNativeHlsLoader({
       const operation = this._operation = {
         context, config, callbacks, stats: this.stats, controller: new AbortController(),
         api: null, streamId: null, cancelledStream: false, completed: false, stopped: false,
-        timer: null, chunks: [], buffered: 0, networkDetails: null,
+        timer: null, chunks: [], buffered: 0, output: null, networkDetails: null,
       };
       void this._load(operation);
     }
@@ -115,6 +115,7 @@ export function createNativeHlsLoader({
       if (operation.timer !== null) clearTimer(operation.timer);
       operation.timer = null;
       if (!operation.completed) { operation.controller.abort(); this._cancelStream(operation); }
+      operation.output = null;
       operation.chunks.length = 0;
       operation.buffered = 0;
     }
@@ -189,9 +190,16 @@ export function createNativeHlsLoader({
             stats.loaded += chunk.data.byteLength;
             if (stats.loaded > limit) throw failure("QUOTA_EXCEEDED");
             if (expected !== null && stats.loaded > expected) throw failure("INCOMPLETE_RESPONSE");
-            operation.chunks.push(chunk.data.slice());
-            operation.buffered += chunk.data.byteLength;
-            if (progressive && operation.buffered >= highWaterMark) this._flush(operation);
+            if (arrayBuffer && !progressive && expected !== null) {
+              // The final buffer doubles as the accumulator. Only allocate
+              // after the headers and first nonempty chunk pass both limits.
+              operation.output ??= new Uint8Array(expected);
+              operation.output.set(chunk.data, stats.loaded - chunk.data.byteLength);
+            } else {
+              operation.chunks.push(chunk.data.slice());
+              operation.buffered += chunk.data.byteLength;
+              if (progressive && operation.buffered >= highWaterMark) this._flush(operation);
+            }
           }
           if (!this._active(operation)) return;
           if (chunk.done) break;
@@ -203,7 +211,7 @@ export function createNativeHlsLoader({
         let data;
         if (progressive) { this._flush(operation); data = new ArrayBuffer(0); }
         else {
-          const bytes = joined(operation.chunks, operation.buffered);
+          const bytes = operation.output ?? joined(operation.chunks, operation.buffered);
           data = arrayBuffer ? bytes.buffer : new TextDecoder().decode(bytes);
           operation.callbacks?.onProgress?.(stats, context, data, operation.networkDetails);
         }

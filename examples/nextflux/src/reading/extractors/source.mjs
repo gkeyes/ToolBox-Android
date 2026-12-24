@@ -1,10 +1,11 @@
+import { fromBase64 } from "../../lib/base64.mjs";
 import { Parser } from "htmlparser2";
 
 const RESPONSE_LIMIT=3*1024*1024;
 function fail(code,message){return Object.assign(new Error(message),{code});}
 function decode(response){
   if(response?.bodyEncoding!=="base64")return response?.body||"";
-  return new TextDecoder().decode(Uint8Array.from(atob(response.body||""),c=>c.charCodeAt(0)));
+  return new TextDecoder().decode(fromBase64(response.body||""));
 }
 export function validateArticleUrl(value){
   let url;try{url=new URL(value);}catch{throw fail("INVALID_URL","文章地址无效。");}

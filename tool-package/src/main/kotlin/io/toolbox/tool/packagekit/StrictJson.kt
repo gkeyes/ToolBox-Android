@@ -126,7 +126,25 @@ internal object StrictJson {
 
         private fun readString(): String {
             expect('"')
-            val result = StringBuilder()
+            // Cache payloads often contain large, unescaped Base64 strings.
+            // Keep literal spans in the input until an escape requires decoding.
+            val start = index
+            while (index < text.length) {
+                val character = text[index++]
+                when {
+                    character == '"' -> return text.substring(start, index - 1)
+                    character == '\\' -> {
+                        val result = StringBuilder(maxOf(16, index - start))
+                        result.appendRange(text, start, index - 1).append(readEscape())
+                        return readEscapedTail(result)
+                    }
+                    character.code < 0x20 -> fail("Control character in string")
+                }
+            }
+            fail("Unterminated string")
+        }
+
+        private fun readEscapedTail(result: StringBuilder): String {
             while (index < text.length) {
                 val character = text[index++]
                 when {

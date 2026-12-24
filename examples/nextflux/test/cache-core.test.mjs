@@ -422,3 +422,49 @@ test("scoped lists use their own feeds but detect duplicates across the same vis
   await cache.updateCatalog({ feeds: feeds.map(feed => ({ ...feed, hide_globally: feed.id === 8 })) });
   assert.deepEqual(await page({ type: "category", sourceId: 2 }), [9]);
 });
+
+test("board selection filters arrivals before crossing the worker boundary, recovery only returns IDs", async () => {
+  const cache = createArticleCache(memoryStorage(), { autoGc: false, digest });
+  const now = Date.parse(SYNCED_AT);
+  const earlier = new Date(now - 5000).toISOString();
+  const token = await cache.prepareSync({ account: ACCOUNT, syncedAt: SYNCED_AT });
+  await cache.applySyncBatch(token, [
+    article({ id: 1, created_at: earlier, published_at: earlier }),
+    article({ id: 2, created_at: earlier, published_at: SYNCED_AT }),
+    article({ id: 3, published_at: new Date(now + 5000).toISOString() }),
+    article({ id: 4, status: "read" }), article({ id: 5, feedId: 8 }),
+  ]);
+  await cache.commitSync(token, { feeds: [FEED, { ...FEED, id: 8 }], categories: [CATEGORY] });
+  const rows = await cache.selectMetadata({ filter: "unread", feedIds: [7], projection: "board",
+    boardDay: { start: now - 1, now }, ids: [3, 2, 1, 4, 5] });
+  assert.deepEqual(rows.map(row => row.id), [3, 2]);
+  assert.equal(rows[0].titleText, "缓存文章");
+  assert.ok(rows[0].previewText.includes("正文第一段"));
+  for (const key of ["coverSources", "bodyRef", "bodyDigest", "content", "author"]) assert.ok(!(key in rows[0]));
+  assert.deepEqual((await cache.selectIds({ filter: "unread", createdAfter: Date.parse(earlier) })).sort(), [3, 5]);
+  assert.deepEqual(await cache.selectIds({ filter: "unread", createdAfter: now }), []);
+  assert.ok((await cache.readMetadata(3)).coverSources);
+});
+
+test("multi-batch cache restores split metadata and rejects a missing late part", async () => {
+  const storage = memoryStorage();
+  const create = () => createArticleCache(storage, { autoGc: false, digest });
+  const cache = create();
+  const token = await cache.prepareSync({ account: ACCOUNT, syncedAt: SYNCED_AT });
+  const rows = Array.from({ length: 12 }, (_, i) => article({ id: 128 * (i + 1), author: "文".repeat(58000) + i }));
+  await cache.applySyncBatch(token, rows);
+  await cache.commitSync(token, { feeds: [FEED], categories: [CATEGORY] });
+  const batches = [];
+  const read = storage.getMany;
+  storage.getMany = async keys => {
+    if (keys.some(key => /\.p\d+$/.test(key))) batches.push(keys);
+    return read(keys);
+  };
+  const reopened = create();
+  await reopened.initialize(ACCOUNT);
+  assert.ok(batches.length >= 3);
+  const values = await reopened.selectMetadata({ ids: rows.map(row => row.id) });
+  assert.deepEqual(values.map(row => row.author), rows.map(row => row.author));
+  storage.values.delete(batches.at(-1).at(-1));
+  await assert.rejects(create().initialize(ACCOUNT), { code: "CACHE_INVALID" });
+});

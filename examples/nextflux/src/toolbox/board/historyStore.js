@@ -3,7 +3,7 @@ import { atom } from "nanostores";
 import { authState } from "@/stores/authStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { syncCommitted } from "@/stores/syncStore.js";
-import { getArticleIds, getCachedArticleMetadata, getLastSyncTime } from "@/db/storage.js";
+import { getArticleIds, getLastSyncTime } from "@/db/storage.js";
 import { streamChat } from "@/api/openai.js";
 import { createAiSessionContext } from "../ai-session.js";
 import { beginAiJob } from "../ai-jobs.js";
@@ -65,8 +65,7 @@ export async function initializeBoardHistory({ refresh = true } = {}) {
     if (!storage) throw new Error("请在 ToolBox 中打开看板历史。");
     const repository = await createReportStorage(storage, key);
     current.manager = createReportManager({ repository, selectArticles: (ids) => loadBoardArticles(settingsState.get(), { ids }), configuration: config,
-      recoverIds: async (through) => (await getCachedArticleMetadata({ filter: "unread" }))
-        .filter((row) => Date.parse(row.created_at || "") > through).map((row) => row.id),
+      recoverIds: (through) => getArticleIds({ filter: "unread", createdAfter: through }),
       generate: generateBoard,
       beginInterval: (stop) => beginAiJob("interval", stop),
       writeDigest: async (result, signal, publish, stream, policy, onSources) => {

@@ -71,6 +71,49 @@ test("end-exclusive ranges and binary views preserve exactly the requested bytes
   assert.equal(fixture.state.opens[0].request.maxResponseBytes, 32 * 1024 * 1024);
 });
 
+test("known-length segments fill one output even if the native bridge reuses a subarray", async () => {
+  const fixture = fakeNetwork({ headers: { "Content-Length": "6" } });
+  const view = new Uint8Array([99, 0, 0, 88]).subarray(1, 3);
+  let step = 0, firstBuffer;
+  fixture.api.readStream = async () => {
+    if (step === 1) firstBuffer = run.loader._operation.output?.buffer;
+    view.set([step * 2, step * 2 + 1]);
+    return { data: view, done: ++step === 3 };
+  };
+  const run = start(fixture.api, context({ responseType: "arraybuffer", type: "media-fragment" }));
+  const result = await run.finished;
+  assert.equal(result.type, "success");
+  assert.equal(result.args[0].data, firstBuffer);
+  assert.deepEqual([...new Uint8Array(firstBuffer)], [0, 1, 2, 3, 4, 5]);
+  assert.equal(run.loader._operation.output, null);
+});
+
+test("known-length segment mismatches and cancellation release the partial buffer", async () => {
+  const request = context({ responseType: "arraybuffer", type: "media-fragment" });
+  for (const length of [3, 5]) {
+    const fixture = fakeNetwork({ headers: { "Content-Length": "4" }, bytes: new Uint8Array(length), chunkSize: 3 });
+    const run = start(fixture.api, request);
+    const result = await run.finished;
+    assert.equal(result.type, "error");
+    assert.equal(result.args[2].nativeCode, "INCOMPLETE_RESPONSE");
+    assert.equal(run.loader._operation.output, null);
+  }
+  const fixture = fakeNetwork({ headers: { "Content-Length": "4" } });
+  let finishRead;
+  fixture.api.readStream = async () => ++fixture.state.reads === 1
+    ? { data: new Uint8Array(2), done: false }
+    : new Promise(resolve => { finishRead = resolve; });
+  const run = start(fixture.api, request);
+  await turn();
+  assert.equal(run.loader._operation.output.byteLength, 4);
+  run.loader.abort();
+  assert.equal(run.loader._operation.output, null);
+  finishRead({ data: new Uint8Array(2), done: true });
+  await turn();
+  assert.deepEqual(fixture.state.cancels, ["resource"]);
+  assert.deepEqual(run.events.map(event => event.type), ["abort"]);
+});
+
 test("an explicit zero-start open range is retained; absent and zero sentinel ranges are omitted", async () => {
   const bytes = new Uint8Array([1, 2, 3, 4]);
   const fixture = fakeNetwork({ bytes, status: 206, headers: { "Content-Range": "bytes 0-3/4" } });
@@ -193,11 +236,13 @@ test("abort from progress stops later reads and success; destroy suppresses all 
 
 test("progressive binary loading emits each byte once and leaves success payload empty", async () => {
   const bytes = new Uint8Array([1, 2, 3, 4, 5, 6, 7]);
-  const run = start(fakeNetwork({ bytes, chunkSize: 2 }).api, context({ responseType: "arraybuffer", type: "media-fragment", progressData: true }), {}, { ...config, highWaterMark: 3 });
-  const result = await run.finished;
-  assert.equal(result.type, "success"); assert.equal(result.args[0].data.byteLength, 0);
-  const emitted = run.events.filter(event => event.type === "progress").flatMap(event => [...new Uint8Array(event.args[2])]);
-  assert.deepEqual(emitted, [...bytes]); assert.equal(result.args[1].loaded, bytes.length);
+  for (const headers of [{}, { "Content-Length": String(bytes.length) }]) {
+    const run = start(fakeNetwork({ bytes, chunkSize: 2, headers }).api, context({ responseType: "arraybuffer", type: "media-fragment", progressData: true }), {}, { ...config, highWaterMark: 3 });
+    const result = await run.finished;
+    assert.equal(result.type, "success"); assert.equal(result.args[0].data.byteLength, 0);
+    const emitted = run.events.filter(event => event.type === "progress").flatMap(event => [...new Uint8Array(event.args[2])]);
+    assert.deepEqual(emitted, [...bytes]); assert.equal(result.args[1].loaded, bytes.length);
+  }
 });
 
 test("native and local timeouts issue one timeout event and cancel pending or active streams", async () => {

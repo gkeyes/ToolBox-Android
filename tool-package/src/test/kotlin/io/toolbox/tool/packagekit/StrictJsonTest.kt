@@ -8,6 +8,21 @@ import org.junit.Test
 
 class StrictJsonTest {
     @Test
+    fun stringRunsPreserveUnescapedBodiesAndEscapesAtEveryBoundary() {
+        val body = "aA09+/".repeat(8192)
+        val input = """["","$body","中文😀","\t\n$body\\","\u0041$body\"尾","$body\/"]"""
+        val expected = listOf("", body, "中文😀", "\t\n$body\\", "A$body\"尾", "$body/")
+        assertEquals(JsonValue.ArrayValue(expected.map { JsonValue.StringValue(it) }), StrictJson.parse(input.toByteArray()))
+    }
+
+    @Test
+    fun literalSpansStillRejectControlCharactersAndUnterminatedStrings() {
+        listOf("\"abc\n\"", "\"\\t尾\u0000\"", "\"abc", "\"\\nabc", "\"abc\\", "\"abc\\x\"").forEach { input ->
+            assertTrue(runCatching { StrictJson.parse(input.toByteArray()) }.exceptionOrNull() is JsonFormatException)
+        }
+    }
+
+    @Test
     fun unicodeEscapeAcceptsExactlyFourAsciiHexDigits() {
         assertEquals(JsonValue.StringValue("A\u00e9\uABCD"), StrictJson.parse("\"\\u0041\\u00E9\\uabcd\"".toByteArray()))
         assertEquals(JsonValue.StringValue("\uD83D\uDE00"), StrictJson.parse("\"\\uD83D\\uDE00\"".toByteArray()))

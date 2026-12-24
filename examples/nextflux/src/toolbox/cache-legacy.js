@@ -1,3 +1,4 @@
+import { fromBase64 } from "../lib/base64.mjs";
 // Read-only compatibility decoder. A v3 commit is the only operation allowed to
 // retire these keys; an unsuccessful migration leaves the old snapshot intact.
 export const LEGACY_PREFIX = "nextflux.cache.v1.";
@@ -13,8 +14,7 @@ export async function decodeCacheValue(codec, text) {
     }
     const padding = text.endsWith("==") ? 2 : text.endsWith("=") ? 1 : 0;
     if (!text.length || text.length % 4 || /[^A-Za-z0-9+/]/.test(text.slice(0, text.length - padding))) throw invalid();
-    const binary = atob(text);
-    const bytes = Uint8Array.from(binary, (value) => value.charCodeAt(0));
+    const bytes = fromBase64(text);
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
     text = new TextDecoder("utf-8", { fatal: true }).decode(await new Response(stream).arrayBuffer());
   } else if (codec !== "json") throw invalid();
