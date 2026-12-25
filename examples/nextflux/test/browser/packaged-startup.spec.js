@@ -695,10 +695,10 @@ test("packed production bundle migrates v3 cache into native storage.records, op
       const now = Date.now();
       const syncedAt = new Date(now).toISOString();
       const token = await db.prepareArticleSync({ syncedAt });
-      const articles = [1, 2, 3].map((id) => ({
+      const articles = [1, 2, 3, 4].map((id) => ({
         id, feedId: 1, title: `原生索引今日稿 ${id}`,
         content: `<p>原生索引正文内容 ${id}</p>`,
-        status: "unread", starred: 0, reading_time: 1,
+        status: id === 4 ? "read" : "unread", starred: 0, reading_time: 1,
         url: `https://example.test/native/${id}`,
         published_at: new Date(now - id * 60_000).toISOString(),
         created_at: new Date(now - id * 60_000).toISOString(),
@@ -723,8 +723,10 @@ test("packed production bundle migrates v3 cache into native storage.records, op
   });
   await page.goto(PACKED_URL);
   await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-today-counts")).toContainText("3 篇未读");
   await expect(page.locator('[data-article-id="1"]')).toBeVisible();
+  await expect(page.locator('[data-article-id="4"]')).toHaveCount(0);
 
   // Stub Miniflux PUT /v1/entries and tap an article before background body migration finishes.
   await page.evaluate(() => {
@@ -742,12 +744,16 @@ test("packed production bundle migrates v3 cache into native storage.records, op
     window.__startupNative.cacheEntries().some(([key]) => key.startsWith("nextflux.cache.v3.")),
   ), { timeout: 6000 }).toBe(false);
   const snapshot = await page.evaluate(() => window.__startupNative.recordsSnapshot());
-  expect(snapshot.articles).toBe(3);
-  expect(snapshot.bodies).toBe(3);
+  expect(snapshot.articles).toBe(4);
+  expect(snapshot.bodies).toBe(4);
 
   await page.goto(PACKED_URL);
   await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-today-counts")).toContainText("2 篇未读");
+  await expect(page.locator('[data-article-id="4"]')).toHaveCount(0);
+  await page.locator('.article-list-scoped-tabs [data-key="all"]').click();
+  await expect(page.locator('[data-article-id="4"]')).toBeVisible();
   await page.locator('[data-article-id="2"]').click();
   await expect(page.locator(".article-scroll-area .article-body")).toContainText("原生索引正文内容 2");
   expect(errors).toEqual([]);

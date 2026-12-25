@@ -94,6 +94,21 @@ test("production startup restores persisted settings and secure keys without wri
   expect(pageErrors).toEqual([]);
 });
 
+test("returning to login and direct Today links start on unread", async ({ page }) => {
+  const auth = { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" };
+  await installNativeBoundary(page, { auth, settings: { ...STORED_SETTINGS, syncInterval: "0" } });
+  await page.goto(`${PRODUCTION_URL}#/`);
+  await expect(page.locator(".article-list-inline-tabs")).toBeVisible();
+  await page.evaluate(async () => (await import("/src/stores/articlesStore.js")).filter.set("all"));
+  await page.evaluate(() => { location.hash = "#/login"; });
+  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+
+  await page.goto(`${PRODUCTION_URL}#/today`);
+  await expect(page).toHaveURL(/#\/today$/);
+  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+});
+
 for (const contextWindow of ["auto", "1000000"]) {
   test(`context preference ${contextWindow} restores without writes and a deliberate change survives reload`, async ({ page }) => {
     await installNativeBoundary(page, { persistStorage: true, settings: { ...STORED_SETTINGS, aiContextWindow: contextWindow } });

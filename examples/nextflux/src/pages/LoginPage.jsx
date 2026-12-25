@@ -2,6 +2,7 @@ import appIcon from "@/assets/app-icon.svg";
 import {useEffect, useRef, useState} from "react";
 import {useNavigate} from "react-router";
 import {authState, login} from "@/stores/authStore";
+import {filter} from "@/stores/articleFilter.js";
 import {
     Button,
     FieldError,
@@ -45,6 +46,7 @@ export default function LoginPage() {
 
     useEffect(() => {
         if ($auth.serverUrl && ($auth.token || ($auth.username && $auth.password))) {
+            filter.set("unread");
             navigate("/today", { replace: true });
         }
     }, [$auth.serverUrl, $auth.username, $auth.password, $auth.token, navigate]);
@@ -75,6 +77,7 @@ export default function LoginPage() {
                 authType === "basic" ? password : "",
                 authType === "token" ? token : "",
             );
+            filter.set("unread");
             navigate("/today", { replace: true });
         } catch (err) {
             setError(err?.message || t("auth.loginFailed"));
