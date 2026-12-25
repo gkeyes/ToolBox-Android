@@ -81,14 +81,13 @@ internal fun BrowserScreen(
         animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f),
         label = "browserChrome",
     )
-    // The bars slide over the page on their own layers; the page is resized once per toggle
-    // (at once when the bars return, after they are gone when they leave), never per frame.
-    // The page runs to the top edge under the floating close button, as in the iOS 27 design.
+    // The bar slides over the page on its own layer; the page is resized once per toggle
+    // (at once when the bar returns, after it is gone when it leaves), never per frame.
     val reserveChrome by remember(chromeVisible) { derivedStateOf { chromeVisible || chromeShown > 0.001f } }
     var bottomBarHeight by remember { mutableIntStateOf(0) }
     // Never record the WebView as a glass backdrop: re-drawing a live page into a Compose layer makes
     // it flash white while it repaints (scrolling, video) and cannot capture a video surface at all.
-    // The close circle keeps its near-opaque tint instead of blurring the page under it.
+    // The toolbar controls keep their near-opaque tint instead of blurring the page under them.
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().clipToBounds()) {
@@ -102,16 +101,6 @@ internal fun BrowserScreen(
                 BrowserLoadProgress(state)
             }
             if (reserveChrome) {
-                if (state.fullScreenView == null) {
-                    BrowserCloseButton(
-                        actions,
-                        Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 8.dp)
-                            .graphicsLayer {
-                                translationY = -(size.height + 8.dp.toPx()) * (1f - chromeShown)
-                                alpha = chromeShown
-                            },
-                    )
-                }
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .graphicsLayer { translationY = size.height * (1f - chromeShown) },

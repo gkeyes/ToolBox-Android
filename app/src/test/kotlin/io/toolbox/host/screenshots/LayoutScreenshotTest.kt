@@ -66,7 +66,6 @@ import io.toolbox.host.browser.BrowserFilterController
 import io.toolbox.host.browser.BrowserInteractionState
 import io.toolbox.host.browser.BrowserPublicSuffix
 import io.toolbox.host.browser.BrowserScreenActions
-import io.toolbox.host.browser.BrowserCloseButton
 import io.toolbox.host.browser.BrowserUiState
 import io.toolbox.host.browser.BrowserUserAgentMode
 import io.toolbox.host.catalog.CatalogAction
@@ -618,8 +617,7 @@ class LayoutScreenshotTest(private val fontScale: Float) {
             }
         }
         val filters = androidx.compose.runtime.remember { BrowserFilterController(context, scope) }
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-            Box(Modifier.statusBarsPadding().padding(start = 16.dp, top = 8.dp)) { BrowserCloseButton(NoBrowserActions) }
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Bottom) {
             Box(Modifier.navigationBarsPadding()) { BrowserBottomBar(state, filters, NoBrowserActions) }
         }
     }

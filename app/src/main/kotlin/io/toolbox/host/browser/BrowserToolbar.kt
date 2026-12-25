@@ -46,10 +46,14 @@ internal const val BrowserControlEdgeAlpha = 0.5f
 @Composable
 private fun browserControlEdge(): Color = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha)
 
-/** Round glass close button floating over the page's top-left corner, as in the iOS 27 design. */
+/** Round glass close button placed beside the back button in [BrowserBottomBar]. */
 @Composable
-internal fun BrowserCloseButton(actions: BrowserScreenActions, modifier: Modifier = Modifier) {
-    BrowserGlassCircle(ToolBoxIconKey.Close, "关闭浏览器", modifier.testTag("browser_close"), size = 44.dp, onClick = actions::close)
+internal fun BrowserCloseButton(
+    actions: BrowserScreenActions,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 44.dp,
+) {
+    BrowserGlassCircle(ToolBoxIconKey.Close, "关闭浏览器", modifier.testTag("browser_close"), size = size, onClick = actions::close)
 }
 
 @Composable
@@ -57,13 +61,14 @@ private fun BrowserRefreshButton(
     label: String,
     enabled: Boolean,
     loading: Boolean,
+    narrow: Boolean = false,
     onClick: () -> Unit,
 ) {
     val tint = if (enabled) ToolBoxThemeTokens.colors.textSecondary else ToolBoxThemeTokens.disabledContent
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     Box(
-        Modifier.size(40.dp)
+        Modifier.size(if (narrow) 36.dp else 40.dp)
             // iOS borderless glyph: it dims under the finger.
             .graphicsLayer { alpha = if (pressed) 0.35f else 1f }
             .clickable(
@@ -80,7 +85,7 @@ private fun BrowserRefreshButton(
             ToolBoxIcon(
                 if (stopping) ToolBoxIconKey.Stop else ToolBoxIconKey.Refresh,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(if (narrow) 18.dp else 20.dp),
                 tint = tint,
             )
         }
@@ -88,8 +93,9 @@ private fun BrowserRefreshButton(
 }
 
 /**
- * Floating glass toolbar: a back circle, the address capsule (ad filter shield with the blocked
- * count, connection icon and host, reload) and a "more" circle. Wide layouts also expose forward, find and share.
+ * Floating glass toolbar: a back circle, a close circle to its right, the address capsule
+ * (ad filter shield with the blocked count, connection icon and host, reload) and a "more" circle.
+ * Wide layouts also expose forward, find and share.
  */
 @Composable
 internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterController, actions: BrowserScreenActions) {
@@ -97,34 +103,50 @@ internal fun BrowserBottomBar(state: BrowserUiState, filters: BrowserFilterContr
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val wide = maxWidth >= 600.dp
         val narrow = maxWidth < 360.dp
-        val inset = if (narrow) 8.dp else 16.dp
+        val inset = when {
+            narrow -> 6.dp
+            wide -> 16.dp
+            else -> 12.dp
+        }
+        val controlSize = when {
+            narrow -> 44.dp
+            wide -> 52.dp
+            else -> 48.dp
+        }
+        val gap = when {
+            narrow -> 4.dp
+            wide -> 8.dp
+            else -> 6.dp
+        }
         val canInteract = state.canInteract
         Row(
-            Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 8.dp, bottom = 12.dp).height(52.dp)
+            Modifier.fillMaxWidth().padding(start = inset, end = inset, top = 8.dp, bottom = 12.dp).height(controlSize)
                 .testTag("browser_toolbar"),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(gap),
         ) {
             BrowserGlassCircle(
                 ToolBoxIconKey.Back,
                 "后退",
+                size = controlSize,
                 enabled = (state.canBack || filters.picker.active) && canInteract,
             ) {
                 if (filters.picker.active) filters.stopPicker() else actions.traverseHistory(forward = false)
             }
+            BrowserCloseButton(actions, size = controlSize)
             if (wide) {
-                BrowserGlassCircle(ToolBoxIconKey.ChevronRight, "前进", enabled = state.canForward && canInteract && !filters.picker.active) {
+                BrowserGlassCircle(ToolBoxIconKey.ChevronRight, "前进", size = controlSize, enabled = state.canForward && canInteract && !filters.picker.active) {
                     actions.traverseHistory(forward = true)
                 }
             }
             BrowserAddressCapsule(state, filters, actions, canInteract, narrow, Modifier.weight(1f))
             if (wide) {
-                BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", enabled = state.canFind && !filters.picker.active) {
+                BrowserGlassCircle(ToolBoxIconKey.Search, "在页面中查找", size = controlSize, enabled = state.canFind && !filters.picker.active) {
                     state.finding = true
                 }
-                BrowserGlassCircle(ToolBoxIconKey.Share, "分享", enabled = canInteract, onClick = actions::share)
+                BrowserGlassCircle(ToolBoxIconKey.Share, "分享", size = controlSize, enabled = canInteract, onClick = actions::share)
             }
-            BrowserGlassCircle(ToolBoxIconKey.More, "更多", enabled = canInteract && !filters.picker.active) { state.menu = true }
+            BrowserGlassCircle(ToolBoxIconKey.More, "更多", size = controlSize, enabled = canInteract && !filters.picker.active) { state.menu = true }
         }
     }
 }
@@ -157,12 +179,12 @@ private fun BrowserAddressCapsule(
                 tint = ToolBoxThemeTokens.materials.overlayFallback.copy(alpha = 0.88f),
                 solidEdge = browserControlEdge(),
             )
-            .padding(horizontal = 4.dp),
+            .padding(horizontal = if (narrow) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val shieldInteraction = remember { MutableInteractionSource() }
         // The badge sits outside the clipped circle so the circle can't cut it off.
-        Box(Modifier.size(42.dp)) {
+        Box(Modifier.size(if (narrow) 36.dp else 42.dp)) {
             Box(
                 Modifier.matchParentSize()
                     .toolBoxGlassPress(shieldInteraction, enabled = canInteract, shape = CircleShape)
@@ -179,7 +201,7 @@ private fun BrowserAddressCapsule(
                 ToolBoxIcon(
                     ToolBoxIconKey.Shield,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp),
+                    modifier = Modifier.size(if (narrow) 18.dp else 20.dp),
                     tint = when {
                         !canInteract -> ToolBoxThemeTokens.disabledContent
                         filtering -> colors.primary
@@ -271,6 +293,7 @@ private fun BrowserAddressCapsule(
             },
             enabled = action != BrowserLoadAction.Disabled,
             loading = action == BrowserLoadAction.Stop,
+            narrow = narrow,
             onClick = actions::performLoadAction,
         )
     }

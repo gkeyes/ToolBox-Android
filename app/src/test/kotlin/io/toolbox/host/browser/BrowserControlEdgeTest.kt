@@ -64,12 +64,19 @@ class BrowserControlEdgeTest {
         val find = compose.onNodeWithContentDescription("在页面中查找")
         find.assertDoesNotExist()
         compose.onNodeWithTag("browser_address_host", useUnmergedTree = true).assertExists()
+        val backBounds = compose.onNodeWithContentDescription("后退").fetchSemanticsNode().boundsInRoot
+        val closeBounds = compose.onNodeWithTag("browser_close").fetchSemanticsNode().boundsInRoot
+        val addressBounds = compose.onNodeWithTag("browser_address").fetchSemanticsNode().boundsInRoot
+        assertTrue("close button should sit to the right of back", closeBounds.left >= backBounds.right)
+        assertTrue("close button should sit to the left of address capsule", closeBounds.right <= addressBounds.left)
         compose.runOnIdle { width.intValue = 640 }
         find.assertExists()
         compose.onNodeWithContentDescription("前进").assertExists()
+        compose.onNodeWithTag("browser_close").assertExists()
         compose.runOnIdle { width.intValue = 350 }
         find.assertDoesNotExist()
         compose.onNodeWithContentDescription("更多").assertExists()
+        compose.onNodeWithTag("browser_close").assertExists()
     }
 
     private fun assertEdgesContrast(dark: Boolean, page: Color) {
@@ -80,7 +87,6 @@ class BrowserControlEdgeTest {
                 val state = remember { BrowserUiState().apply { address = "https://example.com/"; canBack = true } }
                 val filters = remember { BrowserFilterController(context, scope) }
                 Column(Modifier.background(page).padding(16.dp)) {
-                    BrowserCloseButton(NoActions)
                     BrowserBottomBar(state, filters, NoActions)
                 }
             }
