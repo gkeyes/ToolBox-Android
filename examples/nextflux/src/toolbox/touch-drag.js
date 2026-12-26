@@ -43,6 +43,13 @@ export function useTouchSliderFallback({ min, max, step = 1, disabled = false, o
       if (latest.current.disabled || event.touches.length !== 1 || hadPointerDownFor(event)) return;
       const touch = event.touches[0];
       active = { id: touch.identifier, value: valueFor(touch) };
+      // React Aria's track also listens for touchstart. When it handles the
+      // same touch without a pointerdown, it records the initial position as
+      // its value and commits that stale value at touchend after our moves,
+      // snapping the thumb back. Take ownership of this touch so only this
+      // fallback drives and commits it.
+      if (event.cancelable) event.preventDefault();
+      event.stopPropagation();
       latest.current.onChange?.(active.value);
     };
     const find = (list) => (active ? Array.from(list).find((touch) => touch.identifier === active.id) : null);
@@ -59,7 +66,7 @@ export function useTouchSliderFallback({ min, max, step = 1, disabled = false, o
       active = null;
       latest.current.onChangeEnd?.(value);
     };
-    track.addEventListener("touchstart", onStart, { passive: true });
+    track.addEventListener("touchstart", onStart, { passive: false });
     track.addEventListener("touchmove", onMove, { passive: false });
     track.addEventListener("touchend", onEnd);
     track.addEventListener("touchcancel", onEnd);

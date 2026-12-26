@@ -1380,6 +1380,116 @@ test("split list width persists, reserves the reader and leaves single-column ph
   await expect.poll(width).toBe(288);
 });
 
+test("pinned list keeps filters and actions on one row at 80% width", async ({ page }) => {
+  await page.setViewportSize({ width: 696, height: 970 });
+  await installNativeBoundary(page, {
+    auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true, listWidthScale: 0.8 },
+    persistStorage: true,
+  });
+  await page.goto(`${PRODUCTION_URL}#/`);
+  const list = page.locator(".nextflux-reader-list-pane");
+  await expect(list).toBeVisible();
+  await expect.poll(() => list.evaluate((el) => el.getBoundingClientRect().width)).toBeCloseTo(230.4, 1);
+  await expect(page.locator(".article-list-inline-tabs .tabs__list")).toBeVisible();
+  const layout = await page.evaluate(() => {
+    const rect = (element) => {
+      const box = element.getBoundingClientRect();
+      return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+    };
+    const query = (selector) => document.querySelector(selector);
+    const tabsList = query(".article-list-inline-tabs .tabs__list");
+    return {
+      trigger: rect(query('.article-list-header > [data-sidebar="trigger"]')),
+      tabsList: { ...rect(tabsList), scrollWidth: tabsList.scrollWidth, clientWidth: tabsList.clientWidth },
+      actionsBox: rect(query(".article-list-header .article-list-actions")),
+      tabs: [...tabsList.querySelectorAll(".tabs__tab")].map((tab) => ({ text: tab.textContent, ...rect(tab) })),
+      actions: [...document.querySelectorAll(".article-list-header .article-list-actions .nextflux-toolbar-button")].map(rect),
+      pageOverflow: document.documentElement.scrollWidth > innerWidth + 1,
+    };
+  });
+  const center = (box) => (box.top + box.bottom) / 2;
+  for (const piece of [layout.tabsList, layout.actionsBox]) {
+    expect(Math.abs(center(piece) - center(layout.trigger))).toBeLessThan(3);
+  }
+  expect(layout.trigger.right).toBeLessThanOrEqual(layout.tabsList.left + 0.5);
+  expect(layout.tabsList.right).toBeLessThanOrEqual(layout.actionsBox.left + 0.5);
+  expect(layout.tabsList.scrollWidth).toBeLessThanOrEqual(layout.tabsList.clientWidth + 1);
+  expect(layout.tabs.map((tab) => tab.text)).toEqual(["收藏", "未读", "全部"]);
+  for (const tab of layout.tabs) {
+    expect(tab.left).toBeGreaterThanOrEqual(layout.tabsList.left - 1);
+    expect(tab.right).toBeLessThanOrEqual(layout.tabsList.right + 1);
+  }
+  expect(layout.actions.every((button) => button.width <= 34 && button.height <= 40)).toBe(true);
+  expect(layout.actionsBox.width).toBeLessThanOrEqual(70);
+  expect(layout.pageOverflow).toBe(false);
+});
+
+const POINTER_EVENTS = ["pointerdown", "pointermove", "pointerup", "pointercancel", "pointerover", "pointerout", "pointerenter", "pointerleave", "gotpointercapture", "lostpointercapture"];
+
+async function openSidebarWidthSlider(page) {
+  await page.setViewportSize({ width: 400, height: 900 });
+  await installNativeBoundary(page, {
+    auth: { userId: 7, serverUrl: "https://miniflux.xiaochen.win", token: "fixture-token", authType: "token" },
+    settings: { ...STORED_SETTINGS, syncInterval: "0", reduceMotion: true },
+    persistStorage: true,
+  });
+  await page.goto(`${PRODUCTION_URL}#/`);
+  await expect(page.locator(".nextflux-article-list-page")).toBeVisible();
+  await page.evaluate(async () => (await import("/src/stores/modalStore.js")).settingsModalOpen.set(true));
+  await page.getByRole("button", { name: "外观" }).tap();
+  const row = page.locator(".nf-slider-row").filter({ hasText: "订阅栏宽度" });
+  await row.scrollIntoViewIfNeeded();
+  const track = row.locator(".slider__track");
+  await expect(track).toBeVisible();
+  return { row, track, slider: row.getByRole("slider", { name: "订阅栏宽度" }) };
+}
+
+test("settings sliders follow a real touch drag", async ({ page, context }) => {
+  const { track, slider } = await openSidebarWidthSlider(page);
+  const before = Number(await slider.getAttribute("aria-valuetext"));
+  const box = await track.boundingBox();
+  const cdp = await context.newCDPSession(page);
+  const y = box.y + box.height / 2;
+  const startX = box.x + box.width * 0.25;
+  const endX = box.x + box.width * 0.8;
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: startX, y, id: 1 }] });
+  for (let step = 1; step <= 5; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: startX + (endX - startX) * step / 5, y, id: 1 }],
+    });
+    await page.waitForTimeout(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await slider.getAttribute("aria-valuetext"))).toBeGreaterThan(before);
+});
+
+test("settings sliders follow a touch drag without pointer events", async ({ page, context }) => {
+  await page.addInitScript((types) => {
+    for (const type of types) {
+      window.addEventListener(type, (event) => event.stopImmediatePropagation(), { capture: true });
+    }
+  }, POINTER_EVENTS);
+  const { track, slider } = await openSidebarWidthSlider(page);
+  const before = Number(await slider.getAttribute("aria-valuetext"));
+  const box = await track.boundingBox();
+  const y = box.y + box.height / 2;
+  const startX = box.x + box.width * 0.25;
+  const endX = box.x + box.width * 0.8;
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: startX, y, id: 1 }] });
+  for (let step = 1; step <= 5; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: startX + (endX - startX) * step / 5, y, id: 1 }],
+    });
+    await page.waitForTimeout(20);
+  }
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await expect.poll(async () => Number(await slider.getAttribute("aria-valuetext"))).toBeGreaterThan(before);
+});
+
 for (const width of [600, 696, 767]) {
   test(`inner portrait ${width}px keeps all filter labels visible`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

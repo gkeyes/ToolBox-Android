@@ -17,7 +17,10 @@ async function openArticle(page) {
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/article-navigation.html#/article/1");
   await expect(page).toHaveTitle("NextFlux article navigation");
-  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1");
+  // The first article test can boot while Vite is still transforming the
+  // navigation fixture modules; do not turn that cold-start delay into a
+  // missing-title failure.
+  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1", { timeout: 20_000 });
   await expect(page.locator(".article-scroll-area [data-reading-complete]")).toHaveAttribute("data-reading-complete", "true");
   return errors;
 }

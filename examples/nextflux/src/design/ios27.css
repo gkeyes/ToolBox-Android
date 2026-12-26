@@ -897,6 +897,34 @@ fieldset, .fieldset { min-inline-size: 0; max-inline-size: 100%; }
   }
 }
 
+/* A narrow split list (for example the 80% list-width setting) still has
+   room for all three filters once the two toolbar actions and the spacing
+   are compacted. Keep the filters beside the actions instead of moving the
+   whole capsule onto a second row. */
+@container list-header (width < 248px) {
+  .article-list-header.ds-topbar { flex-wrap: nowrap; gap: 2px; padding-inline: 2px; }
+  .article-list-header .article-list-inline-tabs { order: 0; flex: 1 1 auto; min-inline-size: 0; }
+  .article-list-header-wrap .article-list-inline-tabs .article-list-tabs .tabs__tab {
+    padding-inline: 3px;
+    font-size: 0.75rem;
+  }
+  .article-list-header-wrap .article-list-inline-tabs .article-list-tabs .tabs__list { padding: 2px; }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions {
+    block-size: 40px;
+    padding-inline: 2px;
+    gap: 0;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions .nextflux-toolbar-button {
+    flex: 0 0 32px;
+    inline-size: 32px;
+    min-inline-size: 32px;
+    max-inline-size: 32px;
+    block-size: 38px;
+    min-block-size: 38px;
+    max-block-size: 38px;
+  }
+}
+
 /* The scroll-to-top pill sits under the floating header, not on top of its
    right-hand buttons; when the header tucks away it rises to the top. */
 .article-list-indicator {
