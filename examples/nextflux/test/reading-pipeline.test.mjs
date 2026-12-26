@@ -20,6 +20,19 @@ test("first-pass word count uses body text, block boundaries and mixed scripts",
   assert.equal(createReadingParser('<img alt="caption"><iframe>fallback</iframe>').analysis.wordCount, 0);
 });
 
+test("WordPress lazy YouTube embeds become one safe inline media node", () => {
+  const id = "c2w8iDQNxLs";
+  const html = `<p>前文</p><figure class="wp-block-embed-youtube"><div class="wp-block-embed__wrapper"><div class="rll-youtube-player" data-src="https://www.youtube.com/embed/${id}?feature=oembed" data-id="${id}"></div></div></figure><p>后文</p>`;
+  const lazy = operationsFor(html).operations.filter((operation) => operation.type === "media");
+  assert.equal(lazy.length, 1);
+  assert.equal(lazy[0].kind, "iframe");
+  assert.equal(lazy[0].url, `https://www.youtube.com/embed/${id}`);
+  const withNoScript = operationsFor(`${html}<noscript><iframe src="https://www.youtube.com/embed/${id}?feature=oembed"></iframe></noscript>`)
+    .operations.filter((operation) => operation.type === "media");
+  assert.equal(withNoScript.length, 1);
+  assert.ok(withNoScript[0].url.startsWith(`https://www.youtube.com/embed/${id}`));
+});
+
 test("the header only clamps when the displayed body contains the complete title", () => {
   const title = "🖼️ tinybrain：从中文语料训练 A & B";
   const htmlTitle = "🖼️ <b>tiny</b>brain：从中文语料训练 A&nbsp; &amp; B";

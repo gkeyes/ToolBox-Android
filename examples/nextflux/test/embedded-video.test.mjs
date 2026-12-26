@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { youtubeEmbedSource } from "../src/reading/embedded-video.mjs";
+import { lazyYoutubeEmbed, youtubeEmbedSource } from "../src/reading/embedded-video.mjs";
 
 const id = "y8-kOYgmNdA";
 
@@ -42,4 +42,15 @@ test("untrusted hosts, credentials, schemes, paths and malformed IDs cannot beco
     "https://www.youtube.com/embed/fixture", "https://www.youtube.com/embed/y8-kOYgmNdA?start=1\n",
     "javascript:alert(1)", `https://www.you\ttube.com/embed/${id}`,
   ]) assert.equal(youtubeEmbedSource(value), null, String(value));
+});
+
+test("WordPress lazy YouTube placeholders use only validated embed identities", () => {
+  assert.equal(lazyYoutubeEmbed({ class: "rll-youtube-player", "data-src": `//www.youtube.com/embed/${id}?feature=oembed` }).videoId, id);
+  assert.equal(lazyYoutubeEmbed({ class: "rll-youtube-player", "data-id": id }).videoId, id);
+  for (const attributes of [
+    { "data-src": `https://www.youtube.com/embed/${id}` },
+    { class: "another-player", "data-src": `https://www.youtube.com/embed/${id}` },
+    { class: "rll-youtube-player", "data-src": `https://evil.test/embed/${id}` },
+    { class: "rll-youtube-player", "data-id": "bad" },
+  ]) assert.equal(lazyYoutubeEmbed(attributes), null, JSON.stringify(attributes));
 });

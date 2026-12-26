@@ -7,6 +7,7 @@ import { imageDimensions } from "./imageDimensions.js";
 
 const RASTER_MIME = /^image\//i;
 const transport = createMediaTransport();
+const downloadTransport = createMediaTransport({ maxConcurrent: 1 });
 const images = createImageCache({
   foreground: runtimeForeground,
   load: (url, check, signal) => transport.load(url, {
@@ -304,4 +305,21 @@ export async function loadProxyMedia(value, kind, { signal, onProgress } = {}) {
   } finally {
     signal?.removeEventListener("abort", abort);
   }
+}
+
+// Save uses a separate, bounded stream so a long download never occupies the
+// image cache's slots. The response type is verified by the same media policy
+// as playback before any bytes reach the document picker.
+export async function downloadProxyMedia(value, kind, { signal, onProgress } = {}) {
+  const approved = approvedImageSource(value);
+  if (approved?.kind !== "proxy" || !["audio", "video"].includes(kind)) {
+    throw Object.assign(new Error("媒体地址或类型无效，请使用 HTTPS 音视频地址。"), { code: "INVALID_MEDIA" });
+  }
+  return downloadTransport.load(approved.url, {
+    accept: kind === "audio" ? "audio/*" : "video/*",
+    mime: kind === "audio" ? /^audio\// : /^video\//,
+    signal,
+    timeoutMs: 120000,
+    onProgress,
+  });
 }

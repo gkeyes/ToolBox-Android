@@ -434,6 +434,51 @@ test("video links can be copied or shared without starting a media download", as
   await expect(page.locator("video")).toHaveCount(0);
 });
 
+test("a directly playable video can be downloaded through the file picker", async ({ page }) => {
+  await openArticle(page, `<p>视频前的正文。</p><video src="${MP4}"></video><p>视频后的正文。</p>`);
+  await page.evaluate(() => {
+    window.savedFiles = [];
+    window.ToolBox.files = {
+      async save(name, mime, bytes) {
+        window.savedFiles.push({ name, mime, size: bytes.length, typed: bytes instanceof Uint8Array });
+        return { token: "saved" };
+      },
+    };
+  });
+  const download = page.getByRole("button", { name: "下载视频", exact: true });
+  await expect(download).toBeVisible();
+  await download.click();
+  await expect(page.getByRole("button", { name: "下载中…", exact: true })).toBeDisabled();
+  await respond(page, MP4, { type: "video/mp4", base64: streamingFixture.mp4 });
+  await expect(page.locator(".article-video-card .article-video-status")).toHaveText("视频已保存。");
+  expect(await page.evaluate(() => window.savedFiles)).toEqual([
+    { name: "movie.mp4", mime: "video/mp4", size: atob(streamingFixture.mp4).length, typed: true },
+  ]);
+  await expect(download).toBeEnabled();
+});
+
+test("a lazily embedded YouTube video still opens inside the article", async ({ page }) => {
+  await openFixture(page);
+  await page.evaluate(() => {
+    window.opened = [];
+    window.ToolBox.browser = {
+      async open(url) { window.opened.push(url); },
+      async openEmbedded(url, element) {
+        window.opened.push(url);
+        return { id: "lazy-youtube", closed: Promise.resolve(), async close() {} };
+      },
+    };
+  });
+  const id = "c2w8iDQNxLs";
+  await page.evaluate((value) => window.mediaCompatFixture.renderArticle(
+    `<p>视频前的正文。</p><figure><div class="rll-youtube-player" data-src="https://www.youtube.com/embed/${value}?feature=oembed" data-id="${value}"></div></figure><p>视频后的正文。</p>`,
+  ), id);
+  await expect(page.getByRole("button", { name: "播放视频", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "下载视频", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "播放视频", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.opened)).toEqual([`https://www.youtube.com/embed/${id}`]);
+});
+
 test("an unsupported provider keeps its explicit browser playback fallback", async ({ page }) => {
   const embed = "https://player.example.invalid/embed/fixture";
   await openArticle(page, `<iframe src="${embed}"></iframe>`);
@@ -628,6 +673,7 @@ for (const width of [320, 900]) test(`the video card fits a ${width}px reader wi
   const stage = await page.locator(".article-video-stage").boundingBox();
   expect(stage.width / stage.height).toBeCloseTo(16 / 9, 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  await expect(page.getByRole("button", { name: "下载视频", exact: true })).toBeInViewport();
   await expect(page.getByRole("button", { name: "复制链接", exact: true })).toBeInViewport();
   await expect(page.getByRole("button", { name: "分享链接", exact: true })).toBeInViewport();
 });

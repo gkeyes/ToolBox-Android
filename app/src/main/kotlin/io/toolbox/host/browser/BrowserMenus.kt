@@ -221,7 +221,7 @@ internal fun BrowserMediaDiagnosticsSheet(state: BrowserUiState, actions: Browse
             }
             Column(
                 Modifier.fillMaxWidth()
-                    .clip(io.toolbox.core.ui.component.toolBoxShape(ToolBoxThemeTokens.radii.button))
+                    .clip(io.toolbox.core.ui.component.toolBoxShape(ToolBoxThemeTokens.radii.card))
                     .background(colors.surface)
                     .padding(12.dp),
             ) {

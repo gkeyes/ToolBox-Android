@@ -5,6 +5,7 @@ import { analyzeArticle } from "./analyze.mjs";
 import { mediaPosterSources, mediaSourceCandidates } from "./media-sources.mjs";
 import { createNormalizationPlan, hasSentenceTerminal, normalizeParagraphLeadingText, paragraphPresentation, semanticizeElement, shouldPreserveTextBreaks, shouldRemoveStandaloneNoise } from "./normalize.mjs";
 import { SERVER_BASE } from "../toolbox/server.mjs";
+import { lazyYoutubeEmbed, youtubeEmbedSource } from "./embedded-video.mjs";
 
 const INPUT_CHUNK = 2048;
 const BATCH_NODES = 96;
@@ -17,6 +18,13 @@ const hasSentencePunctuation = (text) => /[。！？!?]|\.(?=\s|$|["'”’」�
 // Pulling one bounded batch at a time also bounds the worker/main-thread queue.
 export function createReadingParser(html, baseUrl, title, { telegram = false } = {}) {
   const source = typeof html === "string" ? html : "";
+  const youtubeIframeIds = new Set();
+  if (source.includes("rll-youtube-player")) {
+    for (const match of source.matchAll(/<iframe\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)) {
+      const embedded = youtubeEmbedSource(match[1]);
+      if (embedded) youtubeIframeIds.add(embedded.videoId);
+    }
+  }
   const analysis = analyzeArticle(source, { countWords: true, title, telegram });
   const normalization = createNormalizationPlan(analysis);
   let offset = 0, nextId = 1, ended = false;
@@ -100,6 +108,16 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
       stack.push(entry);
       if (parent.ownsMedia && ["audio", "video"].includes(parent.media.kind) && tag === "source") parent.media.rawSources.push(attributes);
       if (entry.blocked) return;
+      if (tag === "div") {
+        const embedded = lazyYoutubeEmbed(attributes);
+        if (embedded && !youtubeIframeIds.has(embedded.videoId)) {
+          entry.blocked = true;
+          entry.media = { id: nextId++, parent: parent.id, kind: "iframe", url: embedded.embedUrl, attributes: {}, rawSources: [] };
+          entry.ownsMedia = true;
+          for (const ancestor of stack) ancestor.hasMedia = true;
+          return;
+        }
+      }
       entry.picture = parent.picture;
       if (tag === "picture") { entry.picture = []; return; }
       if (tag === "source" && entry.picture) { entry.picture.push(attributes); return; }

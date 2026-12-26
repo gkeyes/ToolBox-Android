@@ -1,7 +1,8 @@
 import { useCallback, useContext, useEffect, useRef, useState } from "react";
-import { ExternalLink, Link2, LoaderCircle, Maximize, Minimize, Play, Share2, Video, X } from "lucide-react";
+import { Download, ExternalLink, Link2, LoaderCircle, Maximize, Minimize, Play, Share2, Video, X } from "lucide-react";
 import { imageSourceCandidates, safeContentUrl } from "@/toolbox/content.js";
-import { approvedImageSource, loadProxyMedia, useSafeImage } from "@/toolbox/media.js";
+import { approvedImageSource, downloadProxyMedia, loadProxyMedia, useSafeImage } from "@/toolbox/media.js";
+import { mediaDownloadError, mediaDownloadName } from "@/toolbox/mediaDownload.mjs";
 import { isHlsPlaylist, isMediaPlaylist, mediaPosterSources, mediaSourceCandidates } from "@/reading/media-sources.mjs";
 import StreamingMedia, { keepMediaInline } from "./StreamingMedia.jsx";
 import EmbeddedVideo from "./EmbeddedVideo.jsx";
@@ -17,6 +18,7 @@ export default function Iframe({ domNode, sources, posterSources }) {
   const [embedded, setEmbedded] = useState(false);
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState(null);
+  const [download, setDownload] = useState(null);
   const source = domNode?.attribs?.["data-media-url"] || domNode?.attribs?.src;
   const url = safeContentUrl(source);
   const kind = domNode?.attribs?.["data-media-kind"] || domNode?.name;
@@ -29,12 +31,15 @@ export default function Iframe({ domNode, sources, posterSources }) {
   const directSources = candidates.filter((item) => !isMediaPlaylist(item) && approvedImageSource(item.url)?.kind === "proxy" && (!item.type || item.type.toLowerCase().startsWith(`${kind}/`) || /^(?:application\/octet-stream|binary\/octet-stream)$/i.test(item.type)));
   const sourceKey = JSON.stringify(candidates);
   const canLoad = ["audio", "video"].includes(kind) && (directSources.length > 0 || hlsSources.length > 0);
+  const downloadable = kind === "video" && directSources.length > 0;
   const posters = kind === "audio" ? [] : posterSources?.length
     ? imageSourceCandidates({ "data-image-candidates": JSON.stringify(posterSources) }, url)
     : mediaPosterSources(domNode?.attribs, url);
   const { containerRef: posterRef, url: posterUrl, onError: posterError } = useSafeImage(posters, false, Boolean(media || stream || embedded));
   const handleRef = useRef(null);
   const controllerRef = useRef(null);
+  const downloadRef = useRef(null);
+  const downloadGeneration = useRef(0);
   const loadingRef = useRef(false);
   const generation = useRef(0);
   const stageRef = useRef(null);
@@ -65,8 +70,20 @@ export default function Iframe({ domNode, sources, posterSources }) {
     setLoading(false);
     setStatus("");
     setProgress(null);
+    setDownload(null);
+    downloadGeneration.current += 1;
+    downloadRef.current?.abort();
+    downloadRef.current = null;
     loadingRef.current = false;
-    return () => { generation.current += 1; controllerRef.current?.abort(); handleRef.current?.release(); handleRef.current = null; };
+    return () => {
+      generation.current += 1;
+      controllerRef.current?.abort();
+      handleRef.current?.release();
+      handleRef.current = null;
+      downloadGeneration.current += 1;
+      downloadRef.current?.abort();
+      downloadRef.current = null;
+    };
   }, [sourceKey, kind]);
   const load = async (start = 0, failure = null) => {
     if (loadingRef.current) return;
@@ -166,6 +183,52 @@ export default function Iframe({ domNode, sources, posterSources }) {
       }
     } catch { setStatus(action === "open" ? "浏览器打开失败，请复制链接重试。" : action === "copy" ? "复制失败，请检查剪贴板写入权限后重试。" : "分享失败，请检查分享权限后重试。"); }
   };
+  const downloadVideo = async () => {
+    if (!downloadable || !playbackAllowed || downloadRef.current) return;
+    const controller = new AbortController();
+    downloadRef.current = controller;
+    const run = ++downloadGeneration.current;
+    setStatus("");
+    setDownload({ phase: "loading", receivedBytes: 0, totalBytes: null });
+    let blob = null;
+    let chosen = null;
+    let failure = null;
+    try {
+      for (let index = media?.index ?? 0; index < directSources.length; index += 1) {
+        try {
+          blob = await downloadProxyMedia(directSources[index].url, kind, {
+            signal: controller.signal,
+            onProgress(value) {
+              if (downloadGeneration.current === run) setDownload({ phase: "loading", ...value });
+            },
+          });
+          chosen = directSources[index];
+          break;
+        } catch (error) {
+          failure = error;
+          if (downloadGeneration.current !== run || ["CANCELLED", "ACCOUNT_CHANGED", "PERMISSION_DENIED", "NOT_DECLARED", "UNSUPPORTED"].includes(error?.code)) break;
+        }
+      }
+      if (downloadGeneration.current !== run) return;
+      if (!blob || !chosen) throw failure || new Error("没有可下载的视频。");
+      if (!window.ToolBox?.files?.save) throw Object.assign(new Error("更新 ToolBox 后可保存视频。"), { code: "UNSUPPORTED" });
+      setDownload({ phase: "saving", receivedBytes: blob.size, totalBytes: blob.size });
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      if (downloadGeneration.current !== run) return;
+      const saved = await window.ToolBox.files.save(
+        mediaDownloadName(chosen.url, blob.type || chosen.type, kind),
+        blob.type || chosen.type || `${kind}/mp4`,
+        bytes,
+      );
+      if (downloadGeneration.current !== run) return;
+      setDownload({ phase: saved ? "saved" : "cancelled" });
+    } catch (error) {
+      if (downloadGeneration.current !== run) return;
+      setDownload({ phase: "error", message: mediaDownloadError(error) });
+    } finally {
+      if (downloadGeneration.current === run) downloadRef.current = null;
+    }
+  };
   const linkActions = url && <>
     <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("copy")}><Link2 aria-hidden="true" />复制链接</button>
     <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("share")}><Share2 aria-hidden="true" />分享链接</button>
@@ -208,11 +271,17 @@ export default function Iframe({ domNode, sources, posterSources }) {
           if (!await expandVideoStage(stageRef.current)) setStatus("当前环境不支持全屏，请更新 ToolBox 和 WebView。");
         }}><Maximize aria-hidden="true" />全屏</button>}
         {(loading || media || stream || embedded) && <button type="button" className="nf-action article-video-close" data-tone="neutral" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" />{loading ? "取消" : "收起"}</button>}
+        {downloadable && <button type="button" className="nf-action" data-tone="neutral" disabled={!playbackAllowed || loading || download?.phase === "loading" || download?.phase === "saving"} onClick={downloadVideo}><Download aria-hidden="true" />{download?.phase === "saving" ? "保存中…" : download?.phase === "loading" ? "下载中…" : "下载视频"}</button>}
         {youtube && <button type="button" className="nf-action" disabled={!playbackAllowed} onClick={() => act("open")}><ExternalLink aria-hidden="true" />在浏览器中观看</button>}
         {linkActions}
       </div>}
       {embedded && loading && <p role="status" className="article-video-status">正在加载播放器…</p>}
       {loading && progress && <p role="status" className="article-video-status">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
+      {download?.phase === "loading" && <p role="status" className="article-video-status">正在下载视频… {(download.receivedBytes / 1048576).toFixed(1)} MB{download.totalBytes ? ` / ${(download.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
+      {download?.phase === "saving" && <p role="status" className="article-video-status">请选择保存位置…</p>}
+      {download?.phase === "saved" && <p role="status" className="article-video-status">视频已保存。</p>}
+      {download?.phase === "cancelled" && <p role="status" className="article-video-status">已取消保存。</p>}
+      {download?.phase === "error" && <p role="alert" className="article-video-status">{download.message}</p>}
       {status && <p role="status" className="article-video-status">{status}</p>}
     </div>
   );

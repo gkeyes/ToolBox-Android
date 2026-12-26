@@ -28,3 +28,22 @@ export function youtubeEmbedSource(value) {
   }
   return { videoId, embedUrl: embed.href, watchUrl: watch.href };
 }
+
+// WP Rocket and similar lazy loaders replace a YouTube iframe with an empty
+// placeholder carrying data-src/data-id. No page script runs in the reader,
+// so recognize only that explicit placeholder shape and validate its URL with
+// the same allowlist as a real iframe.
+export function lazyYoutubeEmbed(attributes = {}) {
+  const classes = typeof attributes?.class === "string"
+    ? attributes.class.split(/\s+/).filter(Boolean)
+    : [];
+  if (!classes.includes("rll-youtube-player")) return null;
+  let value = typeof attributes?.["data-src"] === "string" ? attributes["data-src"].trim() : "";
+  if (!value) {
+    const id = attributes?.["data-id"];
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{11}$/.test(id)) return null;
+    value = `https://www.youtube.com/embed/${id}`;
+  }
+  if (value.startsWith("//")) value = `https:${value}`;
+  return youtubeEmbedSource(value);
+}
