@@ -676,6 +676,16 @@ for (const width of [320, 900]) test(`the video card fits a ${width}px reader wi
   await expect(page.getByRole("button", { name: "下载视频", exact: true })).toBeInViewport();
   await expect(page.getByRole("button", { name: "复制链接", exact: true })).toBeInViewport();
   await expect(page.getByRole("button", { name: "分享链接", exact: true })).toBeInViewport();
+  await play.click();
+  await respond(page, MP4, { type: "video/mp4", base64: streamingFixture.mp4 });
+  await expect(page.getByRole("button", { name: "全屏播放" })).toBeVisible();
+  const actions = await page.locator(".article-video-actions > button").evaluateAll((buttons) => buttons.map((button) => {
+    const box = button.getBoundingClientRect();
+    return { row: Math.round(box.top), width: Math.round(box.width), height: Math.round(box.height) };
+  }));
+  expect(actions).toHaveLength(5);
+  expect(new Set(actions.map((button) => button.row)).size).toBe(1);
+  expect(actions.every((button) => button.width >= 44 && button.height >= 44)).toBe(true);
 });
 
 test("HLS video starts from the first segment while later segments remain undownloaded", async ({ page }) => {

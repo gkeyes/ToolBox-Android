@@ -100,14 +100,15 @@
 .article-video-actions, .article-audio-actions {
   display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px;
 }
-.article-video-actions { justify-content: flex-end; padding: 4px 8px; }
+.article-video-actions { justify-content: flex-end; gap: 2px 4px; padding: 4px 8px; }
 .article-audio-actions { margin-block-start: 8px; }
 :is(.article-video-actions, .article-audio-actions) > .nf-action {
   font-size: var(--ds-text-section); padding-inline: 9px; gap: 4px;
 }
 :is(.article-video-actions, .article-audio-actions) > button > svg { width: 15px; height: 15px; }
 .article-video-actions > .article-video-close { margin-inline-end: auto; }
-.article-video-actions:has(.article-video-expand) > button { padding-inline: 6px; }
+.article-video-actions > .nf-action.article-video-icon { inline-size: 44px; min-inline-size: 44px; padding: 0; }
+.article-video-actions > .article-video-download { padding-inline: 10px; gap: 4px; }
 @media (prefers-reduced-motion: no-preference) {
   .article-video-stage:is(:fullscreen, [popover]) .article-video-exit { animation: nf-video-enter 200ms cubic-bezier(.2,.8,.2,1); }
 }

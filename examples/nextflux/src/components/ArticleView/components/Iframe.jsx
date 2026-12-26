@@ -229,9 +229,9 @@ export default function Iframe({ domNode, sources, posterSources }) {
       if (downloadGeneration.current === run) downloadRef.current = null;
     }
   };
-  const linkActions = url && <>
-    <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("copy")}><Link2 aria-hidden="true" />复制链接</button>
-    <button type="button" className="nf-action" data-tone="neutral" onClick={() => act("share")}><Share2 aria-hidden="true" />分享链接</button>
+  const linkActions = (compact = false) => url && <>
+    <button type="button" className={compact ? "nf-action article-video-icon" : "nf-action"} data-tone="neutral" aria-label="复制链接" title="复制链接" onClick={() => act("copy")}><Link2 aria-hidden="true" />{!compact && "复制链接"}</button>
+    <button type="button" className={compact ? "nf-action article-video-icon" : "nf-action"} data-tone="neutral" aria-label="分享链接" title="分享链接" onClick={() => act("share")}><Share2 aria-hidden="true" />{!compact && "分享链接"}</button>
   </>;
   if (kind !== "audio") return (
     <div ref={posterRef} className="article-video-card not-prose">
@@ -267,13 +267,13 @@ export default function Iframe({ domNode, sources, posterSources }) {
         </div>
       </div>
       {url && <div className="article-video-actions">
-        {activeVideo && <button type="button" className="nf-action article-video-expand" aria-label="全屏播放" onClick={async () => {
+        {activeVideo && <button type="button" className="nf-action article-video-expand article-video-icon" aria-label="全屏播放" title="全屏播放" onClick={async () => {
           if (!await expandVideoStage(stageRef.current)) setStatus("当前环境不支持全屏，请更新 ToolBox 和 WebView。");
-        }}><Maximize aria-hidden="true" />全屏</button>}
-        {(loading || media || stream || embedded) && <button type="button" className="nf-action article-video-close" data-tone="neutral" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" />{loading ? "取消" : "收起"}</button>}
-        {downloadable && <button type="button" className="nf-action" data-tone="neutral" disabled={!playbackAllowed || loading || download?.phase === "loading" || download?.phase === "saving"} onClick={downloadVideo}><Download aria-hidden="true" />{download?.phase === "saving" ? "保存中…" : download?.phase === "loading" ? "下载中…" : "下载视频"}</button>}
-        {youtube && <button type="button" className="nf-action" disabled={!playbackAllowed} onClick={() => act("open")}><ExternalLink aria-hidden="true" />在浏览器中观看</button>}
-        {linkActions}
+        }}><Maximize aria-hidden="true" /></button>}
+        {(loading || media || stream || embedded) && <button type="button" className="nf-action article-video-close article-video-icon" data-tone="neutral" onClick={close} aria-label={loading ? "取消加载" : "关闭媒体"} title={loading ? "取消加载" : "关闭媒体"}><X aria-hidden="true" /></button>}
+        {downloadable && <button type="button" className="nf-action article-video-download" disabled={!playbackAllowed || loading || download?.phase === "loading" || download?.phase === "saving"} aria-label={download?.phase === "saving" ? "保存中…" : download?.phase === "loading" ? "下载中…" : "下载视频"} title={download?.phase === "saving" ? "保存中…" : download?.phase === "loading" ? "下载中…" : "下载视频"} onClick={downloadVideo}>{download?.phase === "loading" ? <LoaderCircle className="article-video-spinner" aria-hidden="true" /> : <Download aria-hidden="true" />}<span>下载</span></button>}
+        {youtube && <button type="button" className="nf-action article-video-icon" disabled={!playbackAllowed} onClick={() => act("open")} aria-label="在浏览器中观看" title="在浏览器中观看"><ExternalLink aria-hidden="true" /></button>}
+        {linkActions(true)}
       </div>}
       {embedded && loading && <p role="status" className="article-video-status">正在加载播放器…</p>}
       {loading && progress && <p role="status" className="article-video-status">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
@@ -294,7 +294,7 @@ export default function Iframe({ domNode, sources, posterSources }) {
         {(media || stream) && <button type="button" className="nf-action" data-tone="neutral" onClick={close}><X aria-hidden="true" />关闭媒体</button>}
         {url && canLoad && !media && !stream && <button type="button" disabled={loading} className="nf-action" onClick={start}><Play aria-hidden="true" />{loading ? "正在加载…" : `加载${label}`}</button>}
         {url && loading && <button type="button" className="nf-action" data-tone="neutral" onClick={close}>取消加载</button>}
-        {linkActions}
+        {linkActions()}
       </div>}
       {loading && progress && <p role="status" className="mt-2 text-muted">已下载 {(progress.receivedBytes / 1048576).toFixed(1)} MB{progress.totalBytes ? ` / ${(progress.totalBytes / 1048576).toFixed(1)} MB` : ""}</p>}
       {status && <p role="status" className="mt-2 text-muted">{status}</p>}
