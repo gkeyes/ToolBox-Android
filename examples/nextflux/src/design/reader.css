@@ -131,6 +131,8 @@
   .nextflux-mobile-sheet .nextflux-close-header { min-block-size: 40px; }
 }
 
+@layer legacy {
+
 /* ---------- Reader toolbar: top bar + floating dock + "More" sheet ---------- */
 /* Scale the automatic list width only in split view. Keep room for the
    article dock, including when the separate feed navigation is pinned. */
@@ -542,4 +544,33 @@
     order: 1;
     flex: 0 0 100%;
   }
+}
+}
+
+/* P1 transition exception: ArticleView.css is still unlayered. Its blur on
+   .reader-topbar wins over the layered rule above and creates a containing
+   block for the fixed dock, so keep this single override unlayered until P2
+   moves the reader surface into its component layer. */
+@media (max-width: 799px), (pointer: coarse), (pointer: none) {
+  .action-buttons.reader-topbar {
+    padding: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .action-buttons .reader-topbar-row .nextflux-close-button {
+    padding: 2px;
+    background-color: transparent;
+  }
+  .article-scroll-area .nextflux-article-header .nextflux-article-feed,
+  .nextflux-continuous-next-page .nextflux-article-header .nextflux-article-feed {
+    min-block-size: 28px;
+  }
+}
+
+/* P1 transition exception: the floating sheet cap from ios27.css has higher
+   specificity than settings.css .nf-settings-sheet, but settings.css is still
+   unlayered. Keep the cap unlayered until P2 moves the sheet component. */
+.drawer__dialog[data-placement="bottom"].nextflux-floating-sheet {
+  max-block-size: calc(var(--visual-viewport-height, 100dvh) - 2rem - 8px - env(safe-area-inset-bottom, 0px));
 }

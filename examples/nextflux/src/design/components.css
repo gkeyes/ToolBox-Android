@@ -382,6 +382,8 @@
   }
 }
 
+@layer legacy {
+
 @keyframes ds-rise {
   from { opacity: 0; transform: translate3d(0, var(--ds-stagger-rise), 0); }
 }
@@ -433,3 +435,4 @@ html [data-sonner-toaster] [data-sonner-toast].nextflux-toast {
 .nextflux-toast-icon-info { color: var(--ds-tone-info-fg); }
 .nextflux-toast-icon-warning { color: var(--ds-tone-warning-fg); }
 .nextflux-toast-icon-danger { color: var(--ds-tone-danger-fg); }
+}

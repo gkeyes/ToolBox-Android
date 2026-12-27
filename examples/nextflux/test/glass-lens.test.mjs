@@ -38,7 +38,12 @@ test("buttons grow into glass on press instead of shrinking", () => {
   assert.match(css, /--nf-press-grow: 1\.045;/);
   assert.match(css, /--nf-press-in: 120ms/);
   assert.match(css, /--nf-press-out: 290ms/);
-  assert.match(source("index.css"), /@import "\.\/design\/ios27\.css";\n@import "\.\/design\/glass-buttons\.css";/);
+  // P1 moved the legacy design files into the explicit `legacy` cascade layer;
+  // their relative order and behaviour stay unchanged.
+  assert.match(
+    source("index.css"),
+    /@import "\.\/design\/ios27\.css"(?: layer\([^)]*\))?;\n@import "\.\/design\/glass-buttons\.css"(?: layer\([^)]*\))?;/,
+  );
   const lens = source("design/lens.js");
   assert.match(lens, /export function installGlassPress/);
   assert.match(lens, /\["touchstart", start\]/);

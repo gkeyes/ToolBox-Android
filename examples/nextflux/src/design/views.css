@@ -263,6 +263,9 @@
   }
 }
 
+@layer legacy {
+
 @keyframes ds-menu-in {
   from { opacity: 0; transform: scale(0.94); }
+}
 }

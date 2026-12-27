@@ -4,16 +4,16 @@
    @utility, which Tailwind requires at the top level. Its layers are ordered
    by the statement above, so design tokens still follow its theme layer. */
 @import "./design/heroui.css";
-@import "./design/tokens.css";
+@import "./design/tokens.css" layer(legacy);
 @import "./design/components.css";
 @import "./design/views.css";
 @import "./design/reader.css";
-@import "./design/ios27.css";
-@import "./design/glass-buttons.css";
-@import "./design/lens-host.css";
-@import "./design/panel-glass.css";
-@import "./design/inline-actions.css";
-@import "./design/performance.css";
+@import "./design/ios27.css" layer(legacy);
+@import "./design/glass-buttons.css" layer(legacy);
+@import "./design/lens-host.css" layer(legacy);
+@import "./design/panel-glass.css" layer(legacy);
+@import "./design/inline-actions.css" layer(legacy);
+@import "./design/performance.css" layer(legacy);
 
 @config '../tailwind.config.js';
 
@@ -176,6 +176,7 @@
   }
 }
 
+@layer legacy {
 /* The source list stays in place behind the moving article shell. Sidebar
    layout transitions remain limited to its own width and position changes. */
 .sidebar {
@@ -543,4 +544,5 @@
 
 .splash-status:empty {
   display: none;
+}
 }

@@ -219,7 +219,8 @@
     ],
     "drawer__dialog": [
       "src/design/components.css",
-      "src/design/ios27.css"
+      "src/design/ios27.css",
+      "src/design/reader.css"
     ],
     "dropdown__popover": [
       "src/components/Settings/settings.css",
@@ -369,11 +370,13 @@
     ],
     "nextflux-article-feed": [
       "src/components/ArticleView/ArticleView.css",
-      "src/design/ios27.css"
+      "src/design/ios27.css",
+      "src/design/reader.css"
     ],
     "nextflux-article-header": [
       "src/components/ArticleView/ArticleView.css",
-      "src/design/ios27.css"
+      "src/design/ios27.css",
+      "src/design/reader.css"
     ],
     "nextflux-article-list-page": [
       "src/components/ArticleView/ArticleView.css",
@@ -395,6 +398,7 @@
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
+      "src/design/reader.css",
       "src/index.css"
     ],
     "nextflux-close-header": [
@@ -412,7 +416,8 @@
     ],
     "nextflux-continuous-next-page": [
       "src/components/ArticleView/ArticleView.css",
-      "src/design/ios27.css"
+      "src/design/ios27.css",
+      "src/design/reader.css"
     ],
     "nextflux-floating-sheet": [
       "src/design/ios27.css",
