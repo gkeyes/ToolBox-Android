@@ -1,0 +1,147 @@
+/* List top bar — §3.6 (列表顶栏). The top bar container only: the icon button
+   inside (`.nextflux-toolbar-button`, `[data-sidebar="trigger"]`) belongs to
+   icon-button.css; the segmented filter belongs to segmented.css. The reader
+   top bar (`.reader-topbar*`) is out of scope here.
+
+   Geometry: height var(--ds-topbar) (56 after the lead's token change) plus
+   the top safe area, single row, padding 4 / 16. The header itself is
+   transparent: the page colour fades under it through the wrap's ::before.
+   Right actions are one chrome-glass capsule: 48 high, full radius, padding
+   2, holding 48×48 button slots (at most two). */
+
+@layer ds-components {
+  .article-list-header-wrap {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: var(--ds-z-sticky);
+    padding-block-start: var(--ds-safe-top);
+    background: transparent;
+    overflow: visible;
+  }
+
+  /* Page-colour fade under the bar, so the list slides beneath without a band. */
+  .article-list-header-wrap::before {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block: 0 -14px;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(
+      to bottom,
+      var(--ds-page) 0%,
+      color-mix(in srgb, var(--ds-page) 82%, transparent) 55%,
+      transparent 100%
+    );
+  }
+
+  /* Hairline appears only once the list has scrolled (data-collapsed="true"). */
+  .article-list-header-wrap::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    inset-block-end: 0;
+    block-size: 0.5px;
+    background: var(--ds-hairline);
+    opacity: 0;
+    transition: opacity var(--ds-dur-effects) var(--ds-ease-effects);
+    pointer-events: none;
+  }
+  .article-list-header-wrap[data-collapsed="true"]::after,
+  .article-list-header-wrap:has(.article-list-header[data-collapsed="true"])::after {
+    opacity: 1;
+  }
+
+  .article-list-header.ds-topbar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--ds-space-xxs);
+    block-size: var(--ds-topbar);
+    min-block-size: var(--ds-topbar);
+    max-block-size: none;
+    padding-block: var(--ds-space-xxs);
+    padding-inline: var(--ds-space-md);
+    background: transparent;
+    flex-wrap: nowrap;
+    overflow: visible;
+  }
+
+  /* Title: 17 / 600, one line, never pushes the buttons out or clips. */
+  .article-list-title {
+    min-inline-size: 0;
+    flex: 1 1 auto;
+  }
+  .article-list-title h1 {
+    margin: 0;
+    font-size: var(--ds-text-headline);
+    font-weight: var(--ds-weight-semibold);
+    line-height: var(--ds-leading-ui);
+    color: var(--ds-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Status line under the title: 11, secondary. */
+  .article-list-caption,
+  .article-list-caption-row > .article-list-caption {
+    display: block;
+    font-size: var(--ds-text-caption);
+    font-weight: var(--ds-weight-regular);
+    line-height: 1.33;
+    color: var(--ds-text-secondary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .article-list-caption.text-danger,
+  .article-list-caption-row > .article-list-caption.text-danger {
+    color: var(--danger);
+  }
+
+  /* Filter row: inline with the title (wide) or on its own 48-high row. */
+  .article-list-inline-tabs {
+    display: flex;
+    flex: 1 1 auto;
+    justify-content: safe center;
+    align-items: center;
+    min-inline-size: 0;
+  }
+  .article-list-scoped-tabs {
+    display: flex;
+    justify-content: safe center;
+    min-inline-size: 0;
+    padding-inline: var(--ds-space-md);
+    padding-block-end: var(--ds-space-xxs);
+  }
+
+  /* Right: one chrome capsule of at most two 48×48 slots. */
+  .article-list-actions {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0;
+    block-size: var(--ds-touch-min);
+    padding: var(--ds-space-xxs);
+    border-radius: var(--ds-radius-full);
+    background: var(--ds-glass-chrome-bg);
+    -webkit-backdrop-filter: var(--ds-glass-chrome-filter);
+    backdrop-filter: var(--ds-glass-chrome-filter);
+    box-shadow: var(--ds-glass-chrome-rim), var(--ds-glass-chrome-shadow);
+    margin-inline-start: auto;
+  }
+
+  /* Caption row when the header is not scoped (its own row under the tabs). */
+  .article-list-caption-row {
+    padding-inline: var(--ds-space-md);
+    padding-block-end: var(--ds-space-xxs);
+  }
+
+  /* Phone widths: the bar keeps one row; the filter drops to its own row. */
+  @media (max-width: 839.98px) {
+    .article-list-header.ds-topbar {
+      padding-inline: var(--ds-space-md);
+    }
+  }
+}
