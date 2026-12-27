@@ -17,11 +17,13 @@ export const TOKEN_FILE = "src/design/tokens.css";
 const CSS_WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
 const COLOR_KEYWORDS = new Set(["transparent", "currentcolor", "none"]);
 const GUARDED = {
-  "font-size": /var\(--ds-(?:text|type)-[a-z0-9-]+\)/i,
-  "border-radius": /var\(--ds-radius-[a-z0-9-]+\)/i,
-  "z-index": /var\(--ds-z-[a-z0-9-]+\)/i,
-  "transition-duration": /var\(--ds-dur-[a-z0-9-]+\)/i,
+  "font-size": "text",
+  "border-radius": "radius",
+  "z-index": "z",
+  "transition-duration": "dur",
 };
+// A raw length inside a guarded value is a literal even when wrapped in calc().
+const RAW_UNIT = /\d(?:\.\d+)?(?:px|rem|em|%|vh|vw|dvh|dvw|svh|lvh|ch|ex|pt|pc|cm|mm|in|deg|s|ms)\b/i;
 const COLOR_PROPERTIES = new Set([
   "color", "background", "background-color", "background-image", "border", "border-color",
   "border-top-color", "border-right-color", "border-bottom-color", "border-left-color",
@@ -97,14 +99,12 @@ export function literalViolation(prop, value) {
   if (GUARDED[property]) {
     if (CSS_WIDE.has(normalized)) return null;
     if (property === "z-index" && normalized === "auto") return null;
-    if (GUARDED[property].test(raw)) {
-      // Token-only guarded values never carry a raw fallback in new code.
-      if (property === "transition-duration") {
-        return raw.split(",").every((part) => /^\s*var\(--ds-dur-[a-z0-9-]+\)\s*$/i.test(part)) ? null : { category: property, value: normalized };
-      }
-      return /^var\(--ds-(?:text|type|radius|z)-[a-z0-9-]+\)$/i.test(raw) ? null : { category: property, value: normalized };
-    }
-    return { category: property, value: normalized };
+    // Guarded values must be built from --ds-* tokens. calc()/min()/max()/
+    // clamp() and private scale multipliers are fine; raw lengths are not.
+    const family = GUARDED[property];
+    const hasToken = new RegExp(`var\\(\\s*--ds-${family}-`, "i").test(raw);
+    const hasRawUnit = RAW_UNIT.test(raw);
+    return hasToken && !hasRawUnit ? null : { category: property, value: normalized };
   }
   if (COLOR_PROPERTIES.has(property) || property.startsWith("--")) {
     if (COLOR_KEYWORDS.has(normalized) || CSS_WIDE.has(normalized)) return null;
