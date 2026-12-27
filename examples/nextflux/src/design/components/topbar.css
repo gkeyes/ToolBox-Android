@@ -165,3 +165,25 @@
     }
   }
 }
+
+/* Reduced transparency / performance: the chrome capsules become solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .article-list-actions,
+  .article-list-inline-tabs .tabs__list,
+  .article-list-scoped-tabs .tabs__list {
+    background: var(--ds-glass-chrome-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+html[data-nf-perf="true"] .article-list-actions,
+html[data-nf-perf="true"] .article-list-inline-tabs .tabs__list,
+html[data-nf-perf="true"] .article-list-scoped-tabs .tabs__list,
+html[data-nf-perf-tier="frosted"] .article-list-actions,
+html[data-nf-perf-tier="frosted"] .article-list-inline-tabs .tabs__list,
+html[data-nf-perf-tier="frosted"] .article-list-scoped-tabs .tabs__list {
+  background: var(--ds-glass-chrome-fallback);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+}

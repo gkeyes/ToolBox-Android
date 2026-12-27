@@ -10,16 +10,21 @@
   position: sticky;
   inset-block-start: 0;
   z-index: var(--ds-z-sticky);
-  padding: var(--ds-space-xxs) var(--ds-space-md);
+  margin-block-end: 0;
+  padding: var(--ds-space-xxs) 0;
   padding-block-start: calc(var(--ds-space-xxs) + var(--ds-safe-top));
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  pointer-events: auto;
 }
 .action-buttons.reader-topbar::after { display: none; }
 .action-buttons .reader-topbar-row {
+  box-sizing: border-box;
+  inline-size: 100%;
   min-block-size: var(--ds-topbar);
-  padding: 0;
+  margin-inline: auto;
+  padding: 0 var(--ds-space-20);
   background: transparent;
   transition: transform var(--ds-dur-spatial) var(--ds-ease-spatial);
 }
@@ -190,4 +195,18 @@ html[data-nf-perf="true"] :is(.action-buttons .reader-dock, .action-buttons .rea
 }
 html[data-reduce-motion="true"] .action-buttons :is(.reader-dock, .reader-topbar-row) {
   transition-duration: var(--ds-dur-none);
+}
+
+/* ---------- Reading column rhythm (§3.6) ---------- */
+.nextflux-article-header .article-title {
+  margin-block: var(--ds-space-xs) var(--ds-space-sm);
+  line-height: var(--ds-leading-tight);
+  letter-spacing: 0;
+}
+.nextflux-article-header-gap {
+  block-size: var(--ds-space-lg);
+}
+.nextflux-article-header .nextflux-article-date {
+  font-size: var(--ds-text-footnote);
+  color: var(--ds-text-secondary);
 }

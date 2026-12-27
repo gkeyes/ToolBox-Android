@@ -4,6 +4,11 @@
    slot: transparent by default, selected only paints the accent-tonal pill,
    pressed only scales. Text colour and weight never change with selection. */
 
+.nf-board-chips,
+.nf-board-category-bar {
+  gap: var(--ds-space-xs);
+}
+
 .nf-board-chip,
 .nf-board-cat-chip {
   box-sizing: border-box;

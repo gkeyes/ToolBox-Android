@@ -31,25 +31,22 @@ test("every sheet, alert and toast floats on glass", () => {
   assert.match(source("components/ui/MobileSheet.jsx"), /"nextflux-modal-surface nextflux-mobile-sheet nextflux-floating-sheet p-0"/);
 });
 
-// Buttons are iOS interactive glass: no shrink, grow and brighten on press,
-// glass material on filled buttons, press state from touch too.
-test("buttons grow into glass on press instead of shrinking", () => {
-  const css = source("design/glass-buttons.css");
-  assert.match(css, /--ds-press-scale: 1;/);
-  assert.match(css, /--ds-press-scale-row: 1;/);
-  assert.match(css, /scale: var\(--nf-press-grow\);\n  filter: brightness\(1\.08\);/);
-  assert.match(css, /--nf-press-grow: 1\.045;/);
-  assert.match(css, /--nf-press-in: 120ms/);
-  assert.match(css, /--nf-press-out: 290ms/);
-  // P1 moved the legacy design files into the explicit `legacy` cascade layer;
-  // their relative order and behaviour stay unchanged.
-  assert.match(
-    source("index.css"),
-    /@import "\.\/design\/ios27\.css"(?: layer\([^)]*\))?;\n@import "\.\/design\/glass-buttons\.css"(?: layer\([^)]*\))?;/,
-  );
+// P4: filled buttons are flat and press with scale only. The old grow +
+// brightness + radial sheen system is retired, and the lens no longer targets
+// filled buttons.
+test("buttons press with scale only and stay flat", () => {
+  const glass = source("design/glass-buttons.css");
+  assert.doesNotMatch(glass, /--nf-press-grow|--nf-press-in|--nf-press-out/);
+  assert.doesNotMatch(glass, /brightness\(1\.08\)|scale\(1\.0?45\)/);
+  assert.doesNotMatch(glass, /--ds-press-scale:\s*1;/);
+  const text = source("design/components/text-button.css");
+  assert.match(text, /scale: var\(--ds-press-scale\);/);
+  assert.match(text, /content: none;/);
+  assert.match(source("design/tokens.css"), /--ds-press-scale: 0\.965;/);
   const lens = source("design/lens.js");
+  assert.doesNotMatch(lens, /button--primary/);
+  // Touch WebViews still receive data-nf-pressed for the pressed selectors.
   assert.match(lens, /export function installGlassPress/);
   assert.match(lens, /\["touchstart", start\]/);
   assert.match(source("render.jsx"), /\ninstallGlassPress\(\);\n/);
-  assert.doesNotMatch(source("components/Settings/Settings.jsx"), /size-10 min-w-10/);
 });

@@ -185,3 +185,34 @@ html[data-reduce-motion="true"] .nf-action,
 html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button):not(.nf-set-row):not(.reader-more-item) {
   transition-duration: var(--ds-dur-none);
 }
+
+/* P4: the legacy glass-button layer painted filled buttons on ::before and
+   grew/brightened them on press. Component CSS above wins the button itself;
+   this removes the leftover pseudo so the fill stays flat. */
+.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nextflux-toolbar-button):not(.nextflux-close-button):not(.nf-set-row):not(.reader-more-item)::before {
+  content: none;
+}
+/* Filled icon-only buttons (e.g. the speech play button) keep the flat fill. */
+.button.button--primary.button--icon-only:not(.nextflux-toolbar-button):not(.nextflux-close-button):not(.nf-set-row) {
+  background-color: var(--ds-accent);
+  color: var(--ds-on-accent);
+  box-shadow: none;
+}
+.button.button--danger.button--icon-only:not(.nextflux-toolbar-button):not(.nextflux-close-button):not(.nf-set-row) {
+  background-color: var(--danger);
+  color: var(--ds-on-accent);
+  box-shadow: none;
+}
+/* Pressed across every .button (including icon-only): scale only. */
+.button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [aria-disabled="true"], [data-disabled="true"]) {
+  transform: none;
+  scale: var(--ds-press-scale);
+  filter: none;
+  background-image: none;
+  transition-duration: var(--ds-dur-press-in);
+  transition-timing-function: var(--ds-ease-press-in);
+}
+
+.button:not(.nf-set-row) {
+  transition: scale var(--ds-dur-press-release) var(--ds-ease-press-release);
+}

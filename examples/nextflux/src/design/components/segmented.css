@@ -47,6 +47,7 @@
     z-index: 1;
     display: inline-flex;
     flex: none;
+    inline-size: auto;
     align-items: center;
     justify-content: center;
     gap: var(--ds-space-xxs);
@@ -77,6 +78,14 @@
   .nf-segmented .tabs__tab svg {
     inline-size: 16px;
     block-size: 16px;
+  }
+
+  /* Text and icons sit above the indicator. ArticleListFooter wraps them in a
+     div; HeroUI's board tabs use direct spans. */
+  .article-list-tabs .tabs__tab > :not(.tabs__indicator),
+  .nf-segmented .tabs__tab > :not(.tabs__indicator) {
+    position: relative;
+    z-index: 1;
   }
 
   .article-tab-label {
@@ -152,6 +161,16 @@
   .article-list-inline-tabs .article-list-tabs,
   .article-list-scoped-tabs .article-list-tabs {
     padding-inline: 0;
+  }
+  /* The scoped filter capsule fits its tabs and centres under the title; no
+     full-width empty capsule next to two labels. HeroUI's tab width:100% is
+     reset above. */
+  .article-list-scoped-tabs :is(.article-list-tabs, .tabs, .tabs__list-container, .tabs__list) {
+    inline-size: auto;
+    max-inline-size: 100%;
+  }
+  .article-list-scoped-tabs .tabs__list {
+    inline-size: fit-content;
   }
 
   /* Block variant: fills the row, segments share the width. */

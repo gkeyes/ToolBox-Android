@@ -1,5 +1,5 @@
 import { useReaderOverlayRef } from "./ReaderPaneContext.jsx";
-import { useIsMobile } from "@/hooks/use-mobile.jsx";
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import { Modal, cn, Button } from "@heroui/react";
 import { useTranslation } from "react-i18next";
 import MobileSheet from "@/components/ui/MobileSheet.jsx";
@@ -16,10 +16,10 @@ export default function CustomModal({
   locked = false,
 }) {
   const overlayRef = useReaderOverlayRef();
-  const { isMedium } = useIsMobile();
+  const compact = useWindowClass() === "compact";
   const { t } = useTranslation();
 
-  if (isMedium) {
+  if (compact) {
     return (
       <MobileSheet
         open={open}

@@ -1,185 +1,21 @@
-/*
- * iOS 26 interactive glass for every NextFlux button. Loaded after ios27.css.
- *
- * Press: nothing shrinks or greys any more. A pressed button grows to 1.08 on
- * a bouncy spring, brightens, and a white sheen sits under the finger
- * (--nf-gx/--nf-gy, set by design/lens.js from touch and pointer events, since
- * some WebViews send no pointer events). List and settings rows keep the iOS
- * row highlight instead.
- *
- * Material: filled buttons (primary, secondary, tertiary, danger) are glass:
- * a translucent tint, white rims, a soft shadow, a light blur and, outside
- * sheets and dialogs, the edge lens from design/lens.js. Primary is
- * accent-tinted glass, danger red-tinted glass. Buttons grouped in a glass
- * capsule or bar (header, dock, speech bar) stay clear inside it: the capsule
- * is the glass, the button only reacts.
- */
+/* P4: the old glass-button press system (grow + brighten + radial sheen +
+   glass/rim material) is retired. Text, icon, filled and icon-only buttons
+   are owned by design/components/*.css and press with scale only. Native
+   non-HeroUI controls keep the same single-dimension feedback here. */
 
-:root {
-  /* No shrink anywhere (HeroUI .button, .ds-press, settings rows). */
-  --ds-press-scale: 1;
-  --ds-press-scale-row: 1;
-  --nf-press-grow: 1.045;
-  --nf-press-in: 120ms cubic-bezier(0.2, 0.82, 0.32, 1);
-  --nf-press-out: 290ms cubic-bezier(0.18, 0.86, 0.32, 1.06);
-  --nf-btn-glass: color-mix(in srgb, rgb(120 120 128) 14%, rgb(255 255 255 / 0.5));
-  --nf-btn-rim: inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(255 255 255 / 0.35),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.55), 0 4px 14px rgb(0 0 0 / 0.10);
-  --nf-btn-danger: #FF3B30;
-}
-.dark,
-[data-theme="dark"] {
-  --nf-btn-glass: rgb(255 255 255 / 0.12);
-  --nf-btn-rim: inset 0 1px 1px rgb(255 255 255 / 0.30), inset 0 -1px 1px rgb(255 255 255 / 0.10),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.20), 0 4px 14px rgb(0 0 0 / 0.40);
-  --nf-btn-danger: #FF453A;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --nf-btn-glass: rgb(255 255 255 / 0.12);
-    --nf-btn-rim: inset 0 1px 1px rgb(255 255 255 / 0.30), inset 0 -1px 1px rgb(255 255 255 / 0.10),
-      inset 0 0 0 0.5px rgb(255 255 255 / 0.20), 0 4px 14px rgb(0 0 0 / 0.40);
-    --nf-btn-danger: #FF453A;
-  }
-}
-
-/* A button never borrows its container's lens (that map has the container's
-   size); lens.js sets a button's own --ds-lens inline where it applies. */
-.button { --ds-lens: initial; }
-
-/* ---------------------------------------------------------------- press */
-.button:not(.nf-set-row) {
-  --button-bg-pressed: var(--button-bg);
-  transition:
-    scale var(--nf-press-out),
-    filter 240ms ease-out,
-    background-color 120ms var(--ds-ease-standard),
-    color 120ms var(--ds-ease-standard),
-    box-shadow 240ms ease-out,
-    opacity 160ms ease-out,
-    transform var(--ds-dur-press-release) var(--ds-ease-press-release);
-  -webkit-tap-highlight-color: transparent;
-  touch-action: manipulation;
-}
-.button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
-  scale: var(--nf-press-grow);
-  filter: brightness(1.08);
-  background-image: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%);
-  transition:
-    scale var(--nf-press-in),
-    filter 80ms linear,
-    background-color 80ms linear,
-    color 80ms linear,
-    box-shadow 80ms linear,
-    opacity 160ms ease-out,
-    transform var(--ds-dur-press-release) var(--ds-ease-press-release);
-}
-.dark .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
-[data-theme="dark"] .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
-  background-image: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 62%);
-}
-/* The reader close button grows as a whole; its painted disc no longer
-   shrinks a second time. */
-.action-buttons .reader-topbar-row .nextflux-close-button[data-pressed="true"]::before { transform: none; }
-.button.reader-more-item[data-pressed="true"] { background-color: transparent; }
-
-/* ---------------------------------------------------------------- material */
-.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row) {
-  --button-bg: var(--nf-btn-glass);
-  --button-bg-hover: var(--nf-btn-glass);
-  --button-bg-pressed: var(--nf-btn-glass);
-  background-color: var(--nf-btn-glass);
-  -webkit-backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
-  backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
-  box-shadow: var(--nf-btn-rim);
-}
-.button.button--primary:not(.nf-set-row) {
-  --nf-btn-glass: color-mix(in srgb, var(--accent) 84%, transparent);
-  --button-fg: #FFFFFF;
-  color: #FFFFFF;
-}
-.button.button--danger:not(.nf-set-row) {
-  --nf-btn-glass: color-mix(in srgb, var(--nf-btn-danger) 82%, transparent);
-  --button-fg: #FFFFFF;
-  color: #FFFFFF;
-}
-/* Inside a glass capsule or bar the bar is the glass: a filled button there
-   (the speech bar's play button) keeps its plain fill and only reacts. */
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger) {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button.button--primary { --nf-btn-glass: var(--accent); }
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button.button--danger { --nf-btn-glass: var(--nf-btn-danger); }
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button:is(.button--secondary, .button--tertiary) { --nf-btn-glass: transparent; }
-
-/* Native controls outside HeroUI grow too instead of losing their feedback. */
 :is(.ds-press, .nf-auth-reveal):active:not(:disabled, [aria-disabled="true"]) {
-  transform: scale(var(--nf-press-grow));
-  filter: brightness(1.08);
+  transform: none;
+  scale: var(--ds-press-scale);
+  filter: none;
+  background-image: none;
+  transition: scale var(--ds-dur-press-in) var(--ds-ease-press-in);
 }
-/* ---------------------------------------------------------------- segmented and switches */
-/* The selected pill is glass and lifts while a segment is held. */
-/* Adds the lift to the pill's own movement (components.css sets the timing). */
-.tabs__indicator {
-  transition-property: left, right, top, width, height, inset, translate, transform, scale, box-shadow;
-}
-.article-list-tabs .tabs__indicator,
-.article-list-inline-tabs .article-list-tabs .tabs__indicator,
-.article-list-inline-tabs .tabs__indicator,
-.nf-segmented .tabs__indicator {
-  background: color-mix(in srgb, var(--nf-seg-pill) 82%, transparent);
-  box-shadow: var(--nf-btn-rim);
-  -webkit-backdrop-filter: blur(4px) saturate(180%) brightness(1.05);
-  backdrop-filter: blur(4px) saturate(180%) brightness(1.05);
-}
-/* A held segment that isn't selected yet answers under the finger. */
-.tabs__tab:not([aria-selected="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
-  border-radius: 999px;
-  /* Light glass is already near white: an accent tint shows the press there. */
-  background: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), color-mix(in srgb, var(--accent) 26%, transparent), color-mix(in srgb, var(--accent) 12%, transparent) 70%);
-  scale: 1.04;
-  transition: scale var(--nf-press-in);
-}
-.dark .tabs__tab:not([aria-selected="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
-[data-theme="dark"] .tabs__tab:not([aria-selected="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
-  background: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06) 70%);
-}
-/* Selection commits on press, so the pill under a held segment is its own.
-   The article filter selects on release, so its new pill would swell while
-   the press is still clearing (recheck-118): it keeps its size. */
-.tabs__list:not(.article-list-tabs .tabs__list):has(.tabs__tab[aria-selected="true"]:is(:active, [data-pressed="true"], [data-nf-pressed="true"])) .tabs__indicator {
-  scale: 1.1;
-}
-/* ---------------------------------------------------------------- fallbacks */
-@media (prefers-reduced-transparency: reduce) {
-  .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row) {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.ds-press, .nf-auth-reveal):active:not(:disabled, [aria-disabled="true"]) {
+    scale: 1;
   }
-  .button:is(.button--secondary, .button--tertiary):not(.nf-set-row) { --nf-btn-glass: color-mix(in srgb, var(--ds-on-surface) 8%, var(--surface)); }
-  .button.button--primary:not(.nf-set-row) { --nf-btn-glass: var(--accent); }
-  .button.button--danger:not(.nf-set-row) { --nf-btn-glass: var(--nf-btn-danger); }
-  .article-list-tabs .tabs__indicator,
-  .article-list-inline-tabs .article-list-tabs .tabs__indicator,
-  .article-list-inline-tabs .tabs__indicator,
-  .nf-segmented .tabs__indicator { background: #FFFFFF; -webkit-backdrop-filter: none; backdrop-filter: none; }
-  .dark :is(.article-list-tabs, .article-list-inline-tabs, .nf-segmented) .tabs__indicator,
-  [data-theme="dark"] :is(.article-list-tabs, .article-list-inline-tabs, .nf-segmented) .tabs__indicator { background: #636366; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
-  .tabs__list .tabs__indicator,
-  .tabs__tab { scale: 1 !important; }
+html[data-reduce-motion="true"] :is(.ds-press, .nf-auth-reveal):active:not(:disabled, [aria-disabled="true"]) {
+  scale: 1;
 }
-html[data-reduce-motion="true"] .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
-html[data-reduce-motion="true"] .tabs__list .tabs__indicator,
-html[data-reduce-motion="true"] .tabs__tab { scale: 1 !important; }
-/* Reduced motion snaps every press effect, not only the size. */
-@media (prefers-reduced-motion: reduce) {
-  .button:not(.nf-set-row),
-  .button:not(.nf-set-row)::before { transition-duration: 0s !important; }
-}
-html[data-reduce-motion="true"] .button:not(.nf-set-row),
-html[data-reduce-motion="true"] .button:not(.nf-set-row)::before { transition-duration: 0s !important; }

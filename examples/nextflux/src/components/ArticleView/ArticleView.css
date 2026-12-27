@@ -1,4 +1,7 @@
 @reference "../../index.css";
+/* P2: runtime-injected rules stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 
 
 .article-content, .article-title {
@@ -425,4 +428,6 @@ div.force-dark-code-theme .shiki span {
   border-radius: var(--ds-radius-row, 16px);
   background: var(--ds-raised, var(--overlay));
   box-shadow: var(--overlay-shadow, none);
+}
+
 }

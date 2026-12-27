@@ -1,3 +1,4 @@
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import { selectSettings } from "@/lib/selectSettings.mjs";
 import { todayOrder } from "@/toolbox/today/order.js";
 import { backlogOrder } from "@/toolbox/backlog/order.js";
@@ -52,13 +53,15 @@ import {
 } from "@/stores/aiStore.js";
 import { summarizeArticleStream } from "@/api/openai.js";
 
-const viewSettings = selectSettings(settingsState, ["aiApiKey", "floatingSidebar"]);
+const viewSettings = selectSettings(settingsState, ["aiApiKey", "floatingSidebar", "maxWidth"]);
 
 // Memoised: the bar takes no props, and ArticleView re-renders several times
 // while an article opens (load state, reading readiness), which re-rendered
 // all fourteen toolbar buttons and their tooltips each time.
 export default memo(ActionButtons);
 function ActionButtons() {
+  const windowClass = useWindowClass();
+  const showClose = windowClass === "compact";
   const { t } = useTranslation();
   const navigate = useNavigate();
   const today = useStore(todayOrder);
@@ -74,7 +77,7 @@ function ActionButtons() {
     t($activeArticle?.shownOriginal ? "articleView.showSummary" : "articleView.getFullText");
   const [saveLoading, setSaveLoading] = useState(false);
   const $hasIntegrations = useStore(hasIntegrations);
-  const { aiApiKey, floatingSidebar } = useStore(viewSettings);
+  const { aiApiKey, floatingSidebar, maxWidth } = useStore(viewSettings);
   const articleId = $activeArticle?.id;
   const summaryIndicator = useStore(useMemo(() => computed(aiSummaries, states => {
     const state = states[articleId];
@@ -163,17 +166,19 @@ function ActionButtons() {
         floatingSidebar ? "" : "reader-topbar-card",
       )}
     >
-      <div className="reader-topbar-row flex flex-nowrap items-center gap-0 overflow-hidden">
-        <Tooltip
-          content={t("common.close")}
-          classNames={{ content: "shadow-custom!" }}
-        >
-          <CloseButton onPress={handleClose} className="nextflux-close-button shrink-0" aria-label={t("common.close")} />
-          <Tooltip.Content showArrow>
-            <Tooltip.Arrow />
-            {t("common.close")}
-          </Tooltip.Content>
-        </Tooltip>
+      <div className="reader-topbar-row flex flex-nowrap items-center gap-0 overflow-hidden" style={{ maxWidth: `${maxWidth}ch` }}>
+        {showClose && (
+          <Tooltip
+            content={t("common.close")}
+            classNames={{ content: "shadow-custom!" }}
+          >
+            <CloseButton onPress={handleClose} className="nextflux-close-button shrink-0" aria-label={t("common.close")} />
+            <Tooltip.Content showArrow>
+              <Tooltip.Arrow />
+              {t("common.close")}
+            </Tooltip.Content>
+          </Tooltip>
+        )}
         <div className="reader-article-navigation hidden shrink-0 items-center gap-1 md:flex">
           <ReaderToolbarButton
             label={t("common.previous")}
@@ -207,6 +212,12 @@ function ActionButtons() {
             </ReaderToolbarButton>
             <ArticleTitleFilterButton />
             <FullTextAdaptButton />
+            <ReaderToolbarButton
+              label={t("common.share")}
+              onPress={handleShare}
+            >
+              <Share className="size-4 text-muted" />
+            </ReaderToolbarButton>
             {$hasIntegrations && (
               <ReaderToolbarButton
                 label={t("articleView.saveToThirdParty")}
@@ -290,12 +301,6 @@ function ActionButtons() {
         </div>
 
         <div className="nextflux-toolbar-group nextflux-toolbar-group-system" aria-label="系统功能">
-          <ReaderToolbarButton
-            label={t("common.share")}
-            onPress={handleShare}
-          >
-            <Share className="size-4 text-muted" />
-          </ReaderToolbarButton>
           <Button
             className="nextflux-toolbar-button reader-more-button"
             aria-label="更多"
@@ -347,6 +352,12 @@ function ActionButtons() {
               onPress={() => { handleSaveToThirdParty(); setMoreOpen(false); }}
             />
           )}
+          <MoreItem
+            label={t("common.share")}
+            icon={<Share />}
+            tone="neutral"
+            onPress={() => { handleShare(); setMoreOpen(false); }}
+          />
           <MoreItem
             label={t("common.previous")}
             icon={<ArrowLeft />}

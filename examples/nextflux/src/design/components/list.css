@@ -315,8 +315,34 @@
   font-weight: var(--ds-weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+.nf-board-scroll {
+  padding-block-start: var(--ds-space-md);
+  scroll-padding-block-start: calc(var(--list-header-h, 56px) + var(--ds-space-xs));
+}
 .article-list-body [data-virtuoso-scroller],
 .article-list-scroll {
   padding-block-end: var(--ds-reader-dock-clearance);
   scroll-padding-block-end: var(--ds-reader-dock-clearance);
+}
+
+/* P3/P4: rows keep 48px targets and use a state layer on press, never the
+   generic press-row scale. */
+.sidebar-row {
+  min-block-size: var(--ds-touch-min);
+}
+[data-sidebar="menu-badge"] {
+  block-size: var(--ds-touch-min);
+}
+[data-sidebar="menu-action"].sidebar-disclosure {
+  inline-size: var(--ds-touch-min);
+  block-size: var(--ds-touch-min);
+}
+.sidebar-row:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+  transform: none;
+  scale: 1;
+  background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
+}
+[data-list-style] .article-card:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+  transform: none;
+  scale: 1;
 }

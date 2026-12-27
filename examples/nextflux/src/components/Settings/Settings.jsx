@@ -13,7 +13,7 @@ import About from "@/components/Settings/About.jsx";
 import Shortcuts from "@/components/Settings/Shortcuts.jsx";
 import SettingIcon from "@/components/ui/SettingIcon.jsx";
 import { useTranslation } from "react-i18next";
-import { useIsMobile } from "@/hooks/use-mobile.jsx";
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import "@/components/Settings/settings.css";
 import {
   Paintbrush,
@@ -185,7 +185,7 @@ function ContentArea({ activeTab, showTitle = false, onCollapsedChange, visible 
 // page into a rail. Uncommitted text, selection and scroll belong to the form.
 export default function SettingsModal() {
   const isOpen = useStore(settingsModalOpen);
-  const { isMedium: compact } = useIsMobile();
+  const compact = useWindowClass() === "compact";
   const { t } = useTranslation();
   const initialTab = settingsStartPage.get() ?? (compact ? null : "general");
   const [activeTab, setActiveTab] = useState(initialTab);

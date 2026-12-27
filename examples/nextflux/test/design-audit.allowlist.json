@@ -4,7 +4,6 @@
       "src/compact-controls.css",
       "src/components/ArticleView/components/AISummary.css",
       "src/design/components/dock.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -43,7 +42,6 @@
     ],
     "article-list-actions": [
       "src/design/components/topbar.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -92,7 +90,6 @@
     "article-list-inline-tabs": [
       "src/design/components/segmented.css",
       "src/design/components/topbar.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -118,7 +115,6 @@
     ],
     "article-list-tabs": [
       "src/design/components/segmented.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -146,18 +142,20 @@
       "src/design/components/segmented.css",
       "src/design/ios27.css"
     ],
+    "article-title": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css"
+    ],
     "article-view-content": [
       "src/design/components/dock.css",
       "src/design/reader.css"
     ],
     "button": [
-      "src/compact-controls.css",
       "src/components/ArticleList/components/TodayControls.css",
       "src/components/Settings/settings.css",
       "src/design/components.css",
       "src/design/components/sheet.css",
       "src/design/components/text-button.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/panel-glass.css",
@@ -168,10 +166,13 @@
     "button--danger": [
       "src/design/components.css",
       "src/design/components/text-button.css",
-      "src/design/glass-buttons.css",
       "src/design/lens-host.css",
       "src/design/panel-glass.css",
       "src/design/performance.css"
+    ],
+    "button--icon-only": [
+      "src/design/components/text-button.css",
+      "src/index.css"
     ],
     "button--lg": [
       "src/design/components.css",
@@ -180,7 +181,6 @@
     ],
     "button--primary": [
       "src/design/components/text-button.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/panel-glass.css",
@@ -190,14 +190,12 @@
       "src/components/Settings/settings.css",
       "src/design/components.css",
       "src/design/components/text-button.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "button--tertiary": [
       "src/design/components/text-button.css",
-      "src/design/glass-buttons.css",
       "src/design/lens-host.css",
       "src/design/performance.css"
     ],
@@ -266,7 +264,6 @@
       "src/design/reader.css"
     ],
     "dark": [
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/panel-glass.css",
@@ -454,6 +451,10 @@
       "src/design/components/sheet.css",
       "src/index.css"
     ],
+    "nextflux-article-date": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css"
+    ],
     "nextflux-article-feed": [
       "src/components/ArticleView/ArticleView.css",
       "src/design/ios27.css",
@@ -461,8 +462,13 @@
     ],
     "nextflux-article-header": [
       "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/reader.css"
+    ],
+    "nextflux-article-header-gap": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css"
     ],
     "nextflux-article-list-page": [
       "src/components/ArticleView/ArticleView.css",
@@ -481,7 +487,6 @@
       "src/components/ArticleView/components/AISummary.css",
       "src/design/components/icon-button.css",
       "src/design/components/topbar.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -630,7 +635,15 @@
       "src/design/components/chip.css",
       "src/toolbox/board/board.css"
     ],
+    "nf-board-category-bar": [
+      "src/design/components/chip.css",
+      "src/toolbox/board/board.css"
+    ],
     "nf-board-chip": [
+      "src/design/components/chip.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nf-board-chips": [
       "src/design/components/chip.css",
       "src/toolbox/board/board.css"
     ],
@@ -640,6 +653,10 @@
     ],
     "nf-board-page": [
       "src/design/ios27.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nf-board-scroll": [
+      "src/design/components/list.css",
       "src/toolbox/board/board.css"
     ],
     "nf-feed-picker": [
@@ -653,7 +670,6 @@
     "nf-segmented": [
       "src/components/Settings/settings.css",
       "src/design/components/segmented.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css"
     ],
     "nf-set-group": [
@@ -723,7 +739,6 @@
     ],
     "reader-dock": [
       "src/design/components/dock.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -738,7 +753,6 @@
       "src/design/reader.css"
     ],
     "reader-more-item": [
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -753,7 +767,6 @@
     "reader-speech-slot": [
       "src/components/ArticleView/components/AISummary.css",
       "src/design/components/dock.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -767,7 +780,6 @@
     ],
     "reader-topbar-row": [
       "src/design/components/dock.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -813,6 +825,7 @@
       "src/design/views.css"
     ],
     "sidebar-disclosure": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/views.css"
     ],
@@ -837,6 +850,7 @@
       "src/design/views.css"
     ],
     "sidebar-row": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/sidebar-icons.css",
@@ -874,6 +888,7 @@
       "src/index.css"
     ],
     "tabs": [
+      "src/design/components/segmented.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -881,24 +896,26 @@
       "src/components/Settings/settings.css",
       "src/design/components.css",
       "src/design/components/segmented.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/views.css"
     ],
     "tabs__list": [
       "src/components/Settings/settings.css",
       "src/design/components/segmented.css",
-      "src/design/glass-buttons.css",
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
+    "tabs__list-container": [
+      "src/design/components/segmented.css",
+      "src/design/ios27.css"
+    ],
     "tabs__tab": [
       "src/components/Settings/settings.css",
       "src/design/components/segmented.css",
-      "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css",
@@ -1086,27 +1103,6 @@
         "999px": 1,
         "50%": 2,
         "2px": 1
-      }
-    },
-    "src/design/glass-buttons.css": {
-      "color": {
-        "color-mix(in srgb, rgb(120 120 128) 14%, rgb(255 255 255 / 0.5))": 1,
-        "inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.55), 0 4px 14px rgb(0 0 0 / 0.10)": 1,
-        "#ff3b30": 1,
-        "rgb(255 255 255 / 0.12)": 2,
-        "inset 0 1px 1px rgb(255 255 255 / 0.30), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.20), 0 4px 14px rgb(0 0 0 / 0.40)": 2,
-        "#ff453a": 2,
-        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%)": 1,
-        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 62%)": 1,
-        "#ffffff": 5,
-        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06) 70%)": 1,
-        "#636366": 1
-      },
-      "border-radius": {
-        "999px": 1
-      },
-      "transition-duration": {
-        "0s": 2
       }
     },
     "src/design/inline-actions.css": {
@@ -1555,17 +1551,6 @@
         "calc(env(safe-area-inset-bottom) + 96px)": 1
       }
     },
-    "src/compact-controls.css": {
-      "outline": {
-        "none": 1
-      },
-      "--tw-ring-color": {
-        "transparent": 1
-      },
-      "--tw-ring-offset-color": {
-        "transparent": 1
-      }
-    },
     "src/components/ArticleView/ArticleView.css": {
       "background-color": {
         "var(--shiki-dark-bg)": 1
@@ -1600,14 +1585,6 @@
       },
       "transition-timing-function": {
         "var(--ds-ease-spatial)": 1
-      }
-    },
-    "src/design/glass-buttons.css": {
-      "scale": {
-        "1": 2
-      },
-      "transition-duration": {
-        "0s": 2
       }
     },
     "src/design/ios27.css": {
