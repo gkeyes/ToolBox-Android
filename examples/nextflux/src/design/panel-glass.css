@@ -96,18 +96,10 @@ html .nextflux-modal-surface .button:not(.nf-set-row):is(:disabled, [aria-disabl
 }
 
 /* ------------------------------------------------------- open and close */
-/* The link dialog, the toasts and the title-filter toast carry their own
-   frost, so fading their opacity in thinned it; they move in at full frost
-   (fading out on close is fine: it reveals what they covered). */
+/* The link dialog carries its own frost, so fading its opacity in thinned it;
+   it moves in at full frost (toasts: see toast.css). */
 html .toolbox-link-dialog[open] { animation-name: nf-link-in; }
 @keyframes nf-link-in { from { transform: translateY(10px) scale(0.98); } }
-html [data-sonner-toaster] [data-sonner-toast].nextflux-toast[data-mounted="false"][data-visible="true"]:not([data-removed="true"]) { opacity: 1; }
-/* Several toasts at once: Sonner mounts each one as visible and pushes the
-   oldest past the limit a moment later, so the rule above has already shown
-   it. A toast leaving the limit hides at once instead of fading for 400ms. */
-html [data-sonner-toaster] [data-sonner-toast].nextflux-toast[data-visible="false"] { transition-property: transform, height, box-shadow; }
-html .nf-title-filter-toast { animation-name: nf-title-filter-toast-pop; }
-@keyframes nf-title-filter-toast-pop { from { scale: 0.94; } }
 /* Sheets: the backdrop transitions its colour, never its opacity. */
 /* HeroUI assigns a fixed 200ms exit to the scrim, even when the sheet
    itself has reduced motion. Both layers must finish together. */
@@ -154,11 +146,6 @@ html :is(.modal__container, .alert-dialog__container)[data-exiting="true"] > .ne
   html .alert-dialog__container {
     padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
   }
-}
-/* The title-filter toast matches the other toasts: a pill 16px up. */
-html .nf-title-filter-toast {
-  border-radius: 999px;
-  bottom: calc(16px + env(safe-area-inset-bottom, 0px) + var(--nf-toast-viewport-inset, 0px));
 }
 
 /* React Aria owns position and available height, including placement flips.

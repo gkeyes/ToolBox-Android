@@ -19,12 +19,15 @@ test("the app installs the lens", () => {
 });
 
 // Sheets, alerts, toasts and the link dialog are glass, not a solid ground.
+// Toasts now belong to the toast component (menu glass tokens, no lens).
 test("every sheet, alert and toast floats on glass", () => {
   const css = source("design/ios27.css");
   assert.match(css, /html \.nextflux-modal-surface \{\n  background: var\(--nf-menu\);\n  -webkit-backdrop-filter: blur\(30px\)/);
   assert.doesNotMatch(css, /html \.nextflux-modal-surface \{ background: var\(--nf-sheet-bg\); \}/);
-  assert.match(css, /html \.nf-title-filter-toast \{\n  background: var\(--nf-menu\);/);
   assert.match(css, /html \.toolbox-link-dialog \{\n  background: var\(--nf-menu\);/);
+  const toast = source("design/components/toast.css");
+  assert.match(toast, /\.nf-title-filter-toast \{[\s\S]*?background: var\(--ds-glass-menu-bg\);/);
+  assert.match(toast, /\[data-sonner-toast\]\.nextflux-toast \{[\s\S]*?background: var\(--ds-glass-menu-bg\);/);
   assert.match(source("components/ui/MobileSheet.jsx"), /"nextflux-modal-surface nextflux-mobile-sheet nextflux-floating-sheet p-0"/);
 });
 

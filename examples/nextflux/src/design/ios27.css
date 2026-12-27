@@ -502,7 +502,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 
 /* ---------------------------------------------------------------- icon tiles */
 /* Solid gradient tiles with a white glyph, like the ToolBox settings rows. */
-.nf-tile,
 .ds-icon-badge {
   inline-size: 30px;
   block-size: 30px;
@@ -510,51 +509,16 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
   color: #FFFFFF;
   background: linear-gradient(160deg, #A1A1A8, #6E6E76);
 }
-.nf-tile svg,
 .ds-icon-badge > svg { inline-size: 18px; block-size: 18px; color: #FFFFFF; stroke-width: 2; }
-.nf-tile[data-tone="accent"],
-.nf-tile[data-tone="info"],
 .ds-icon-badge.ds-tone-info { background: linear-gradient(160deg, #3D9BFF, #0064D2); color: #FFFFFF; }
-.nf-tile[data-tone="success"],
 .ds-icon-badge.ds-tone-success { background: linear-gradient(160deg, #4CD964, #1E9E3E); color: #FFFFFF; }
-.nf-tile[data-tone="warning"],
 .ds-icon-badge.ds-tone-warning { background: linear-gradient(160deg, #FFB340, #F07800); color: #FFFFFF; }
-.nf-tile[data-tone="danger"],
 .ds-icon-badge.ds-tone-danger { background: linear-gradient(160deg, #FF6B6B, #D70015); color: #FFFFFF; }
-.nf-tile[data-tone="purple"] { background: linear-gradient(160deg, #B07CFF, #7B3FD0); color: #FFFFFF; }
-.nf-tile[data-tone="pink"] { background: linear-gradient(160deg, #FF6FA8, #D12C6E); color: #FFFFFF; }
-.nf-tile[data-tone="cyan"] { background: linear-gradient(160deg, #5AD8E6, #0E95A8); color: #FFFFFF; }
-.ds-icon-badge.ds-tone-neutral,
-.nf-tile[data-tone="neutral"] { background: linear-gradient(160deg, #A1A1A8, #6E6E76); color: #FFFFFF; }
+.ds-icon-badge.ds-tone-neutral { background: linear-gradient(160deg, #A1A1A8, #6E6E76); color: #FFFFFF; }
 
 /* ---------------------------------------------------------------- grouped settings */
-.ds-group-card,
-.nf-set-group > .ds-group-card {
-  border-radius: var(--nf-card-radius);
-  background: var(--surface);
-  box-shadow: none;
-  overflow: hidden;
-}
-.nf-set-group > .ds-group-card > * + * { box-shadow: inset 58px 0 0 var(--surface), inset 0 0.5px 0 var(--ds-hairline); }
-.ds-section-header,
-.nf-set-group > .ds-section-header {
-  padding-inline: 16px;
-  font-size: 0.8125rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--nf-secondary);
-}
-.nf-set-row,
-.button.nf-set-row { min-block-size: 52px; padding: 10px 16px; gap: 12px; }
-.nf-set-row-title { font-size: 1.0625rem; }
-.nf-set-row-value { font-size: 1.0625rem; color: var(--nf-secondary); }
-.nf-set-row-sub { font-size: 0.8125rem; color: var(--nf-secondary); }
-.nf-set-row-foot { padding-inline-start: calc(16px + 30px + 12px); }
-.nf-set-footnote { padding-inline: 16px; font-size: 0.8125rem; color: var(--nf-secondary); }
+/* Grouped rows and group cards moved to src/design/components/grouped-row.css. */
 .nf-set-large-title { padding-inline: 4px; font-size: 2.125rem; line-height: 1.2; font-weight: 700; letter-spacing: 0.01em; }
-.nf-set-row.is-pressable::after { background: rgb(118 118 128 / 0.14); }
-@media (hover: hover) { .nf-set-row.is-pressable:hover::after { opacity: 0; } }
 
 /* Segmented controls: a capsule with a lighter pill. */
 .nf-segmented .tabs__list,
@@ -593,7 +557,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
   backdrop-filter: blur(16px) saturate(150%);
   box-shadow: var(--nf-menu-shadow);
 }
-html [data-sonner-toaster] [data-sonner-toast].nextflux-toast { border-radius: 999px; }
 
 /* Every sheet, alert and loading dialog is floating glass (frosted, menu
    rims); the grouped cards inside stay solid for legibility. */
@@ -601,16 +564,6 @@ html .nextflux-modal-surface {
   background: var(--nf-menu);
   -webkit-backdrop-filter: blur(30px) saturate(190%);
   backdrop-filter: blur(30px) saturate(190%);
-  box-shadow: var(--nf-menu-shadow);
-}
-/* Toasts float on the same glass. */
-html [data-sonner-toaster][data-sonner-theme],
-html [data-sonner-toaster][data-theme] { --normal-bg: var(--nf-menu); }
-html [data-sonner-toaster] [data-sonner-toast].nextflux-toast,
-html .nf-title-filter-toast {
-  background: var(--nf-menu);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  backdrop-filter: blur(24px) saturate(180%);
   box-shadow: var(--nf-menu-shadow);
 }
 /* The link-actions dialog (native <dialog>): the same glass and white rims. */
@@ -621,9 +574,6 @@ html .toolbox-link-dialog {
   backdrop-filter: blur(30px) saturate(190%);
   box-shadow: var(--nf-menu-shadow);
 }
-.nextflux-modal-surface .ds-group-card,
-.nextflux-modal-surface .nf-set-group > .ds-group-card { background: var(--nf-sheet-card); }
-.nextflux-modal-surface .nf-set-group > .ds-group-card > * + * { box-shadow: inset 58px 0 0 var(--nf-sheet-card), inset 0 0.5px 0 var(--ds-hairline); }
 .nf-set-large-title { padding-inline: 20px; }
 
 /* ---------------------------------------------------------------- app icon & login */
@@ -776,9 +726,11 @@ fieldset, .fieldset { min-inline-size: 0; max-inline-size: 100%; }
 @media (prefers-reduced-transparency: reduce) {
   .nextflux-context-scrim { background: rgb(0 0 0 / 0.32); -webkit-backdrop-filter: none; backdrop-filter: none; }
   html .nextflux-modal-surface,
-  html .toolbox-link-dialog,
-  html .nf-title-filter-toast,
-  html [data-sonner-toaster] [data-sonner-toast].nextflux-toast { background: var(--nf-sheet-bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html .toolbox-link-dialog {
+    background: var(--nf-sheet-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
 }
 
 /* ------------------------------------------------- immersive status bar */
