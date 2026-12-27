@@ -24,9 +24,9 @@
   --ds-space-lg: var(--tbx-lg);
   --ds-space-xl: 32px;
   /* Reader density: content apps show more per screen than settings-style apps. */
-  --ds-row-min: 44px;
+  --ds-row-min: 52px;
   --ds-touch-min: var(--tbx-touchTarget);
-  --ds-topbar: 48px;
+  --ds-topbar: 56px;
 
   /* Radii (continuous corners where supported) */
   --ds-radius-card: var(--tbx-card);
@@ -41,7 +41,7 @@
   --ds-text-large-title: 1.5rem;     /* 24 / Bold */
   --ds-text-collapsed-title: 1.0625rem; /* 17 / SemiBold */
   --ds-text-title: 1.125rem;         /* 18 / SemiBold */
-  --ds-text-headline: 0.9375rem;     /* 15 / SemiBold */
+  --ds-text-headline: 1.0625rem;     /* 17 / SemiBold */
   --ds-text-body: 0.9375rem;         /* 15 */
   --ds-text-subhead: 0.8125rem;      /* 13 */
   --ds-text-section: 0.75rem;        /* 12 / Medium */
@@ -73,6 +73,10 @@
   --ds-tone-danger-bg: #FCE8E8;  --ds-tone-danger-fg: #B3261E;
   --ds-tone-info-bg: #E5EEFD;    --ds-tone-info-fg: #1A57C9;
   --ds-tone-neutral-bg: #EEF0F3; --ds-tone-neutral-fg: #4A4F57;
+  /* Extra icon-tile hues beyond the five semantic tones. */
+  --ds-tone-purple: #7C4DDB;
+  --ds-tone-pink: #C2307A;
+  --ds-tone-cyan: #0E7C8C;
 
   /* Motion. Fallback curves first; spring-sampled linear() below when supported. */
   --ds-ease-standard: cubic-bezier(0.2, 0, 0, 1);
@@ -190,6 +194,9 @@
   --ds-tone-danger-bg: #3B1A1A;  --ds-tone-danger-fg: #F4A7A3;
   --ds-tone-info-bg: #172947;    --ds-tone-info-fg: #A9C5FA;
   --ds-tone-neutral-bg: #26282D; --ds-tone-neutral-fg: #C4C8CF;
+  --ds-tone-purple: #C3A6FF;
+  --ds-tone-pink: #F49AC8;
+  --ds-tone-cyan: #7FD6E2;
   --ds-shadow-raised: 0 4px 14px rgb(0 0 0 / 0.40);
   --ds-sheet-bg: var(--surface);
   --ds-star: #FF9F0A;
@@ -344,6 +351,9 @@
     --ds-sheet-bg: var(--surface);
     --ds-star: #FF9F0A;
     --ds-switch-off: rgb(120 120 128 / 0.36);
+    --ds-tone-purple: #C3A6FF;
+    --ds-tone-pink: #F49AC8;
+    --ds-tone-cyan: #7FD6E2;
     --ds-glass-chrome-bg: rgb(40 40 44 / 0.46);
     --ds-glass-chrome-rim: inset 0 1px 1px rgb(255 255 255 / 0.28),
       inset 0 -1px 1px rgb(255 255 255 / 0.10),
