@@ -1,0 +1,165 @@
+/* Icon button — §3.1.
+   Hit 48×48 (--ds-touch-min), visual disc 44 (--ds-icon-button), glyph 20 with
+   a 1.75 stroke. chrome (default): floating glass disc painted by ::before
+   inset to the 44px circle, so the whole 48px target stays pressable.
+   content (data-context="content"): transparent, no glass.
+   Pressed: scale(--ds-press-scale) only. Selected (toggle): glyph colour only.
+   Disabled: opacity only. Focus: 2px accent outline. */
+
+.nextflux-toolbar-button,
+.nextflux-close-button {
+  --ib-hit: var(--ds-touch-min);
+  --ib-disc: var(--ds-icon-button);
+  --ib-glyph: 20px;
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  inline-size: var(--ib-hit);
+  min-inline-size: var(--ib-hit);
+  max-inline-size: var(--ib-hit);
+  block-size: var(--ib-hit);
+  min-block-size: var(--ib-hit);
+  max-block-size: var(--ib-hit);
+  flex: 0 0 var(--ib-hit);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: transparent;
+  box-shadow: none;
+  color: var(--ds-on-surface);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: scale var(--ds-dur-press-release) var(--ds-ease-press-release);
+}
+
+/* Glyph: 20×20, stroke 1.75. Positioned above the glass disc (::before). */
+.nextflux-toolbar-button > svg,
+.nextflux-toolbar-button > [data-slot="spinner"],
+.nextflux-close-button > svg {
+  position: relative;
+  z-index: var(--ds-z-sticky);
+  display: block;
+  inline-size: var(--ib-glyph);
+  block-size: var(--ib-glyph);
+  flex: none;
+  margin: 0;
+  stroke-width: 1.75;
+}
+.nextflux-toolbar-button > [data-slot="spinner"] > svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+}
+
+/* Chrome glass disc: ::before inset to the 44px visual circle. */
+.nextflux-toolbar-button::before,
+.nextflux-close-button::before {
+  content: "";
+  position: absolute;
+  inset: calc((var(--ib-hit) - var(--ib-disc)) / 2);
+  z-index: var(--ds-z-base);
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--ds-glass-chrome-bg);
+  box-shadow: var(--ds-glass-chrome-rim), var(--ds-glass-chrome-shadow);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+}
+
+/* Content context: transparent, no glass disc. */
+.nextflux-toolbar-button[data-context="content"]::before,
+.nextflux-close-button[data-context="content"]::before {
+  content: none;
+}
+
+/* Hover (fine pointer): state layer on the disc only. */
+@media (hover: hover) {
+  .nextflux-toolbar-button[data-context="content"]:hover,
+  .nextflux-close-button[data-context="content"]:hover {
+    background-color: var(--ds-state-layer);
+  }
+  .nextflux-toolbar-button:not([data-context="content"]):hover::before,
+  .nextflux-close-button:not([data-context="content"]):hover::before {
+    background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
+  }
+}
+
+/* Pressed: scale only. No brightness, sheen, glass change or grow. */
+.nextflux-toolbar-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [aria-disabled="true"], [data-disabled="true"]),
+.nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [aria-disabled="true"], [data-disabled="true"]) {
+  scale: var(--ds-press-scale);
+  transition-duration: var(--ds-dur-press-in);
+  transition-timing-function: var(--ds-ease-press-in);
+}
+
+/* Selected toggle (favourite, read aloud): the glyph colour changes, nothing else. */
+.nextflux-toolbar-button:is([aria-pressed="true"], [data-selected="true"]),
+.nextflux-close-button:is([aria-pressed="true"], [data-selected="true"]) {
+  color: var(--ds-accent);
+}
+
+/* Disabled: opacity only. */
+.nextflux-toolbar-button:is(:disabled, [aria-disabled="true"], [data-disabled="true"]),
+.nextflux-close-button:is(:disabled, [aria-disabled="true"], [data-disabled="true"]) {
+  opacity: var(--ds-disabled-opacity);
+  cursor: default;
+}
+
+/* Keyboard focus. Touch focus is hidden by the global touch rule (compact-controls). */
+.nextflux-toolbar-button:is(:focus-visible, [data-focus-visible="true"]),
+.nextflux-close-button:is(:focus-visible, [data-focus-visible="true"]) {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+/* Reduced motion: presses snap, no scale. */
+@media (prefers-reduced-motion: reduce) {
+  .nextflux-toolbar-button,
+  .nextflux-close-button,
+  .nextflux-toolbar-button::before,
+  .nextflux-close-button::before {
+    transition-duration: var(--ds-dur-none);
+  }
+}
+html[data-reduce-motion="true"] .nextflux-toolbar-button,
+html[data-reduce-motion="true"] .nextflux-close-button {
+  transition-duration: var(--ds-dur-none);
+}
+@media (prefers-reduced-motion: reduce) {
+  .nextflux-toolbar-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
+  .nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+    scale: 1;
+  }
+}
+html[data-reduce-motion="true"] .nextflux-toolbar-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
+html[data-reduce-motion="true"] .nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+  scale: 1;
+}
+
+/* Reduced transparency: the disc is solid. */
+@media (prefers-reduced-transparency: reduce) {
+  .nextflux-toolbar-button::before,
+  .nextflux-close-button::before {
+    background: var(--ds-glass-chrome-fallback);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Performance mode: no glass, solid disc with a hairline, no press scale. */
+html[data-nf-perf="true"] .nextflux-toolbar-button::before,
+html[data-nf-perf="true"] .nextflux-close-button::before {
+  background: var(--ds-glass-chrome-fallback);
+  box-shadow: inset 0 0 0 1px var(--ds-hairline);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+html[data-nf-perf="true"] .nextflux-toolbar-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
+html[data-nf-perf="true"] .nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+  scale: 1;
+}

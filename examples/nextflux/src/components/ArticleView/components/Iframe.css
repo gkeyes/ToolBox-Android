@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 .article-video-card {
   margin: 1rem 0;
   overflow: hidden;
@@ -119,4 +122,6 @@
 @media (prefers-reduced-motion: reduce) {
   .article-video-play, .article-video-launch:active .article-video-play { transition: none; transform: none; }
   .article-video-spinner { animation: none; }
+}
+
 }

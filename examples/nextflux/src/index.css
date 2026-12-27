@@ -15,8 +15,17 @@
 @import "./design/inline-actions.css" layer(legacy);
 @import "./design/performance.css" layer(legacy);
 @import "./design/components/switch.css" layer(ds-components);
+@import "./design/components/text-button.css" layer(ds-components);
 @import "./design/components/grouped-row.css" layer(ds-components);
 @import "./design/components/toast.css" layer(ds-components);
+@import "./design/components/icon-button.css" layer(ds-components);
+@import "./design/components/segmented.css" layer(ds-components);
+@import "./design/components/topbar.css" layer(ds-components);
+@import "./design/components/list.css" layer(ds-components);
+@import "./design/components/chip.css" layer(ds-components);
+@import "./design/components/dock.css" layer(ds-components);
+@import "./design/components/sheet.css" layer(ds-components);
+@import "./design/components/menu.css" layer(ds-components);
 
 @config '../tailwind.config.js';
 

@@ -143,8 +143,8 @@ div.force-dark-code-theme .shiki span {
   color: var(--ds-on-surface, var(--foreground));
   background: var(--nf-glass);
   box-shadow: var(--nf-glass-inset);
-  -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
 }
 .PhotoView-Slider__BannerRight > .PhotoView-Slider__toolbarIcon path { fill: currentColor; }
 @media (prefers-reduced-transparency: reduce) {

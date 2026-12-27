@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /* Scoped to the keyword editor. Existing compact close buttons remain unchanged. */
 .nf-title-filter-trigger{flex:none!important;position:relative;color:var(--muted)}
 .nf-title-filter-trigger[data-filter-active="true"]{color:var(--accent)}
@@ -73,3 +76,5 @@
 @keyframes nf-title-filter-toast-in{from{opacity:0;scale:.94}}
 @media (prefers-reduced-motion:reduce){.nf-title-filter-error,.nf-title-filter-toast,.nf-server-rules[open]>:not(summary){animation:none}.nf-server-rules-chevron{transition:none}}
 html[data-reduce-motion="true"] :is(.nf-title-filter-error,.nf-title-filter-toast,.nf-server-rules[open]>:not(summary)){animation:none}
+
+}

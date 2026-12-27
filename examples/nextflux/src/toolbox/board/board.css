@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /* 今日看板: its own page (#/board), opened from the sidebar. */
 .nf-board-side-icon { position: relative; display: inline-flex; color: var(--accent); }
 .nf-board-side-badge {
@@ -739,4 +742,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   line-height: 1.65;
   color: var(--foreground);
   user-select: text;
+}
+
 }

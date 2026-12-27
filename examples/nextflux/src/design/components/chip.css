@@ -1,0 +1,109 @@
+/* Chips — §3.3.
+   Status chips (`.ds-chip`) stay read-only. Selectable chips used by the board
+   (`.nf-board-chip`, `.nf-board-cat-chip`) are 32 visual high inside a 48 hit
+   slot: transparent by default, selected only paints the accent-tonal pill,
+   pressed only scales. Text colour and weight never change with selection. */
+
+.nf-board-chip,
+.nf-board-cat-chip {
+  box-sizing: border-box;
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ds-space-xxs);
+  min-block-size: var(--ds-touch-min);
+  block-size: var(--ds-touch-min);
+  max-inline-size: 100%;
+  padding: var(--ds-space-xs) var(--ds-space-sm);
+  border: 0;
+  border-radius: var(--ds-radius-full);
+  background: transparent;
+  background-image: none;
+  color: var(--ds-text-primary);
+  box-shadow: none;
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-footnote);
+  font-weight: var(--ds-weight-semibold);
+  line-height: var(--ds-leading-ui);
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transform: none;
+  scale: 1;
+  transition: scale var(--ds-dur-press-release) var(--ds-ease-press-release);
+}
+
+/* The visual pill is 32 high and centred in the 48 hit slot. */
+.nf-board-chip::before,
+.nf-board-cat-chip::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: var(--ds-space-xs) 0;
+  border-radius: inherit;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+.nf-board-chip.is-more {
+  gap: var(--ds-space-xxs);
+  color: var(--ds-text-primary);
+  background: transparent;
+}
+.nf-board-chip.is-more::before {
+  background: transparent;
+}
+
+/* Selected: only the accent-tonal background changes. */
+.nf-board-cat-chip.is-active::before {
+  background: var(--ds-accent-tonal);
+}
+
+@media (hover: hover) {
+  .nf-board-chip:hover::before,
+  .nf-board-cat-chip:hover::before {
+    background: var(--ds-state-layer);
+  }
+  .nf-board-cat-chip.is-active:hover::before {
+    background: var(--ds-accent-tonal);
+  }
+}
+
+/* Pressed: scale only. */
+.nf-board-chip:is(:active, [data-nf-pressed="true"], [data-pressed="true"]),
+.nf-board-cat-chip:is(:active, [data-nf-pressed="true"], [data-pressed="true"]) {
+  scale: var(--ds-press-scale);
+  transition-duration: var(--ds-dur-press-in);
+  transition-timing-function: var(--ds-ease-press-in);
+}
+
+.nf-board-chip:is(:disabled, [aria-disabled="true"]),
+.nf-board-cat-chip:is(:disabled, [aria-disabled="true"]) {
+  opacity: var(--ds-disabled-opacity);
+  cursor: default;
+}
+
+.nf-board-chip:is(:focus-visible, [data-focus-visible="true"]),
+.nf-board-cat-chip:is(:focus-visible, [data-focus-visible="true"]) {
+  outline: 2px solid var(--ds-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nf-board-chip,
+  .nf-board-cat-chip {
+    transition-duration: var(--ds-dur-none);
+    scale: 1;
+  }
+}
+html[data-reduce-motion="true"] :is(.nf-board-chip, .nf-board-cat-chip) {
+  transition-duration: var(--ds-dur-none);
+  scale: 1;
+}

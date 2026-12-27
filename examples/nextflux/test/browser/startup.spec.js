@@ -364,7 +364,7 @@ test("tab switches keep the list mounted and scrolling keeps the glass refractio
     await expect(page.locator(".vlist-footer")).toHaveCount(0);
   }
   const glass = page.locator('.article-list-header > [data-sidebar="trigger"]');
-  await expect.poll(() => glass.evaluate(el => el.style.getPropertyValue("--nf-lens"))).toMatch(/url/);
+  await expect.poll(() => glass.evaluate(el => el.style.getPropertyValue("--ds-lens"))).toMatch(/url/);
   // Put a striped, genuinely scrollable backdrop behind the production glass.
   // A frozen backdrop fails the first pixel comparison. A material swap at
   // touch release fails the second, even when the scroll offset stays fixed.
@@ -390,7 +390,7 @@ test("tab switches keep the list mounted and scrolling keeps the glass refractio
   const dragging = await glass.screenshot();
   expect(dragging.equals(first)).toBe(false);
   const hasLens = () => glass.evaluate(el => {
-    const id = el.style.getPropertyValue("--nf-lens").match(/#([^ )]+)/)?.[1];
+    const id = el.style.getPropertyValue("--ds-lens").match(/#([^ )]+)/)?.[1];
     return Boolean(id && document.getElementById(id)?.querySelector("feDisplacementMap"));
   });
   expect(await hasLens()).toBe(true);
@@ -777,7 +777,7 @@ test("touch settings draft and search composition survive portrait and landscape
     return {
       filter: getComputedStyle(el, "::before").backdropFilter,
       core: getComputedStyle(el, "::after").content,
-      lens: el.style.getPropertyValue("--nf-lens"),
+      lens: el.style.getPropertyValue("--ds-lens"),
     };
   });
   const glass = await checkGlass();
@@ -1965,7 +1965,7 @@ test("4-tier performance mode syncs live from host and allows local override", a
       perf: document.documentElement.dataset.nfPerf ?? null,
       reduceMotion: document.documentElement.dataset.reduceMotion ?? null,
       backdrop: before.backdropFilter || before.webkitBackdropFilter || "",
-      inlineLens: el.style.getPropertyValue("--nf-lens") || "",
+      inlineLens: el.style.getPropertyValue("--ds-lens") || "",
       transitionDuration: getComputedStyle(el).transitionDuration,
       svgFilters,
     };

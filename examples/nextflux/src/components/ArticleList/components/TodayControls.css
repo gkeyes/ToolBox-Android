@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 .nf-today-toolbar {
   container: today-tools / inline-size;
   display: flex;
@@ -168,4 +171,6 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   border-radius: 2px;
   background: color-mix(in srgb, var(--accent) 35%, transparent);
   pointer-events: none;
+}
+
 }

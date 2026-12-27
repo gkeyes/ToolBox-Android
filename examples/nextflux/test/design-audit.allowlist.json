@@ -3,6 +3,7 @@
     "action-buttons": [
       "src/compact-controls.css",
       "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -25,6 +26,7 @@
     ],
     "article-card": [
       "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
@@ -35,10 +37,12 @@
       "src/reading/typography.css"
     ],
     "article-day": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "article-list-actions": [
+      "src/design/components/topbar.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -47,20 +51,24 @@
       "src/toolbox/board/board.css"
     ],
     "article-list-body": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
     "article-list-caption": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/toolbox/board/board.css"
     ],
     "article-list-caption-row": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "article-list-header": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -69,17 +77,21 @@
       "src/toolbox/title-filter/title-filter.css"
     ],
     "article-list-header-wrap": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
     "article-list-indicator": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
       "src/design/views.css"
     ],
     "article-list-inline-tabs": [
+      "src/design/components/segmented.css",
+      "src/design/components/topbar.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -88,21 +100,30 @@
     ],
     "article-list-item": [
       "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
+    "article-list-loading": [
+      "src/design/components/list.css",
+      "src/design/reader.css"
+    ],
     "article-list-scoped-tabs": [
+      "src/design/components/segmented.css",
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "article-list-tabs": [
+      "src/design/components/segmented.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "article-list-title": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -112,11 +133,21 @@
     ],
     "article-scroll-area": [
       "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "article-tab-count": [
+      "src/design/components/segmented.css",
       "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-tab-label": [
+      "src/design/components/segmented.css",
+      "src/design/ios27.css"
+    ],
+    "article-view-content": [
+      "src/design/components/dock.css",
       "src/design/reader.css"
     ],
     "button": [
@@ -124,6 +155,8 @@
       "src/components/ArticleList/components/TodayControls.css",
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/sheet.css",
+      "src/design/components/text-button.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -134,6 +167,7 @@
     ],
     "button--danger": [
       "src/design/components.css",
+      "src/design/components/text-button.css",
       "src/design/glass-buttons.css",
       "src/design/lens-host.css",
       "src/design/panel-glass.css",
@@ -141,9 +175,11 @@
     ],
     "button--lg": [
       "src/design/components.css",
+      "src/design/components/text-button.css",
       "src/design/ios27.css"
     ],
     "button--primary": [
+      "src/design/components/text-button.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -153,46 +189,79 @@
     "button--secondary": [
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/text-button.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "button--tertiary": [
+      "src/design/components/text-button.css",
       "src/design/glass-buttons.css",
       "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "card-content": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
+    ],
+    "card-header": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
     ],
     "card-image": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
+    ],
+    "card-meta": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
     ],
     "card-preview": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
+    "card-reading-time": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
+    ],
+    "card-source": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
+    ],
     "card-source-content": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/views.css"
     ],
     "card-source-title": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
+    "card-star": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
+    ],
+    "card-time-wrapper": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
+    ],
     "card-title": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
     "card-unread-dot": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -206,18 +275,25 @@
       "src/design/tokens.css",
       "src/toolbox/board/board.css"
     ],
+    "day-end": [
+      "src/design/components/list.css",
+      "src/design/ios27.css"
+    ],
     "drawer__backdrop": [
       "src/design/components.css",
+      "src/design/components/sheet.css",
       "src/design/panel-glass.css"
     ],
     "drawer__dialog": [
       "src/design/components.css",
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "dropdown__popover": [
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/menu.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css",
       "src/design/performance.css",
@@ -234,6 +310,7 @@
     "ds-group-card": [
       "src/components/Settings/settings.css",
       "src/design/components/grouped-row.css",
+      "src/design/components/sheet.css",
       "src/design/ios27.css"
     ],
     "ds-icon-badge": [
@@ -283,6 +360,7 @@
     ],
     "ds-topbar": [
       "src/design/components.css",
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css"
@@ -297,12 +375,14 @@
       "src/design/reader.css"
     ],
     "has-day": [
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "input": [
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css"
     ],
@@ -316,6 +396,8 @@
       "src/design/ios27.css"
     ],
     "is-active": [
+      "src/design/components/chip.css",
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css",
@@ -323,22 +405,31 @@
     ],
     "is-block": [
       "src/components/Settings/settings.css",
+      "src/design/components/segmented.css",
       "src/design/ios27.css"
     ],
+    "is-more": [
+      "src/design/components/chip.css",
+      "src/toolbox/board/board.css"
+    ],
     "is-read": [
+      "src/design/components/list.css",
       "src/design/reader.css",
       "src/design/views.css"
     ],
     "label": [
       "src/components/Settings/settings.css",
+      "src/design/components/menu.css",
       "src/design/panel-glass.css"
     ],
     "list-box-item__indicator": [
+      "src/design/components/menu.css",
       "src/design/panel-glass.css",
       "src/toolbox/board/board.css"
     ],
     "menu-item": [
       "src/components/Settings/settings.css",
+      "src/design/components/menu.css",
       "src/design/panel-glass.css"
     ],
     "modal__backdrop": [
@@ -355,6 +446,14 @@
       "src/design/ios27.css",
       "src/design/performance.css"
     ],
+    "nextflux-alert-body": [
+      "src/design/components/sheet.css",
+      "src/index.css"
+    ],
+    "nextflux-alert-footer": [
+      "src/design/components/sheet.css",
+      "src/index.css"
+    ],
     "nextflux-article-feed": [
       "src/components/ArticleView/ArticleView.css",
       "src/design/ios27.css",
@@ -367,6 +466,7 @@
     ],
     "nextflux-article-list-page": [
       "src/components/ArticleView/ArticleView.css",
+      "src/design/components/list.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -379,6 +479,8 @@
       "src/compact-controls.css",
       "src/components/ArticleView/ArticleView.css",
       "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/icon-button.css",
+      "src/design/components/topbar.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -387,15 +489,22 @@
       "src/index.css"
     ],
     "nextflux-close-header": [
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/index.css"
     ],
+    "nextflux-context-lift": [
+      "src/design/components/menu.css",
+      "src/design/ios27.css"
+    ],
     "nextflux-context-menu": [
+      "src/design/components/menu.css",
       "src/design/ios27.css",
       "src/design/views.css"
     ],
     "nextflux-context-scrim": [
+      "src/design/components/menu.css",
       "src/design/ios27.css",
       "src/design/performance.css"
     ],
@@ -405,6 +514,7 @@
       "src/design/reader.css"
     ],
     "nextflux-floating-sheet": [
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css",
       "src/design/reader.css"
@@ -415,21 +525,33 @@
       "src/design/performance.css"
     ],
     "nextflux-mobile-sheet": [
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/index.css"
     ],
     "nextflux-modal-backdrop": [
+      "src/design/components/sheet.css",
       "src/design/panel-glass.css",
       "src/index.css"
     ],
+    "nextflux-modal-body": [
+      "src/design/components/sheet.css",
+      "src/index.css"
+    ],
+    "nextflux-modal-footer": [
+      "src/design/components/sheet.css",
+      "src/index.css"
+    ],
     "nextflux-modal-loading": [
+      "src/design/components/sheet.css",
       "src/design/panel-glass.css",
       "src/design/tokens.css",
       "src/index.css"
     ],
     "nextflux-modal-surface": [
       "src/design/components/grouped-row.css",
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css",
       "src/design/performance.css",
@@ -441,9 +563,14 @@
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
+    "nextflux-sheet-handle-zone": [
+      "src/design/components/sheet.css",
+      "src/index.css"
+    ],
     "nextflux-speech-bar": [
       "src/components/ArticleView/ArticleView.css",
       "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
       "src/design/performance.css",
@@ -454,6 +581,9 @@
       "src/design/performance.css"
     ],
     "nextflux-toolbar-button": [
+      "src/design/components/dock.css",
+      "src/design/components/icon-button.css",
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/index.css"
@@ -470,11 +600,13 @@
       "src/components/ArticleList/components/TodayControls.css",
       "src/components/ArticleView/ArticleView.css",
       "src/components/ArticleView/components/Iframe.css",
+      "src/design/components/text-button.css",
       "src/design/inline-actions.css",
       "src/toolbox/board/board.css",
       "src/toolbox/fulltext-adapter/fulltext-adapter.css"
     ],
     "nf-advanced-toggle": [
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css"
     ],
@@ -494,6 +626,14 @@
       "src/components/Settings/settings.css",
       "src/design/glass-buttons.css"
     ],
+    "nf-board-cat-chip": [
+      "src/design/components/chip.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nf-board-chip": [
+      "src/design/components/chip.css",
+      "src/toolbox/board/board.css"
+    ],
     "nf-board-navigation": [
       "src/design/ios27.css",
       "src/toolbox/board/board.css"
@@ -502,18 +642,24 @@
       "src/design/ios27.css",
       "src/toolbox/board/board.css"
     ],
+    "nf-feed-picker": [
+      "src/design/components/menu.css",
+      "src/design/panel-glass.css"
+    ],
     "nf-field": [
       "src/components/Settings/settings.css",
       "src/design/ios27.css"
     ],
     "nf-segmented": [
       "src/components/Settings/settings.css",
+      "src/design/components/segmented.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css"
     ],
     "nf-set-group": [
       "src/components/Settings/settings.css",
-      "src/design/components/grouped-row.css"
+      "src/design/components/grouped-row.css",
+      "src/design/components/sheet.css"
     ],
     "nf-set-large-title": [
       "src/components/Settings/settings.css",
@@ -570,11 +716,13 @@
     ],
     "popover": [
       "src/design/components.css",
+      "src/design/components/menu.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css",
       "src/design/performance.css"
     ],
     "reader-dock": [
+      "src/design/components/dock.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -598,8 +746,13 @@
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
+    "reader-secondary": [
+      "src/design/components/dock.css",
+      "src/design/reader.css"
+    ],
     "reader-speech-slot": [
       "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -608,10 +761,12 @@
     ],
     "reader-topbar": [
       "src/components/ArticleView/ArticleView.css",
+      "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "reader-topbar-row": [
+      "src/design/components/dock.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -632,18 +787,25 @@
     ],
     "select__popover": [
       "src/design/components.css",
+      "src/design/components/menu.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css"
     ],
     "select__trigger": [
       "src/design/components.css",
+      "src/design/components/sheet.css",
       "src/design/ios27.css",
       "src/design/panel-glass.css",
       "src/toolbox/board/board.css"
     ],
     "select__value": [
+      "src/design/components/sheet.css",
       "src/design/panel-glass.css",
       "src/toolbox/board/board.css"
+    ],
+    "separator": [
+      "src/design/components/grouped-row.css",
+      "src/design/components/menu.css"
     ],
     "sidebar-badge": [
       "src/design/ios27.css",
@@ -718,12 +880,14 @@
     "tabs__indicator": [
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/segmented.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/views.css"
     ],
     "tabs__list": [
       "src/components/Settings/settings.css",
+      "src/design/components/segmented.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/lens-host.css",
@@ -733,11 +897,16 @@
     ],
     "tabs__tab": [
       "src/components/Settings/settings.css",
+      "src/design/components/segmented.css",
       "src/design/glass-buttons.css",
       "src/design/ios27.css",
       "src/design/reader.css",
       "src/design/views.css",
       "src/toolbox/board/board.css"
+    ],
+    "text-danger": [
+      "src/design/components/topbar.css",
+      "src/design/ios27.css"
     ],
     "textarea": [
       "src/components/Settings/settings.css",
@@ -767,6 +936,10 @@
       "src/App.css",
       "src/components/ArticleList/components/TodayControls.css",
       "src/design/panel-glass.css"
+    ],
+    "vlist-header": [
+      "src/design/components/list.css",
+      "src/design/reader.css"
     ]
   },
   "literals": {

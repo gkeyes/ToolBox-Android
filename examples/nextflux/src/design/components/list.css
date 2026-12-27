@@ -1,0 +1,322 @@
+/* Article list cards and grouped lines — §3.4.
+   The list renders one resolved `data-list-style` per window class (P3 JS).
+   Lines: one white group card per day, rows split by hairline, meta full width
+   above a title row with an optional 56px thumbnail. Cards: 20 radius, 8 gap,
+   12/16 padding. Read only changes the title colour; selected only adds an
+   inline-start 3px accent bar; pressed only layers --ds-state-layer. */
+
+[data-list-style] .nextflux-article-list-page,
+.nextflux-article-list-page {
+  background: var(--ds-page);
+}
+
+[data-list-style] .article-list-item {
+  padding-inline: var(--ds-space-md);
+  padding-block: 0;
+}
+[data-list-style="cards"] .article-list-item {
+  padding-block-end: var(--ds-space-xs);
+}
+
+/* ---------- Day / group header ---------- */
+[data-list-style] .article-day,
+[data-list-style] .article-day[data-slot] {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-sm);
+  padding: 12px var(--ds-space-md) var(--ds-space-xs);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-text-footnote);
+  font-weight: var(--ds-weight-semibold);
+  line-height: var(--ds-leading-ui);
+  letter-spacing: 0;
+  color: var(--ds-text-secondary);
+}
+[data-list-style] .article-day::after {
+  content: none;
+  display: none;
+}
+
+/* ---------- Card shell ---------- */
+[data-list-style] .article-card {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin: 0;
+  padding: var(--ds-row-pad-block) var(--ds-space-md);
+  border: 0;
+  border-radius: 0;
+  background-color: var(--ds-card);
+  background-image: none;
+  color: var(--ds-text-primary);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  transition: background-color var(--ds-dur-effects) var(--ds-ease-effects);
+}
+[data-list-style="lines"] .article-card {
+  border-radius: 0;
+}
+[data-list-style="lines"] .article-list-item.has-day .article-card {
+  border-start-start-radius: var(--ds-radius-lg);
+  border-start-end-radius: var(--ds-radius-lg);
+}
+[data-list-style="lines"] .article-list-item.day-end .article-card {
+  border-end-start-radius: var(--ds-radius-lg);
+  border-end-end-radius: var(--ds-radius-lg);
+}
+[data-list-style="cards"] .article-card {
+  padding: var(--ds-space-sm) var(--ds-space-md);
+  border-radius: var(--ds-radius-lg);
+}
+
+/* Selected / active: only the inline-start accent bar. No tinted surface. */
+[data-list-style] .article-card.is-active {
+  background-color: var(--ds-card);
+  box-shadow: inset 3px 0 0 var(--ds-accent);
+}
+
+/* Pressed / hover: state layer only, no scale, no brightness. */
+[data-list-style] .article-card:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
+  background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
+  filter: none;
+}
+@media (hover: hover) {
+  [data-list-style] .article-card:hover {
+    background-image: linear-gradient(var(--state-layer-hover, var(--ds-state-layer)), var(--state-layer-hover, var(--ds-state-layer)));
+  }
+  [data-list-style] .article-card:is(:active, [data-pressed="true"]) {
+    background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
+  }
+}
+
+/* Hairline between lines rows, from the text inset (16px) to the edge. */
+[data-list-style="lines"] .article-card::after {
+  content: "";
+  position: absolute;
+  inset-inline: var(--ds-space-md);
+  inset-block-end: 0;
+  block-size: 0.5px;
+  transform: none;
+  background: var(--ds-hairline);
+  opacity: 1;
+  pointer-events: none;
+}
+[data-list-style="lines"] .article-list-item.day-end .article-card::after,
+[data-list-style="cards"] .article-card::after {
+  display: none;
+}
+
+/* ---------- Meta row: always one full-width line above the title ---------- */
+[data-list-style] .card-content {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--ds-space-sm);
+  row-gap: var(--ds-space-xxs);
+  align-items: start;
+}
+[data-list-style] .card-content > .card-header {
+  display: contents;
+}
+[data-list-style] .card-meta {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-xs);
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+[data-list-style] .card-content-body {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  min-inline-size: 0;
+}
+[data-list-style] .card-content-body > div {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-inline-size: 0;
+  inline-size: 100%;
+}
+
+[data-list-style] .card-source {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+[data-list-style] .card-source-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-inline-size: 0;
+}
+[data-list-style] .card-unread-dot {
+  flex: none;
+  inline-size: var(--ds-space-xs);
+  block-size: var(--ds-space-xs);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-accent);
+}
+[data-list-style] .card-source-title {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--ds-font-sans);
+  font-size: calc(var(--ds-text-footnote) * var(--nf-list-scale));
+  font-weight: var(--ds-weight-regular);
+  line-height: var(--ds-leading-ui);
+  color: var(--ds-text-secondary);
+  opacity: 1;
+}
+[data-list-style] .card-time-wrapper {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  font-family: var(--ds-font-sans);
+  font-size: calc(var(--ds-text-footnote) * var(--nf-list-scale));
+  font-weight: var(--ds-weight-regular);
+  line-height: var(--ds-leading-ui);
+  color: var(--ds-text-secondary);
+  opacity: 1;
+}
+[data-list-style] .card-time-wrapper .card-star {
+  flex: none;
+  color: var(--ds-star);
+}
+[data-list-style] .card-meta .card-reading-time {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  font-size: calc(var(--ds-text-footnote) * var(--nf-list-scale));
+  font-weight: var(--ds-weight-regular);
+  line-height: var(--ds-leading-ui);
+  color: var(--ds-text-secondary);
+}
+
+/* ---------- Title / preview / thumbnail ---------- */
+[data-list-style] .card-title {
+  display: -webkit-box;
+  margin: 0;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-family: var(--ds-font-sans);
+  font-size: calc(var(--ds-text-body) * var(--nf-list-scale));
+  font-weight: var(--ds-weight-semibold);
+  line-height: var(--ds-leading-tight);
+  letter-spacing: 0;
+  color: var(--ds-text-primary);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
+}
+[data-list-style="cards"] .card-title {
+  font-size: calc(var(--ds-text-headline) * var(--nf-list-scale));
+  line-height: var(--ds-leading-ui);
+}
+[data-list-style="lines"] .card-title {
+  max-block-size: calc(var(--ds-leading-tight) * 2em);
+}
+
+[data-list-style] .card-title.is-read,
+[data-list-style] .article-card[data-read="true"] .card-title {
+  color: var(--ds-text-secondary);
+  font-weight: var(--ds-weight-semibold);
+  opacity: 1;
+}
+[data-list-style] .card-content.is-read {
+  opacity: 1;
+}
+
+[data-list-style] .card-preview {
+  margin: 0;
+  font-family: var(--ds-font-sans);
+  font-size: calc(var(--ds-text-body) * var(--nf-list-scale));
+  font-weight: var(--ds-weight-regular);
+  line-height: var(--ds-leading-copy);
+  color: var(--ds-text-secondary);
+}
+[data-list-style="lines"] .card-preview {
+  /* The preview carries an inline -webkit-box display from the card; clamp it
+     to zero height so lines never renders preview text. */
+  max-block-size: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+[data-list-style] .card-image {
+  overflow: hidden;
+  border-radius: var(--ds-radius-sm);
+}
+[data-list-style] .card-content > .card-image {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  flex: none;
+  inline-size: 56px;
+  block-size: 56px;
+  margin: 0;
+  border-radius: var(--ds-radius-sm);
+}
+[data-list-style] .card-content > .card-image img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+[data-list-style] .card-content-body .card-image {
+  border-radius: var(--ds-radius-md);
+}
+[data-list-style="lines"] .card-content-body .card-image {
+  display: none;
+}
+
+/* Large text / very narrow container: time drops to its own line, never
+   truncated, and the thumbnail stays out of the meta row. */
+[data-list-style] [data-narrow="true"] .card-meta,
+[data-narrow="true"] [data-list-style] .card-meta {
+  flex-wrap: wrap;
+}
+[data-list-style] [data-narrow="true"] .card-time-wrapper,
+[data-narrow="true"] [data-list-style] .card-time-wrapper {
+  flex-basis: 100%;
+}
+
+/* The sticky header is in normal flow, so the list no longer reserves its
+   measured height a second time. */
+.vlist-header {
+  block-size: 0;
+}
+.article-list-loading {
+  padding-block-start: 0;
+}
+
+/* ---------- Scroll-to-top indicator and bottom Dock clearance ---------- */
+[data-list-style] .article-list-indicator {
+  position: absolute;
+  inset-block-start: calc(var(--list-header-h, 84px) + 8px);
+  z-index: var(--ds-z-sticky);
+  min-block-size: 32px;
+  padding: 6px var(--ds-space-sm);
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-glass-chrome-bg);
+  -webkit-backdrop-filter: var(--ds-glass-chrome-filter);
+  backdrop-filter: var(--ds-glass-chrome-filter);
+  box-shadow: var(--ds-glass-chrome-rim), var(--ds-glass-chrome-shadow);
+  color: var(--ds-text-primary);
+  font-size: var(--ds-text-caption);
+  font-weight: var(--ds-weight-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.article-list-body [data-virtuoso-scroller],
+.article-list-scroll {
+  padding-block-end: var(--ds-reader-dock-clearance);
+  scroll-padding-block-end: var(--ds-reader-dock-clearance);
+}

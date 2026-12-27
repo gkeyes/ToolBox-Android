@@ -12,7 +12,7 @@
     --seg-h: 48px;
     --seg-inset: var(--ds-space-xxs);
     --seg-indicator-h: 40px;
-    --seg-indicator-shadow: 0 1px 3px rgb(0 0 0 / 0.10);
+    --seg-indicator-shadow: var(--ds-shadow-indicator);
     --seg-segment-min: 48px;
   }
 
@@ -23,7 +23,7 @@
     align-items: stretch;
     gap: 0;
     block-size: var(--seg-h);
-    padding: var(--seg-inset);
+    padding: 0 var(--seg-inset);
     border-radius: var(--ds-radius-full);
     background: var(--ds-field);
     box-shadow: none;
@@ -57,7 +57,7 @@
     font-size: var(--ds-text-footnote);
     font-weight: var(--ds-weight-semibold);
     line-height: var(--ds-leading-ui);
-    color: var(--ds-text-secondary);
+    color: var(--ds-text-primary);
     white-space: nowrap;
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
@@ -68,6 +68,9 @@
   .article-list-tabs .tabs__tab[data-selected="true"] {
     color: var(--ds-text-primary);
   }
+  /* Selected changes only the indicator; text, count and weight stay put.
+     The base colour above is already primary, so this rule is intentionally
+     a no-op placeholder that documents the invariant. */
 
   /* Icons are not part of the segmented control (§3.11: no icons). The filter
      capsule's own icon and count are kept by the header’s fit steps. */
@@ -96,8 +99,8 @@
   .nf-segmented .tabs__indicator,
   .article-list-tabs .tabs__indicator {
     position: absolute;
-    inset-inline: var(--seg-inset) var(--seg-inset);
-    inset-block: calc((var(--seg-h) - var(--seg-indicator-h)) / 2) auto;
+    inset-inline: 0;
+    inset-block: calc((var(--seg-h) - var(--seg-indicator-h)) / 2);
     block-size: var(--seg-indicator-h);
     border-radius: var(--ds-radius-full);
     background: var(--segment);
@@ -139,10 +142,16 @@
   }
 
   /* ---------------- focus-visible: 2px accent outline ---------------- */
-  .nf-segmented .tabs__tab:focus-visible,
-  .article-list-tabs .tabs__tab:focus-visible {
+  .nf-segmented .tabs__tab:is(:focus-visible, [data-focus-visible="true"]),
+  .article-list-tabs .tabs__tab:is(:focus-visible, [data-focus-visible="true"]) {
     outline: 2px solid var(--ds-accent);
     outline-offset: -2px;
+  }
+
+  /* The topbar capsule owns its own horizontal gutter. */
+  .article-list-inline-tabs .article-list-tabs,
+  .article-list-scoped-tabs .article-list-tabs {
+    padding-inline: 0;
   }
 
   /* Block variant: fills the row, segments share the width. */

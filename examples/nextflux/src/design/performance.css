@@ -38,7 +38,7 @@ html[data-nf-perf-tier="frosted"] .button:is(.button--primary, .button--secondar
 
 /* Tier 2 & Tier 3 — Solid high-contrast surfaces, zero real-time blur. */
 html[data-nf-perf="true"] {
-  --nf-lens: none;
+  --ds-lens: none;
   --nf-glass-filter: none;
   --nf-glass-drop: 0 1px 3px rgb(0 0 0 / 0.12);
   --nf-btn-drop: 0 1px 2px rgb(0 0 0 / 0.08);

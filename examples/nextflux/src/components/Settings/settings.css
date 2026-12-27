@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /*
  * Settings / login / error screens on design system v2 (agent B scope).
  * Uses only the shared --ds-* tokens from src/design/tokens.css. Local tokens
@@ -453,4 +456,6 @@ html .dropdown__popover.nf-set-menu {
   .settings-content .nf-set-row-value > span { white-space: normal; overflow-wrap: anywhere; text-align: start; }
   .settings-content .nf-ai-profiles .nf-set-row-value > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .nf-set-row .nf-segmented .tabs__tab { flex: 1; min-block-size: 44px; }
+}
+
 }

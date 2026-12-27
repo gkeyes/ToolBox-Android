@@ -1,0 +1,193 @@
+/* Reader Dock, read-aloud player and reader top bar container — DESIGN_SPEC §3.6/§3.7.
+   Chrome tier glass (--ds-glass-chrome-*), with `var(--ds-lens, …)` kept as the
+   edge-lens hook the main agent renames later. Menu/Sheet materials live in
+   sheet.css / menu.css; the close disc itself belongs to icon-button.css.
+   z-index for every floating bar: --ds-z-dock (speech bar shares the layer and
+   relies on DOM order). */
+
+/* ---- reader top bar: transparent, no glass of its own (§3.6) ---- */
+.action-buttons.reader-topbar {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: var(--ds-z-sticky);
+  padding: var(--ds-space-xxs) var(--ds-space-md);
+  padding-block-start: calc(var(--ds-space-xxs) + var(--ds-safe-top));
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.action-buttons.reader-topbar::after { display: none; }
+.action-buttons .reader-topbar-row {
+  min-block-size: var(--ds-topbar);
+  padding: 0;
+  background: transparent;
+  transition: transform var(--ds-dur-spatial) var(--ds-ease-spatial);
+}
+.article-scroll-area[data-chrome="hidden"] .reader-topbar-row {
+  transform: translate3d(0, calc(-100% - var(--ds-safe-top)), 0);
+}
+
+/* ---- Dock: floating chrome glass, bottom of the reader (§3.7) ---- */
+.action-buttons .reader-dock {
+  position: fixed;
+  z-index: var(--ds-z-dock);
+  inset-inline: var(--ds-space-sm);
+  inset-block-end: calc(10px + env(safe-area-inset-bottom, 0px));
+  max-inline-size: 640px;
+  margin-inline: auto;
+  block-size: var(--ds-dock-height);
+  padding: 6px;
+  display: flex;
+  align-items: stretch;
+  justify-content: space-around;
+  gap: 0;
+  border-radius: var(--ds-radius-full);
+  background: var(--ds-glass-chrome-bg);
+  box-shadow: var(--ds-glass-chrome-rim), var(--ds-glass-chrome-shadow);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+  isolation: isolate;
+  transition:
+    transform var(--ds-dur-spatial) var(--ds-ease-spatial),
+    opacity var(--ds-dur-effects) var(--ds-ease-effects);
+}
+/* Dock items: ≥48×48 hit, equal flex share, icon 20 over an 11/500 label. */
+.action-buttons .reader-dock .nextflux-toolbar-button {
+  flex: 1 1 0;
+  min-inline-size: var(--ds-touch-min);
+  min-block-size: var(--ds-touch-min);
+  inline-size: auto;
+  block-size: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  border-radius: var(--ds-radius-md);
+  color: var(--ds-text-secondary);
+  background: transparent;
+  transform: none;
+  scale: 1;
+  transition: scale var(--ds-dur-press-release) var(--ds-ease-press-release);
+}
+/* The dock is the glass: its slots stay transparent (no second disc). */
+.action-buttons .reader-dock .nextflux-toolbar-button::before,
+.action-buttons .reader-speech-slot .nextflux-toolbar-button::before {
+  content: none;
+}
+@media (hover: hover) {
+  .action-buttons .reader-dock .nextflux-toolbar-button:hover {
+    background-color: var(--ds-state-layer);
+  }
+}
+.action-buttons .reader-dock .nextflux-toolbar-button > svg,
+.action-buttons .reader-dock .nextflux-toolbar-button > [data-slot="spinner"] {
+  inline-size: 20px;
+  block-size: 20px;
+  flex: none;
+  color: inherit;
+}
+.action-buttons .reader-dock .nextflux-toolbar-button::after {
+  content: attr(aria-label);
+  max-inline-size: 100%;
+  overflow: hidden;
+  font-size: var(--ds-text-caption);
+  font-weight: var(--ds-weight-medium);
+  line-height: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: inherit;
+}
+/* Selected toggle (star, speech): only the icon and label take the accent. */
+.action-buttons .reader-dock .nextflux-toolbar-button[aria-pressed="true"],
+.action-buttons .reader-dock .nextflux-toolbar-button[data-selected="true"] {
+  color: var(--ds-accent);
+}
+/* Pressed: scale only. */
+.action-buttons .reader-dock .nextflux-toolbar-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [aria-disabled="true"]) {
+  transform: none;
+  scale: var(--ds-press-scale);
+  transition-duration: var(--ds-dur-press-in);
+  transition-timing-function: var(--ds-ease-press-in);
+}
+.action-buttons .reader-dock .nextflux-toolbar-button:is(:disabled, [aria-disabled="true"]) {
+  opacity: var(--ds-disabled-opacity);
+}
+/* Secondary (overflow) actions stay mounted but live in the "更多" sheet. */
+.action-buttons .reader-secondary .nextflux-toolbar-button { display: none; }
+
+/* Scroll hide/show: the dock slides away and stops taking taps. */
+.article-scroll-area[data-chrome="hidden"] .reader-dock,
+.article-scroll-area[data-chrome="hidden"] .reader-speech-slot {
+  transform: translate3d(0, calc(100% + 24px), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ---- read-aloud player: same chrome glass, sits above the dock ---- */
+.action-buttons .reader-speech-slot:has(.nextflux-speech-bar),
+.reader-topbar > .reader-speech-slot:has(.nextflux-speech-bar) {
+  position: fixed;
+  z-index: var(--ds-z-dock);
+  inset-inline: var(--ds-space-sm);
+  inset-block-end: calc(78px + env(safe-area-inset-bottom, 0px));
+  max-inline-size: 640px;
+  margin-inline: auto;
+  padding-inline: 6px;
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-glass-chrome-bg);
+  box-shadow: var(--ds-glass-chrome-rim), var(--ds-glass-chrome-shadow);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--ds-glass-chrome-filter);
+  transition:
+    transform var(--ds-dur-spatial) var(--ds-ease-spatial),
+    opacity var(--ds-dur-effects) var(--ds-ease-effects);
+}
+.article-scroll-area[data-chrome="hidden"] .reader-speech-slot {
+  transform: translate3d(0, calc(100% + 24px), 0);
+  opacity: 0;
+  pointer-events: none;
+}
+.nextflux-speech-bar {
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  box-shadow: none;
+}
+
+/* ---- reading body clearance above the dock (§3.6) ---- */
+.article-scroll-area .reader-topbar + .article-view-content {
+  padding-block-end: var(--ds-reader-dock-clearance);
+}
+
+/* ---- degradation: reduced transparency → solid card, no blur or lens ---- */
+@media (prefers-reduced-transparency: reduce) {
+  .action-buttons .reader-dock,
+  .action-buttons .reader-speech-slot:has(.nextflux-speech-bar),
+  .reader-topbar > .reader-speech-slot:has(.nextflux-speech-bar) {
+    background: var(--ds-glass-chrome-fallback);
+    box-shadow: var(--ds-shadow-raised);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* Performance mode: every glass layer becomes a flat card (§2.6). */
+html[data-nf-perf="true"] :is(.action-buttons .reader-dock, .action-buttons .reader-speech-slot:has(.nextflux-speech-bar), .reader-topbar > .reader-speech-slot:has(.nextflux-speech-bar)) {
+  background: var(--ds-glass-chrome-fallback);
+  box-shadow: var(--ds-shadow-raised);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* ---- motion: reduced motion removes transitions, keeps visibility ---- */
+@media (prefers-reduced-motion: reduce) {
+  .action-buttons .reader-dock,
+  .action-buttons .reader-topbar-row,
+  .reader-topbar > .reader-speech-slot:has(.nextflux-speech-bar),
+  .action-buttons .reader-speech-slot:has(.nextflux-speech-bar) {
+    transition-duration: var(--ds-dur-none);
+  }
+}
+html[data-reduce-motion="true"] .action-buttons :is(.reader-dock, .reader-topbar-row) {
+  transition-duration: var(--ds-dur-none);
+}

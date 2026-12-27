@@ -141,7 +141,7 @@ test("performance.css defines valid frosted blur, solid light surfaces, and zero
   const css = readFileSync(new URL("../src/design/performance.css", import.meta.url), "utf8");
   assert.match(css, /html\[data-nf-perf-tier="frosted"\]/);
   assert.match(css, /blur\(10px\)/);
-  assert.doesNotMatch(css, /html\[data-nf-perf-tier="frosted"\][^}]*--nf-lens:\s*none/);
+  assert.doesNotMatch(css, /html\[data-nf-perf-tier="frosted"\][^}]*--ds-lens:\s*none/);
   assert.match(css, /html\[data-nf-perf="true"\]/);
   assert.match(css, /backdrop-filter:\s*none\s*!important/);
   assert.match(css, /html\[data-nf-perf-tier="extreme"\]/);

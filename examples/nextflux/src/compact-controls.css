@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /* Shared close-button paint is smaller than its existing 48px hit rectangle.
    No transforms or pseudo hit areas: modal positioning and disabled/pressed
    behavior remain owned by HeroUI, and adjacent targets cannot overlap. */
@@ -29,4 +32,6 @@
   outline: none !important;
   --tw-ring-color: transparent !important;
   --tw-ring-offset-color: transparent !important;
+}
+
 }

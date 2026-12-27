@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /* Sidebar icon styles (Settings › Appearance › Sidebar icons). The draft's
    tile is 36px with a 22px symbol; the row height stays as it is. */
 .sidebar-row .sidebar-row-icon.nf-sb {
@@ -163,3 +166,5 @@ html[data-reduce-motion="true"] .nf-sb *, html[data-reduce-motion="true"] .nf-sb
 .sidebar-mobile-panel[data-open="false"] .nf-sb *::before,
 .sidebar-desktop[data-state="collapsed"] .nf-sb *,
 .sidebar-desktop[data-state="collapsed"] .nf-sb *::before { animation-play-state: paused !important; }
+
+}

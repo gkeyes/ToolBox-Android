@@ -5,7 +5,7 @@
 // where the SVG filter is an feDisplacementMap driven by an edge map. The map
 // depends on the element's size and corner radius, so this module draws one
 // per size (on a canvas, once), keeps it in a hidden <svg>, and points the
-// element's `--nf-lens` at it. ios27.css reads `var(--nf-lens, blur(12px))`:
+// element's `--ds-lens` at it. Component styles read `var(--ds-lens, blur(12px))`:
 // without this module, or on an engine that can't take url() in
 // backdrop-filter, the chrome stays frosted glass.
 
@@ -37,9 +37,6 @@ const TARGETS = [
   { selector: ".action-buttons .reader-topbar-row .nextflux-close-button", inset: 2 },
   { selector: ".nextflux-gallery-share-button" },
   { selector: ".PhotoView-Slider__BannerRight > .PhotoView-Slider__toolbarIcon" },
-  // Standalone glass buttons (design/glass-buttons.css). Inside sheets and
-  // dialogs a url() filter drops the blur in Chromium, so they stay frosted there.
-  { selector: ".button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row)", outside: ".nextflux-modal-surface, .toolbox-link-dialog, .dropdown__popover, .popover, .reader-speech-slot, .reader-dock, .article-list-actions" },
 ];
 
 export function lensSupported(win = window) {
@@ -183,7 +180,7 @@ export function installLens({ doc = document, win = window, foreground = runtime
   const releaseFilters = () => {
     for (const [element, entry] of bound) {
       entry.key = null;
-      element.style.removeProperty("--nf-lens");
+      element.style.removeProperty("--ds-lens");
     }
     for (const { node } of filters.values()) node.remove();
     filters.clear();
@@ -206,7 +203,7 @@ export function installLens({ doc = document, win = window, foreground = runtime
     const id = filterFor(key, width, height, radius);
     if (!id) return;
     entry.key = key;
-    element.style.setProperty("--nf-lens", `url(#${id})`);
+    element.style.setProperty("--ds-lens", `url(#${id})`);
   };
 
   const resizes = new win.ResizeObserver((entries) => {

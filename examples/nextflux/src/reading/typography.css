@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /*
  * NextFlux reading typography
  * ---------------------------
@@ -218,4 +221,6 @@
   .article-content :is(th, td) {
     padding: .5em .62em;
   }
+}
+
 }

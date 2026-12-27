@@ -1,3 +1,6 @@
+/* P2: runtime-injected styles stay in the legacy layer so component
+   stylesheets (ds-components) can converge them. */
+@layer legacy {
 /* The read-aloud glass surface; Modal supplies the portal, focus and dismissal. */
 .nextflux-summary-container.action-buttons {
   /* Empty space belongs to the dismissible backdrop, not the full-height layout box. */
@@ -33,8 +36,8 @@
   pointer-events: none;
   background: var(--nf-glass, var(--ds-raised));
   box-shadow: var(--nf-glass-inset);
-  -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
 }
 .nextflux-summary-dialog .ai-summary {
   display: flex;
@@ -101,4 +104,6 @@
 .nextflux-summary-dialog > .nextflux-speech-bar:not(.ai-summary) { flex-shrink: 0; border-block-start: .5px solid var(--ds-hairline); }
 @media (min-width: 800px) and (pointer: fine) {
   .nextflux-summary-container.action-buttons { padding: 24px; }
+}
+
 }

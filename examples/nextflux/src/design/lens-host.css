@@ -1,6 +1,6 @@
 /*
  * Edge-lens glass is painted by ::before; the element itself keeps only its
- * drop shadow. design/lens.js sets --nf-lens on the element and ::before
+ * drop shadow. design/lens.js sets --ds-lens on the element and ::before
  * inherits it.
  *
  * Why: Chromium places a backdrop-filter url() at the element's ink-overflow
@@ -36,7 +36,7 @@
 }
 
 /* Chrome glass: host keeps the drop shadow, ::before is the glass. The
-   element's --nf-lens (set by lens.js) is inherited by its ::before. */
+   element's --ds-lens (set by lens.js) is inherited by its ::before. */
 .article-list-header > [data-sidebar="trigger"],
 .article-list-inline-tabs .tabs__list,
 .article-list-scoped-tabs .tabs__list,
@@ -64,8 +64,8 @@
   pointer-events: none;
   background: var(--nf-glass);
   box-shadow: var(--nf-glass-inset);
-  -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
 }
 @media (max-width: 799px), (pointer: coarse), (pointer: none) {
   .action-buttons .reader-dock,
@@ -88,8 +88,8 @@
     pointer-events: none;
     background: color-mix(in srgb, var(--surface) 58%, var(--nf-glass));
     box-shadow: var(--nf-glass-inset);
-    -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-    backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
+    -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
+    backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
   }
 }
 
@@ -114,8 +114,8 @@
   pointer-events: none;
   background: var(--nf-btn-sheen, none), var(--nf-btn-glass);
   box-shadow: var(--nf-btn-inset);
-  -webkit-backdrop-filter: var(--nf-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
-  backdrop-filter: var(--nf-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
+  -webkit-backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
+  backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
   transition: filter 240ms ease-out;
 }
 .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button):is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
@@ -158,8 +158,8 @@ html .nextflux-gallery-share-button::before {
   pointer-events: none;
   background: var(--nf-glass);
   box-shadow: var(--nf-glass-inset);
-  -webkit-backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
-  backdrop-filter: var(--nf-lens, blur(12px)) var(--nf-glass-filter);
+  -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
+  backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
 }
 /* The list's sidebar button and the reader close button paint their glass on
    ::before as well: their press grows the button and brightens the glass,

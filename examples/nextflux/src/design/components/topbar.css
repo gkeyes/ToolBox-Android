@@ -123,7 +123,7 @@
     align-items: center;
     gap: 0;
     block-size: var(--ds-touch-min);
-    padding: var(--ds-space-xxs);
+    padding: 0 2px;
     border-radius: var(--ds-radius-full);
     background: var(--ds-glass-chrome-bg);
     -webkit-backdrop-filter: var(--ds-glass-chrome-filter);
@@ -132,10 +132,30 @@
     margin-inline-start: auto;
   }
 
-  /* Caption row when the header is not scoped (its own row under the tabs). */
+  /* The capsule is the glass; slots inside it are transparent so the two
+     glass discs never stack. */
+  .article-list-actions .nextflux-toolbar-button::before,
+  .article-list-actions .nextflux-close-button::before {
+    content: none;
+  }
+  .article-list-actions .nextflux-toolbar-button:hover,
+  .article-list-actions .nextflux-close-button:hover {
+    background-color: var(--ds-state-layer);
+  }
+
+  /* Caption row when the header is not scoped (its own row under the tabs).
+     An empty row collapses so the bar stays 56 high between syncs. */
   .article-list-caption-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    block-size: auto;
+    min-block-size: 0;
     padding-inline: var(--ds-space-md);
     padding-block-end: var(--ds-space-xxs);
+  }
+  .article-list-caption-row:empty {
+    display: none;
   }
 
   /* Phone widths: the bar keeps one row; the filter drops to its own row. */

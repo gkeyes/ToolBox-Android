@@ -98,6 +98,16 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
                   </span>
                 </div>
               </div>
+              {showReadingTime && Number.isFinite(article.reading_time) && article.reading_time >= 0 && (
+                <div className="card-reading-time ds-caption ds-text-tertiary ds-tnum flex items-center gap-1">
+                  <Clock className="size-3 shrink-0" />
+                  <span className="line-clamp-1">
+                    {article.reading_time === 0
+                      ? t("common.lessThanAMinute")
+                      : `${article.reading_time} ${t("common.minute")}`}
+                  </span>
+                </div>
+              )}
               <div className="card-time-wrapper flex items-center gap-1 ds-caption ds-text-tertiary ds-tnum">
                 {article.starred === 1 && (
                   <span className="card-star text-warning">
@@ -139,16 +149,6 @@ export default function ArticleCard({ article, active = false, onOpen, feedTitle
                   >
                     {previewContent}
                   </span>
-                )}
-                {showReadingTime && Number.isFinite(article.reading_time) && article.reading_time >= 0 && (
-                  <div className="card-reading-time ds-caption ds-text-tertiary ds-tnum flex items-center gap-1">
-                    <Clock className="size-3 shrink-0" />
-                    <span className="line-clamp-1">
-                      {article.reading_time === 0
-                        ? t("common.lessThanAMinute")
-                        : `${article.reading_time} ${t("common.minute")}`}
-                    </span>
-                  </div>
                 )}
                 {cardImageSize === "large" && (
                   <ArticleCardCover imageUrl={imageUrl} imageSources={imageSources} />
