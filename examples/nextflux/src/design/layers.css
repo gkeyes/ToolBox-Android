@@ -1,0 +1,7 @@
+/* Explicit cascade order for the NextFlux design system.
+   HeroUI keeps ownership of its generated theme/base/components/utilities
+   layers. `vendor` is reserved for third-party code that cannot stay in its
+   own layers. `legacy` is currently empty: the existing design files keep
+   their import order until their rules are moved into component layers.
+   P2/P3 migrate them, then `legacy` shrinks back to empty. */
+@layer reset, theme, vendor, tokens, base, components, views, utilities, legacy;

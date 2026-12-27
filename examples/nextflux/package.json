@@ -7,7 +7,9 @@
     "build": "vite build",
     "package": "npm run build && python3 package.py",
     "test": "node --test test/*.test.mjs",
-    "test:browser": "npm --prefix test/browser test"
+    "test:browser": "npm --prefix test/browser test",
+    "lint:css": "stylelint \"src/**/*.css\"",
+    "update:design-audit": "node scripts/update-design-audit.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.0.4",
@@ -47,6 +49,7 @@
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.4",
+    "stylelint": "^18.3.0",
     "tailwindcss": "^4.1.11",
     "vite": "^6.0.7"
   }

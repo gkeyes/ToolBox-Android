@@ -1,0 +1,1720 @@
+{
+  "duplicates": {
+    "action-buttons": [
+      "src/compact-controls.css",
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "alert-dialog__backdrop": [
+      "src/design/components.css",
+      "src/design/panel-glass.css"
+    ],
+    "alert-dialog__container": [
+      "src/design/components.css",
+      "src/design/panel-glass.css"
+    ],
+    "alert-dialog__dialog": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/performance.css"
+    ],
+    "article-card": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "article-content": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/reading/reading.css",
+      "src/reading/typography.css"
+    ],
+    "article-day": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-list-actions": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css",
+      "src/toolbox/board/board.css"
+    ],
+    "article-list-body": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "article-list-caption": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/toolbox/board/board.css"
+    ],
+    "article-list-caption-row": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-list-header": [
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css",
+      "src/design/views.css",
+      "src/toolbox/title-filter/title-filter.css"
+    ],
+    "article-list-header-wrap": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "article-list-indicator": [
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/views.css"
+    ],
+    "article-list-inline-tabs": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css"
+    ],
+    "article-list-item": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "article-list-scoped-tabs": [
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css"
+    ],
+    "article-list-tabs": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-list-title": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-preserve-breaks": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/reading/reading.css"
+    ],
+    "article-scroll-area": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "article-tab-count": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "button": [
+      "src/compact-controls.css",
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css",
+      "src/design/reader.css",
+      "src/toolbox/board/board.css"
+    ],
+    "button--danger": [
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/lens-host.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css"
+    ],
+    "button--icon-only": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/index.css"
+    ],
+    "button--lg": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "button--primary": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css"
+    ],
+    "button--secondary": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css"
+    ],
+    "button--tertiary": [
+      "src/design/glass-buttons.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css"
+    ],
+    "card-content": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "card-image": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "card-preview": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "card-source-content": [
+      "src/design/ios27.css",
+      "src/design/views.css"
+    ],
+    "card-source-title": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "card-title": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "card-unread-dot": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "dark": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/panel-glass.css",
+      "src/design/reader.css",
+      "src/design/sidebar-icons.css",
+      "src/design/tokens.css",
+      "src/toolbox/board/board.css"
+    ],
+    "drawer__backdrop": [
+      "src/design/components.css",
+      "src/design/panel-glass.css"
+    ],
+    "drawer__dialog": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "dropdown__popover": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css",
+      "src/index.css"
+    ],
+    "ds-caption": [
+      "src/design/components.css",
+      "src/design/views.css"
+    ],
+    "ds-empty-icon": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css"
+    ],
+    "ds-group-card": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-icon-badge": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-large-title": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-press": [
+      "src/design/components.css",
+      "src/design/glass-buttons.css"
+    ],
+    "ds-section-header": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css"
+    ],
+    "ds-spinner": [
+      "src/design/components.css",
+      "src/design/performance.css",
+      "src/toolbox/title-filter/title-filter.css"
+    ],
+    "ds-subhead": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-tone-danger": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-tone-info": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-tone-neutral": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-tone-success": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-tone-warning": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "ds-topbar": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "ds-topbar-subtitle": [
+      "src/design/components.css",
+      "src/design/reader.css"
+    ],
+    "ds-topbar-title": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "has-day": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "input": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css"
+    ],
+    "input-group": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "input-group__input": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "is-active": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css",
+      "src/toolbox/board/board.css"
+    ],
+    "is-block": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "is-pressable": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "is-read": [
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "label": [
+      "src/components/Settings/settings.css",
+      "src/design/panel-glass.css"
+    ],
+    "list-box-item__indicator": [
+      "src/design/panel-glass.css",
+      "src/toolbox/board/board.css"
+    ],
+    "menu-item": [
+      "src/components/Settings/settings.css",
+      "src/design/panel-glass.css"
+    ],
+    "modal__backdrop": [
+      "src/design/components.css",
+      "src/design/panel-glass.css"
+    ],
+    "modal__container": [
+      "src/design/components.css",
+      "src/design/panel-glass.css",
+      "src/design/reader.css"
+    ],
+    "modal__dialog": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/performance.css"
+    ],
+    "nextflux-article-feed": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css"
+    ],
+    "nextflux-article-header": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css"
+    ],
+    "nextflux-article-list-page": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "nextflux-article-page": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/reader.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nextflux-close-button": [
+      "src/compact-controls.css",
+      "src/components/ArticleView/ArticleView.css",
+      "src/components/ArticleView/components/AISummary.css",
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/index.css"
+    ],
+    "nextflux-close-header": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "nextflux-context-menu": [
+      "src/design/ios27.css",
+      "src/design/views.css"
+    ],
+    "nextflux-context-scrim": [
+      "src/design/ios27.css",
+      "src/design/performance.css"
+    ],
+    "nextflux-continuous-next-page": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css"
+    ],
+    "nextflux-floating-sheet": [
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/reader.css"
+    ],
+    "nextflux-gallery-share-button": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css"
+    ],
+    "nextflux-mobile-sheet": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "nextflux-modal-backdrop": [
+      "src/design/panel-glass.css",
+      "src/index.css"
+    ],
+    "nextflux-modal-loading": [
+      "src/design/panel-glass.css",
+      "src/design/tokens.css",
+      "src/index.css"
+    ],
+    "nextflux-modal-surface": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css",
+      "src/design/tokens.css",
+      "src/index.css",
+      "src/toolbox/title-filter/title-filter.css"
+    ],
+    "nextflux-reader-list-pane": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "nextflux-speech-bar": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css"
+    ],
+    "nextflux-summary-dialog": [
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/performance.css"
+    ],
+    "nextflux-toast": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css"
+    ],
+    "nextflux-toolbar-button": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "nextflux-toolbar-group": [
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "nextflux-toolbar-groups": [
+      "src/design/reader.css",
+      "src/index.css"
+    ],
+    "nf-action": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/components/ArticleView/ArticleView.css",
+      "src/components/ArticleView/components/Iframe.css",
+      "src/design/inline-actions.css",
+      "src/toolbox/board/board.css",
+      "src/toolbox/fulltext-adapter/fulltext-adapter.css"
+    ],
+    "nf-advanced-toggle": [
+      "src/design/ios27.css",
+      "src/design/panel-glass.css"
+    ],
+    "nf-auth": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-auth-card": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-auth-hero": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-auth-reveal": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css"
+    ],
+    "nf-board-navigation": [
+      "src/design/ios27.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nf-board-page": [
+      "src/design/ios27.css",
+      "src/toolbox/board/board.css"
+    ],
+    "nf-field": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-segmented": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-footnote": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-group": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-large-title": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-menu": [
+      "src/components/Settings/settings.css",
+      "src/design/panel-glass.css"
+    ],
+    "nf-set-row": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css"
+    ],
+    "nf-set-row-foot": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-row-sub": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-row-title": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-set-row-value": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-slider": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-switch": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css"
+    ],
+    "nf-tile": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "nf-title-filter-toast": [
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css",
+      "src/toolbox/title-filter/title-filter.css"
+    ],
+    "PhotoView-Slider__BannerRight": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/performance.css"
+    ],
+    "PhotoView-Slider__toolbarIcon": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/performance.css"
+    ],
+    "popover": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css"
+    ],
+    "reader-dock": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css"
+    ],
+    "reader-more-grid": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "reader-more-icon": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "reader-more-item": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "reader-more-label": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "reader-speech-slot": [
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css"
+    ],
+    "reader-topbar": [
+      "src/components/ArticleView/ArticleView.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "reader-topbar-row": [
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css"
+    ],
+    "search-field__group": [
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "search-field-group": [
+      "src/components/Settings/settings.css",
+      "src/design/views.css"
+    ],
+    "search-scope": [
+      "src/components/Settings/settings.css",
+      "src/design/views.css"
+    ],
+    "select__popover": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css"
+    ],
+    "select__trigger": [
+      "src/design/components.css",
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/toolbox/board/board.css"
+    ],
+    "select__value": [
+      "src/design/panel-glass.css",
+      "src/toolbox/board/board.css"
+    ],
+    "sidebar-badge": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "sidebar-disclosure": [
+      "src/design/ios27.css",
+      "src/design/views.css"
+    ],
+    "sidebar-mobile-panel": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/sidebar-icons.css",
+      "src/design/views.css"
+    ],
+    "sidebar-panel": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "sidebar-pref": [
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "sidebar-profile": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "sidebar-row": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/sidebar-icons.css",
+      "src/design/views.css"
+    ],
+    "sidebar-row-icon": [
+      "src/design/reader.css",
+      "src/design/sidebar-icons.css",
+      "src/design/views.css"
+    ],
+    "slider": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css"
+    ],
+    "slider__fill": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "slider__thumb": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "slider__track": [
+      "src/components/Settings/settings.css",
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "switch": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css"
+    ],
+    "switch__control": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "switch__thumb": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css"
+    ],
+    "t-page": [
+      "src/components/Settings/settings.css",
+      "src/index.css"
+    ],
+    "t-settings-slide": [
+      "src/components/Settings/settings.css",
+      "src/index.css"
+    ],
+    "tabs": [
+      "src/design/ios27.css",
+      "src/design/reader.css"
+    ],
+    "tabs__indicator": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/views.css"
+    ],
+    "tabs__list": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/lens-host.css",
+      "src/design/performance.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "tabs__tab": [
+      "src/components/Settings/settings.css",
+      "src/design/glass-buttons.css",
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css",
+      "src/toolbox/board/board.css"
+    ],
+    "textarea": [
+      "src/components/Settings/settings.css",
+      "src/design/components.css",
+      "src/design/ios27.css"
+    ],
+    "toolbox-link-dialog": [
+      "src/design/ios27.css",
+      "src/design/panel-glass.css",
+      "src/design/performance.css",
+      "src/index.css"
+    ],
+    "toolbox-link-primary": [
+      "src/design/panel-glass.css",
+      "src/index.css"
+    ],
+    "tooltip": [
+      "src/design/components.css",
+      "src/index.css"
+    ],
+    "v-list": [
+      "src/design/ios27.css",
+      "src/design/reader.css",
+      "src/design/views.css"
+    ],
+    "vlist-footer": [
+      "src/App.css",
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/panel-glass.css"
+    ]
+  },
+  "literals": {
+    "src/App.css": {
+      "font-size": {
+        "var(--interface-font-size)": 1
+      }
+    },
+    "src/compact-controls.css": {
+      "border-radius": {
+        "50%": 1
+      }
+    },
+    "src/components/ArticleList/components/TodayControls.css": {
+      "font-size": {
+        ".8125rem": 2,
+        ".72rem": 1,
+        ".6875rem": 1,
+        ".75rem": 2,
+        ".46rem": 1,
+        ".95em": 1,
+        "calc(.8125rem * var(--nf-list-scale, 1))": 1
+      },
+      "color": {
+        "#075ac9": 1,
+        "#7432bc": 1,
+        "#b11f68": 1,
+        "#006d74": 1,
+        "#65bcff": 1,
+        "#b499ff": 1,
+        "#ff97c6": 1,
+        "#58e5d3": 1
+      },
+      "border-radius": {
+        "7px": 1,
+        "3px": 1,
+        "10px": 2,
+        "2px": 1
+      }
+    },
+    "src/components/ArticleView/ArticleView.css": {
+      "border-radius": {
+        "6px": 1,
+        "var(--ds-radius-control, 14px)": 1,
+        "50%": 2,
+        "14px": 1,
+        "999px": 1,
+        "var(--ds-radius-card, 24px)": 1,
+        "var(--ds-radius-small, 10px)": 1,
+        "var(--ds-radius-row, 16px)": 1
+      },
+      "font-size": {
+        ".9em": 1,
+        "12px": 1,
+        "17px": 1
+      },
+      "z-index": {
+        "19": 1,
+        "49": 1,
+        "60": 1
+      },
+      "color": {
+        "rgb(0 0 0)": 1,
+        "linear-gradient( 90deg, rgb(0 0 0 / 0) 0%, rgb(0 0 0 / 0.012) 28%, rgb(0 0 0 / 0.035) 62%, rgb(0 0 0 / 0.075) 100% )": 1,
+        "0 -6px 20px rgb(0 0 0 / 6%)": 1,
+        "var(--ds-hairline, rgb(127 127 127 / .2))": 1
+      }
+    },
+    "src/components/ArticleView/components/AISummary.css": {
+      "border-radius": {
+        "0": 2,
+        "24px": 1,
+        "4px": 1,
+        "12px": 1
+      },
+      "z-index": {
+        "-1": 1
+      },
+      "font-size": {
+        "1rem": 1,
+        ".75rem": 1,
+        ".8125rem": 1,
+        ".9375rem": 1,
+        "1.35em": 1,
+        "1.2em": 1,
+        "1.08em": 1,
+        ".875em": 1,
+        ".9em": 1,
+        ".875rem": 1
+      }
+    },
+    "src/components/ArticleView/components/Iframe.css": {
+      "border-radius": {
+        "0": 1,
+        "var(--ds-radius-control, 14px)": 1,
+        "50%": 2,
+        "999px": 1,
+        "8px": 1
+      },
+      "font-size": {
+        ".8125rem": 1,
+        "11px": 1,
+        "13px": 2,
+        "12px": 1
+      },
+      "color": {
+        "black": 1,
+        "#12151bbd": 1,
+        "white": 1,
+        "1px solid #ffffff45": 1,
+        "linear-gradient(145deg, #303d47, #172129 70%)": 1,
+        "#fff": 2,
+        "#111": 1,
+        "linear-gradient(#0003, #0001 40%, #0005)": 1,
+        "1px solid #fff2": 1,
+        "#0005": 1,
+        "1px solid #fff8": 1,
+        "#fffffff0": 1,
+        "#172129": 1,
+        "3px solid #fff": 1,
+        "#10161e99": 1
+      },
+      "z-index": {
+        "2": 1,
+        "3": 1
+      }
+    },
+    "src/components/Settings/settings.css": {
+      "color": {
+        "#7c4ddb": 1,
+        "#c2307a": 1,
+        "#0e7c8c": 1,
+        "#c3a6ff": 2,
+        "#f49ac8": 2,
+        "#7fd6e2": 2,
+        "color-mix(in srgb, var(--nf-tile-purple) 14%, transparent)": 1,
+        "var(--nf-tile-purple)": 1,
+        "color-mix(in srgb, var(--nf-tile-pink) 14%, transparent)": 1,
+        "var(--nf-tile-pink)": 1,
+        "color-mix(in srgb, var(--nf-tile-cyan) 14%, transparent)": 1,
+        "var(--nf-tile-cyan)": 1,
+        "#ffffff": 3,
+        "0 1px 3px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.06)": 1,
+        "var(--segment, #ffffff)": 1,
+        "0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 0.5px var(--ds-hairline)": 1,
+        "0 1px 4px rgb(0 0 0 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.08)": 1,
+        "linear-gradient(160deg, rgb(255 255 255 / 15%), transparent 55%, color-mix(in srgb, var(--ds-accent) 5%, transparent))": 1
+      },
+      "border-radius": {
+        "0": 2,
+        "7px": 1,
+        "999px": 1,
+        "50%": 4,
+        "11px": 2,
+        "2px": 1,
+        "8px": 1,
+        "22px": 1
+      },
+      "z-index": {
+        "1": 1,
+        "3": 1,
+        "-1": 1
+      },
+      "transition-duration": {
+        "80ms": 1
+      },
+      "font-size": {
+        "0.9375rem": 1
+      }
+    },
+    "src/design/components.css": {
+      "z-index": {
+        "-1": 1
+      },
+      "transition-duration": {
+        "80ms": 1,
+        "var(--ds-dur-press-in), 80ms, 80ms, 80ms": 1
+      },
+      "border-radius": {
+        "999px": 1,
+        "50%": 2,
+        "2px": 1
+      }
+    },
+    "src/design/glass-buttons.css": {
+      "color": {
+        "color-mix(in srgb, rgb(120 120 128) 14%, rgb(255 255 255 / 0.5))": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.55), 0 4px 14px rgb(0 0 0 / 0.10)": 1,
+        "#ff3b30": 1,
+        "rgb(255 255 255 / 0.12)": 2,
+        "inset 0 1px 1px rgb(255 255 255 / 0.30), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.20), 0 4px 14px rgb(0 0 0 / 0.40)": 2,
+        "#ff453a": 2,
+        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%)": 1,
+        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0) 62%)": 1,
+        "#ffffff": 6,
+        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.22), rgb(255 255 255 / 0.06) 70%)": 1,
+        "rgb(255 255 255 / 0.45)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.5), inset 0 0 0 0.5px rgb(255 255 255 / 0.7), 0 4px 12px rgb(0 0 0 / 0.16)": 1,
+        "#636366": 1
+      },
+      "border-radius": {
+        "999px": 1
+      },
+      "transition-duration": {
+        "0s": 2
+      }
+    },
+    "src/design/inline-actions.css": {
+      "z-index": {
+        "-1": 1
+      },
+      "color": {
+        "inset 0 0 0 1px color-mix(in srgb, var(--action-ink) 10%, transparent), inset 0 1px 0 rgb(255 255 255 / .13)": 1
+      },
+      "font-size": {
+        "11px": 1
+      }
+    },
+    "src/design/ios27.css": {
+      "color": {
+        "rgb(255 255 255 / 0.48)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.45), inset 0 0 0 0.5px rgb(255 255 255 / 0.6), 0 6px 18px rgb(0 0 0 / 0.14)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.45), inset 0 0 0 0.5px rgb(0 0 0 / 0.06), 0 1px 3px rgb(0 0 0 / 0.08)": 1,
+        "rgb(255 255 255 / 0.84)": 1,
+        "0 18px 50px rgb(0 0 0 / 0.20), inset 0 1px 1px rgb(255 255 255 / 0.75), inset 0 0 0 0.5px rgb(255 255 255 / 0.75)": 1,
+        "rgb(255 255 255 / 0.94)": 1,
+        "#626976": 1,
+        "#474f5d": 1,
+        "#545d69": 1,
+        "#414a58": 1,
+        "color-mix(in srgb, var(--surface) 87%, #344664)": 1,
+        "#6c6c70": 1,
+        "#f29900": 1,
+        "#f2f2f7": 1,
+        "#ffffff": 15,
+        "rgb(40 40 44 / 0.46)": 2,
+        "inset 0 1px 1px rgb(255 255 255 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.18), 0 6px 18px rgb(0 0 0 / 0.45)": 2,
+        "inset 0 1px 1px rgb(255 255 255 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.18), 0 1px 3px rgb(0 0 0 / 0.30)": 2,
+        "rgb(44 44 46 / 0.86)": 2,
+        "0 18px 50px rgb(0 0 0 / 0.55), inset 0 1px 1px rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(255 255 255 / 0.22)": 1,
+        "rgb(255 255 255 / 0.18)": 2,
+        "#a7afbd": 2,
+        "#c0c7d2": 2,
+        "#858994": 2,
+        "color-mix(in srgb, var(--surface) 48%, black)": 2,
+        "#98989f": 2,
+        "#ff9f0a": 2,
+        "#1c1c1e": 2,
+        "#2c2c2e": 2,
+        "0 1px 3px rgb(0 0 0 / 0.08)": 1,
+        "color-mix(in srgb, var(--surface) 89%, black)": 1,
+        "#b8bfcb": 1,
+        "linear-gradient(160deg, #a1a1a8, #6e6e76)": 2,
+        "linear-gradient(160deg, #3d9bff, #0064d2)": 1,
+        "linear-gradient(160deg, #4cd964, #1e9e3e)": 1,
+        "linear-gradient(160deg, #ffb340, #f07800)": 1,
+        "linear-gradient(160deg, #ff6b6b, #d70015)": 1,
+        "linear-gradient(160deg, #b07cff, #7b3fd0)": 1,
+        "linear-gradient(160deg, #ff6fa8, #d12c6e)": 1,
+        "linear-gradient(160deg, #5ad8e6, #0e95a8)": 1,
+        "rgb(120 120 128 / 0.2)": 1,
+        "inset 0 1px 2px rgb(0 0 0 / 0.08)": 1,
+        "rgb(120 120 128 / 0.36)": 1,
+        "#34c759": 1,
+        "#30d158": 1,
+        "0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.04)": 1,
+        "rgb(118 118 128 / 0.14)": 1,
+        "rgb(118 118 128 / 0.12)": 2,
+        "rgb(118 118 128 / 0.24)": 2,
+        "0 1px 3px rgb(0 0 0 / 0.10)": 1,
+        "rgb(118 118 128 / 0.20)": 1,
+        "0 2px 6px rgb(0 0 0 / 0.18), 0 0 0 0.5px rgb(0 0 0 / 0.05)": 1,
+        "0 4px 12px rgb(226 82 10 / 0.25)": 1,
+        "radial-gradient(120% 60% at 100% 0%, color-mix(in srgb, #ff7424 10%, transparent), transparent 70%), radial-gradient(100% 50% at 0% 100%, color-mix(in srgb, var(--accent) 8%, transparent), transparent 70%), var(--background)": 1,
+        "0 12px 30px rgb(226 82 10 / 0.32)": 1,
+        "linear-gradient(to bottom, var(--background), color-mix(in srgb, var(--background) 80%, transparent) 36px, transparent 96px, transparent calc(100% - 96px), color-mix(in srgb, var(--background) 80%, transparent) calc(100% - 36px), var(--background)), rgb(0 0 0 / 0.08)": 1,
+        "#48484a": 1,
+        "#c7c7cc": 1,
+        "rgb(0 0 0 / 0.32)": 1
+      },
+      "z-index": {
+        "1": 1,
+        "9998": 2,
+        "-1": 2
+      },
+      "border-radius": {
+        "0": 3,
+        "50%": 3,
+        "999px": 11,
+        "22px": 3,
+        "16px": 1,
+        "14px": 3,
+        "var(--nf-card-radius)": 2,
+        "32px": 1,
+        "26px": 1,
+        "8px": 1,
+        "2px": 1,
+        "34px": 2,
+        "22.5%": 1,
+        "38px": 1
+      },
+      "font-size": {
+        "0.8125rem": 6,
+        "0.75rem": 4,
+        "0.6875rem": 3,
+        "1.0625rem": 5,
+        "calc(1.0625rem * var(--nf-list-scale))": 1,
+        "calc(0.9375rem * var(--nf-list-scale))": 1,
+        "calc(0.8125rem * var(--nf-list-scale))": 1,
+        "calc(0.75rem * var(--nf-list-scale))": 1,
+        "calc(1.0625rem * var(--nf-feed-scale, 1))": 1,
+        "calc(0.9375rem * var(--nf-feed-scale, 1))": 1,
+        "2.125rem": 2,
+        "0.9375rem": 1,
+        "0.625rem": 1
+      }
+    },
+    "src/design/lens-host.css": {
+      "color": {
+        "inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.45), inset 0 0 0 0.5px rgb(255 255 255 / 0.6)": 1,
+        "0 6px 18px rgb(0 0 0 / 0.14)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.9), inset 0 -1px 1px rgb(255 255 255 / 0.35), inset 0 0 0 0.5px rgb(255 255 255 / 0.55)": 1,
+        "0 4px 14px rgb(0 0 0 / 0.10)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.28), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.18)": 2,
+        "0 6px 18px rgb(0 0 0 / 0.45)": 2,
+        "inset 0 1px 1px rgb(255 255 255 / 0.30), inset 0 -1px 1px rgb(255 255 255 / 0.10), inset 0 0 0 0.5px rgb(255 255 255 / 0.20)": 2,
+        "0 4px 14px rgb(0 0 0 / 0.40)": 2,
+        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%)": 1,
+        "radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%), var(--nf-press-base, var(--nf-glass))": 1
+      },
+      "z-index": {
+        "-1": 4
+      },
+      "transition-duration": {
+        "80ms": 2
+      }
+    },
+    "src/design/panel-glass.css": {
+      "color": {
+        "0 18px 50px rgb(0 0 0 / 0.20)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.75), inset 0 0 0 0.5px rgb(255 255 255 / 0.75)": 1,
+        "#48484a": 1,
+        "#636366": 1,
+        "0 18px 50px rgb(0 0 0 / 0.55)": 2,
+        "inset 0 1px 1px rgb(255 255 255 / 0.22), inset 0 0 0 0.5px rgb(255 255 255 / 0.22)": 2,
+        "#c7c7cc": 2,
+        "#aeaeb2": 2,
+        "color-mix(in srgb, var(--accent, #1264cc) 80%, black)": 1,
+        "color-mix(in srgb, var(--accent) 80%, black)": 1,
+        "color-mix(in srgb, var(--nf-btn-danger) 80%, black)": 1
+      },
+      "z-index": {
+        "-1": 1
+      },
+      "border-radius": {
+        "999px": 1,
+        "14px": 2
+      },
+      "font-size": {
+        ".9375rem": 1
+      }
+    },
+    "src/design/performance.css": {
+      "color": {
+        "0 1px 3px rgb(0 0 0 / 0.12)": 1,
+        "0 1px 2px rgb(0 0 0 / 0.08)": 1,
+        "inset 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.24))": 1,
+        "inset 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.22))": 1,
+        "0 2px 10px rgb(0 0 0 / 0.16), 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.22))": 1,
+        "rgb(0 0 0 / 0.36)": 1,
+        "rgb(28 28 30 / 0.88)": 1,
+        "0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.28))": 1
+      },
+      "transition-duration": {
+        "0ms": 1
+      }
+    },
+    "src/design/reader.css": {
+      "font-size": {
+        "1.25rem": 2,
+        "1.0625rem": 1,
+        "0.84375rem": 1,
+        "10px": 1,
+        "1rem": 1,
+        "1.125rem": 1,
+        "0.75rem": 1
+      },
+      "border-radius": {
+        "0": 3,
+        "50%": 2,
+        "8px": 2,
+        "30px": 1,
+        "22px": 1,
+        "14px": 2,
+        "16px": 1,
+        "24px": 1,
+        "2px": 2,
+        "9px": 1
+      },
+      "z-index": {
+        "44": 1,
+        "45": 1
+      },
+      "color": {
+        "0 10px 30px rgb(0 0 0 / 0.14), 0 0 0 0.5px var(--ds-hairline)": 1,
+        "0 8px 24px rgb(0 0 0 / 0.12), 0 0 0 0.5px var(--ds-hairline)": 1,
+        "0 1px 2px rgb(0 0 0 / 0.05), 0 6px 18px -6px rgb(0 0 0 / 0.10)": 1,
+        "0 0 0 0.5px rgb(255 255 255 / 0.04)": 2,
+        "0 10px 30px rgb(0 0 0 / 0.12), 0 0 0 0.5px var(--ds-hairline)": 1
+      }
+    },
+    "src/design/sidebar-icons.css": {
+      "z-index": {
+        "1": 3,
+        "2": 2,
+        "3": 1
+      },
+      "border-radius": {
+        "50%": 3,
+        "28%": 1,
+        "30%": 1,
+        "8px 8px 5px 5px": 1,
+        "43%": 1
+      },
+      "color": {
+        "var(--nf-sb-dot, #ff3b30)": 1,
+        "0 0 0 2px var(--nf-sb-card, var(--surface, #fff))": 1,
+        "#ffffff": 2,
+        "inset 0 0.5px 0 rgb(255 255 255 / 0.45), 0 1px 2px rgb(0 0 0 / 0.10)": 1,
+        "linear-gradient(165deg, #4fa3ff 0%, #1f6feb 55%, #1554c4 100%)": 1,
+        "linear-gradient(165deg, #ffcf4a 0%, #ffa41b 55%, #f08a00 100%)": 1,
+        "linear-gradient(165deg, #5bd6c9 0%, #20a9a0 55%, #138a86 100%)": 1,
+        "linear-gradient(165deg, #ff8194, #f54660 55%, #ce264a)": 1,
+        "linear-gradient(160deg, #ffb547 0%, #ff7a59 48%, #f2477e 100%)": 1,
+        "#2f6bd8": 1,
+        "radial-gradient(circle at 50% 100%, rgb(255 255 255 / 0.35), transparent 60%)": 1,
+        "inset 0 1px 1px rgb(255 255 255 / 0.35), inset 0 -2px 4px rgb(0 0 0 / 0.18), 0 2px 6px -2px var(--nf-sb-sh, rgb(0 0 0 / 0.3))": 1,
+        "radial-gradient(120% 70% at 35% 8%, rgb(255 255 255 / 0.38), transparent 55%)": 1,
+        "linear-gradient(150deg, #3b7bff, #1b3fb8)": 1,
+        "rgb(27 63 184 / 0.55)": 1,
+        "linear-gradient(150deg, #f3b23c, #c2650a)": 1,
+        "rgb(194 101 10 / 0.5)": 1,
+        "linear-gradient(150deg, #6d7a90, #343c4d)": 1,
+        "rgb(52 60 77 / 0.5)": 1,
+        "linear-gradient(150deg, #f45371, #ad1647)": 1,
+        "rgb(173 22 71 / 0.5)": 1,
+        "linear-gradient(145deg, #4b46e8 0%, #6a3be4 50%, #9b3fe0 100%)": 1,
+        "rgb(106 59 228 / 0.55)": 1,
+        "#ffc53d": 1,
+        "linear-gradient(100deg, transparent, rgb(255 255 255 / 0.45), transparent)": 1,
+        "rgb(255 255 255 / 0.9)": 1,
+        "rgb(255 255 255 / 0.55)": 1,
+        "rgb(var(--nf-sb-t))": 2,
+        "linear-gradient(165deg, rgb(var(--nf-sb-t) / 0.20), rgb(var(--nf-sb-t) / 0.09))": 1,
+        "inset 0 1px 0 var(--nf-sb-hl), inset 0 0 0 0.5px rgb(var(--nf-sb-t) / 0.35), 0 1px 3px rgb(var(--nf-sb-t) / 0.16)": 1,
+        "inset 0 1px 0 var(--nf-sb-hl), inset 0 0 0 0.5px rgb(var(--nf-sb-t) / 0.35)": 1,
+        "rgb(255 255 255 / 0.22)": 1,
+        "rgb(255 255 255 / 0.12)": 1,
+        "linear-gradient(165deg, rgb(var(--nf-sb-t) / 0.26), rgb(var(--nf-sb-t) / 0.10))": 1,
+        "0 0 0 2px var(--nf-sb-card, var(--surface, #fff)), 0 0 8px rgb(var(--nf-sb-t) / 0.7)": 1,
+        "rgb(var(--nf-sb-t) / 0.30)": 1
+      }
+    },
+    "src/design/views.css": {
+      "border-radius": {
+        "0": 2,
+        "999px": 2
+      }
+    },
+    "src/index.css": {
+      "color": {
+        "0 0 0 0.5px var(--ds-hairline, rgb(0 0 0 / 0.08))": 1,
+        "inset 0 0 0 0.5px var(--ds-hairline, rgb(0 0 0 / 0.08))": 1,
+        "var(--overlay-shadow, 0 12px 32px rgb(0 0 0 / 0.12))": 1,
+        "oklch(100% 0 0)": 1,
+        "oklch(0% 0 0)": 1,
+        "oklch(0.9911 0 0)": 1,
+        "var(--snow)": 7,
+        "var(--white)": 1,
+        "rgb(66, 64, 59)": 1,
+        "rgb(227, 224, 219)": 1,
+        "rgb(243, 241, 235)": 1,
+        "rgb(244, 241, 236)": 2,
+        "rgb(122, 119, 115)": 1,
+        "oklch(87.1% 0.006 286.286)": 1,
+        "rgb(220, 217, 213)": 2,
+        "rgb(216, 94.007, 74.996)": 2,
+        "oklch(0.7329 0.1935 150.81)": 1,
+        "oklch(0.7819 0.1585 72.33)": 1,
+        "rgb(197, 195, 190)": 1,
+        "rgb(54, 67, 54)": 1,
+        "rgb(223, 231, 225)": 1,
+        "rgb(236, 244, 238)": 3,
+        "rgb(82, 92, 85)": 1,
+        "oklch(80% 0.03 145)": 1,
+        "rgba(0, 0, 0, 0.05)": 2,
+        "rgb(53, 117, 74)": 1,
+        "oklch(0.65 0.2 145)": 1,
+        "oklch(0.75 0.18 85)": 1,
+        "oklch(0.55 0.22 25)": 1,
+        "rgba(0, 0, 0, 0.07)": 1,
+        "rgb(36.001, 41, 51)": 1,
+        "rgb(46.001, 52, 64)": 2,
+        "rgb(216, 222, 233)": 1,
+        "oklch(70.5% 0.015 286.067)": 1,
+        "rgb(59.001, 65.999, 82.001)": 2,
+        "rgb(135, 192, 208)": 1,
+        "rgb(163, 190, 140)": 1,
+        "rgb(235, 203, 139)": 1,
+        "rgb(191, 97.004, 106)": 1,
+        "rgb(76.001, 85.999, 106)": 1,
+        "rgb(54.001, 60, 74)": 1,
+        "var(--color-foreground, #222)": 1,
+        "var(--color-background, #fff)": 1,
+        "1px solid #8883": 1,
+        "0 12px 48px #0002": 1,
+        "#8882": 1,
+        "var(--overlay-foreground, var(--foreground, #222))": 1,
+        "var(--overlay, var(--background, #fff))": 2,
+        "1px solid var(--border, #8883)": 1,
+        "0 24px 54px #0004, inset 0 1px 0 color-mix(in oklch, var(--foreground, #222) 8%, transparent)": 1,
+        "#0006": 1,
+        "color-mix(in oklch, var(--overlay, var(--background, #fff)) 92%, transparent)": 1,
+        "var(--muted, #666)": 1,
+        "color-mix(in oklch, var(--foreground, #222) 5%, transparent)": 2,
+        "1px solid color-mix(in oklch, var(--border, #8883) 82%, transparent)": 1,
+        "var(--accent-foreground, #fff)": 1,
+        "var(--accent, #1264cc)": 2,
+        "color-mix(in oklch, var(--border, #8883) 88%, transparent)": 1,
+        "2px solid var(--focus, var(--accent, #1264cc))": 1,
+        "color-mix(in oklch, var(--accent, #1264cc) 88%, black)": 1,
+        "color-mix(in oklch, var(--foreground, #222) 9%, transparent)": 1,
+        "var(--ds-scrim, #0006)": 2,
+        "linear-gradient(transparent, rgb(0 0 0 / .22))": 1,
+        "linear-gradient( to bottom, transparent 0%, rgb(127 127 127 / 0.2) 20%, rgb(127 127 127 / 0.2) 80%, transparent 100% )": 1,
+        "var(--muted, rgb(122 122 128))": 1
+      },
+      "z-index": {
+        "1": 1,
+        "2": 1,
+        "30": 1
+      },
+      "transition-duration": {
+        "0.2s": 1
+      },
+      "border-radius": {
+        "20px": 1,
+        "12px": 2,
+        "24px": 1,
+        "13px": 1,
+        "var(--ds-radius-sheet, 1.5rem)": 1,
+        "var(--ds-radius-button, .75rem)": 1,
+        "var(--ds-radius-row, 12px)": 1,
+        "50%": 1,
+        "999px": 1
+      },
+      "font-size": {
+        "20px": 1,
+        "1.5rem": 1,
+        ".875rem": 2,
+        ".75rem": 1,
+        "0.875rem": 1
+      }
+    },
+    "src/reading/typography.css": {
+      "font-size": {
+        "1.04em": 1,
+        ".84em": 1,
+        ".75em": 1
+      },
+      "border-radius": {
+        "0 .65em .65em 0": 1,
+        ".18em": 1
+      },
+      "color": {
+        "color-mix(in oklch, var(--warning, #eab308) 22%, transparent)": 1
+      }
+    },
+    "src/toolbox/board/board.css": {
+      "border-radius": {
+        "50%": 4,
+        "16px": 2,
+        "20px": 3,
+        "13px": 1,
+        "999px": 10,
+        "22px": 1,
+        "14px": 2,
+        "12px": 1,
+        "5px": 1,
+        "2px": 2,
+        "0 12px 12px 0": 1
+      },
+      "color": {
+        "var(--danger, #e8613d)": 2,
+        "#fff": 2,
+        "color-mix(in srgb, var(--accent) 78%, #fff)": 1,
+        "0 1px 2px rgb(0 0 0 / 0.04)": 2,
+        "#08704f": 2,
+        "color-mix(in srgb, #0f9d76 13%, transparent)": 2,
+        "color-mix(in srgb, var(--accent) 70%, white)": 1,
+        "#3fd1a5": 2,
+        "0 1px 3px rgb(0 0 0 / 0.08)": 1,
+        "#785019": 1,
+        "#f9efd9": 1,
+        "#f1ce95": 1,
+        "#403423": 1,
+        "#c9372c": 1,
+        "color-mix(in srgb, #e8613d 14%, transparent)": 1,
+        "#7c3aed": 1,
+        "color-mix(in srgb, #7c3aed 13%, transparent)": 1,
+        "#b45309": 1,
+        "color-mix(in srgb, #d97706 13%, transparent)": 1,
+        "#ff8b78": 1,
+        "#c4b5fd": 1,
+        "#fbbf24": 1
+      },
+      "font-size": {
+        ".875rem": 3,
+        "1.125rem": 1,
+        ".75rem": 3,
+        "0.6875rem": 6,
+        ".8125rem": 3,
+        ".6875rem": 1,
+        "1.25rem": 1,
+        ".9375rem": 1,
+        "1.0625rem": 4,
+        "0.8125rem": 8,
+        "0.9375rem": 6,
+        "0.75rem": 9,
+        "0.875rem": 3,
+        "0.96875rem": 1
+      }
+    },
+    "src/toolbox/fulltext-adapter/fulltext-adapter.css": {
+      "font-size": {
+        ".8125rem": 4,
+        ".875rem": 1,
+        "1.0625rem": 1,
+        ".75rem": 1,
+        "1rem": 1
+      },
+      "border-radius": {
+        "var(--ds-radius-row,16px)": 3,
+        "50%": 1,
+        "var(--ds-radius-card,24px)": 1,
+        "var(--ds-radius-control,14px)": 1,
+        "var(--ds-radius-small,10px)": 1
+      }
+    },
+    "src/toolbox/title-filter/title-filter.css": {
+      "border-radius": {
+        "50%": 1,
+        "999px": 1,
+        "var(--ds-radius-control,14px)": 1,
+        "var(--ds-radius-row,16px)": 3,
+        "var(--ds-radius-small, 10px)": 1,
+        "8px": 1,
+        "var(--ds-radius-small,10px)": 1
+      },
+      "font-size": {
+        "var(--ds-text-caption,.75rem)": 1,
+        "var(--ds-text-section,.8125rem)": 4,
+        "var(--ds-text-body,1rem)": 1,
+        "var(--ds-text-subhead,.875rem)": 3,
+        "var(--ds-text-subhead, .875rem)": 2,
+        ".8125rem": 1
+      },
+      "z-index": {
+        "9999": 1
+      }
+    }
+  },
+  "important": {
+    "src/App.css": {
+      "overscroll-behavior": {
+        "none": 1
+      },
+      "padding-left": {
+        "env(safe-area-inset-left)": 2
+      },
+      "padding-right": {
+        "env(safe-area-inset-right)": 2
+      },
+      "height": {
+        "calc(env(safe-area-inset-bottom) + 96px)": 1
+      }
+    },
+    "src/compact-controls.css": {
+      "outline": {
+        "none": 1
+      },
+      "--tw-ring-color": {
+        "transparent": 1
+      },
+      "--tw-ring-offset-color": {
+        "transparent": 1
+      }
+    },
+    "src/components/ArticleView/ArticleView.css": {
+      "background-color": {
+        "var(--shiki-dark-bg)": 1
+      },
+      "color": {
+        "var(--shiki-dark)": 1
+      },
+      "display": {
+        "none": 1
+      },
+      "transform": {
+        "none": 1
+      },
+      "opacity": {
+        "0": 1
+      }
+    },
+    "src/components/ArticleView/components/Iframe.css": {
+      "margin": {
+        "0": 1
+      }
+    },
+    "src/components/Settings/settings.css": {
+      "inline-size": {
+        "16px": 1
+      },
+      "block-size": {
+        "16px": 1
+      },
+      "margin": {
+        "0": 2
+      },
+      "margin-inline-start": {
+        "2px": 1
+      }
+    },
+    "src/design/components.css": {
+      "padding-inline": {
+        "var(--ds-space-md)": 1
+      },
+      "padding-block": {
+        "6px": 1
+      },
+      "transition-duration": {
+        "var(--ds-dur-spatial)": 1
+      },
+      "transition-timing-function": {
+        "var(--ds-ease-spatial)": 1
+      }
+    },
+    "src/design/glass-buttons.css": {
+      "scale": {
+        "1": 2
+      },
+      "transition-duration": {
+        "0s": 2
+      }
+    },
+    "src/design/ios27.css": {
+      "margin-inline-start": {
+        "0": 1,
+        "2px": 1
+      },
+      "background": {
+        "var(--surface)": 1
+      },
+      "margin": {
+        "0": 1
+      }
+    },
+    "src/design/performance.css": {
+      "-webkit-backdrop-filter": {
+        "none": 1
+      },
+      "backdrop-filter": {
+        "none": 1
+      },
+      "will-change": {
+        "auto": 1
+      },
+      "background": {
+        "var(--surface, var(--background))": 1,
+        "var(--nf-btn-glass)": 1,
+        "var(--nf-sheet-bg, var(--surface))": 1,
+        "rgb(0 0 0 / 0.36)": 1,
+        "rgb(28 28 30 / 0.88)": 1
+      },
+      "box-shadow": {
+        "inset 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.24))": 1,
+        "inset 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.22))": 1,
+        "0 2px 10px rgb(0 0 0 / 0.16), 0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.22))": 1,
+        "0 0 0 1px var(--ds-hairline, rgb(120 120 128 / 0.28))": 1
+      },
+      "transition": {
+        "none": 1
+      },
+      "transition-duration": {
+        "0ms": 1
+      },
+      "animation-duration": {
+        "0ms": 1
+      },
+      "animation-delay": {
+        "0ms": 1
+      },
+      "scroll-behavior": {
+        "auto": 1
+      }
+    },
+    "src/design/reader.css": {
+      "background": {
+        "var(--surface)": 1,
+        "color-mix(in srgb, var(--accent) 14%, transparent)": 1,
+        "var(--accent)": 1
+      },
+      "display": {
+        "none": 2
+      },
+      "transition": {
+        "none": 1
+      },
+      "color": {
+        "var(--accent)": 1
+      },
+      "block-size": {
+        "3px": 1,
+        "12px": 1
+      },
+      "inline-size": {
+        "12px": 1
+      },
+      "box-shadow": {
+        "0 0 0 3px var(--ds-raised)": 1
+      }
+    },
+    "src/design/sidebar-icons.css": {
+      "animation": {
+        "none": 2
+      },
+      "animation-play-state": {
+        "paused": 1
+      }
+    },
+    "src/design/views.css": {
+      "background": {
+        "transparent": 1
+      },
+      "border-radius": {
+        "var(--ds-radius-card)": 1
+      }
+    },
+    "src/reading/typography.css": {
+      "display": {
+        "block": 2
+      },
+      "margin-block": {
+        "0": 1,
+        "1.35em .58em": 1,
+        ".28em": 1,
+        "0 1.08em": 1,
+        ".18em": 1,
+        ".32em": 2,
+        ".38em": 1,
+        "1.45em": 1,
+        "1.25em": 1
+      },
+      "margin-block-start": {
+        "0": 1,
+        ".12em": 1,
+        "1.5em": 1,
+        ".2em": 1
+      },
+      "margin-block-end": {
+        "0": 1,
+        ".62em": 1
+      },
+      "margin": {
+        "1.3em 0": 1
+      },
+      "margin-inline": {
+        "0": 1
+      }
+    },
+    "src/toolbox/board/board.css": {
+      "display": {
+        "none": 1
+      }
+    },
+    "src/toolbox/fulltext-adapter/fulltext-adapter.css": {
+      "color": {
+        "var(--ds-tone-danger-fg,var(--danger))": 1
+      }
+    },
+    "src/toolbox/title-filter/title-filter.css": {
+      "flex": {
+        "none": 1
+      },
+      "min-width": {
+        "48px": 1
+      },
+      "width": {
+        "48px": 1
+      },
+      "height": {
+        "48px": 1
+      }
+    }
+  }
+}

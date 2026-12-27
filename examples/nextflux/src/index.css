@@ -1,4 +1,8 @@
+@import "./design/layers.css";
 @import "tailwindcss";
+/* HeroUI owns its own @layer theme/base/components/utilities and uses
+   @utility, which Tailwind requires at the top level. Its layers are ordered
+   by the statement above, so design tokens still follow its theme layer. */
 @import "./design/heroui.css";
 @import "./design/tokens.css";
 @import "./design/components.css";
