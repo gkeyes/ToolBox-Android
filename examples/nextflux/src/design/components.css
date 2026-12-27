@@ -50,16 +50,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* GroupCard: rows are separated by height and inset, never by divider lines. */
-  .ds-group-card {
-    background: var(--ds-card);
-    border-radius: var(--ds-radius-card);
-    overflow: hidden;
-    corner-shape: squircle;
-  }
-  .ds-group-card > :is(hr, [role="separator"], [data-slot="separator"], .separator) { display: none; }
-  .ds-raised .ds-group-card,
-  .nextflux-modal-surface .ds-group-card { background: color-mix(in srgb, var(--ds-on-surface) 4%, var(--ds-raised)); }
 
   /* Row: ≥56px, leading 36px tonal icon, title / subtitle, trailing value. */
   .ds-row {
@@ -406,28 +396,4 @@ html[data-reduce-motion="true"] {
 }
 html[data-reduce-motion="true"] :is(.ds-stagger > *, .ds-stagger-item) { animation: none; }
 
-/* Toasts (sonner): raised surface, 16px radius, hairline instead of a heavy
-   shadow, semantic icon colours. Sonner animates transform/opacity only. */
-html [data-sonner-toaster][data-sonner-theme],
-html [data-sonner-toaster][data-theme] {
-  --normal-bg: var(--ds-raised);
-  --normal-border: var(--ds-hairline);
-  --normal-text: var(--ds-text-primary);
-  --border-radius: var(--ds-radius-row);
-  font-family: inherit;
-}
-html [data-sonner-toaster] [data-sonner-toast].nextflux-toast {
-  padding: 14px 16px;
-  gap: 10px;
-  border-radius: var(--ds-radius-row);
-  box-shadow: var(--overlay-shadow);
-  font-size: var(--ds-text-subhead);
-  font-variant-numeric: tabular-nums;
-}
-.nextflux-toast-title { color: var(--ds-text-primary); font-weight: 500; }
-.nextflux-toast-description { color: var(--ds-text-secondary); }
-.nextflux-toast-icon-success { color: var(--ds-tone-success-fg); }
-.nextflux-toast-icon-info { color: var(--ds-tone-info-fg); }
-.nextflux-toast-icon-warning { color: var(--ds-tone-warning-fg); }
-.nextflux-toast-icon-danger { color: var(--ds-tone-danger-fg); }
 }

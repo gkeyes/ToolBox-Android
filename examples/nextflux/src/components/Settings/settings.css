@@ -5,49 +5,7 @@
  * Only transform / opacity / colour animate; geometry never transitions.
  */
 
-:root {
-  /* Local: extra icon-tile hues beyond the five semantic tones (DS has none for these). */
-  --nf-tile-purple: #7C4DDB;
-  --nf-tile-pink: #C2307A;
-  --nf-tile-cyan: #0E7C8C;
-}
-.dark {
-  --nf-tile-purple: #C3A6FF;
-  --nf-tile-pink: #F49AC8;
-  --nf-tile-cyan: #7FD6E2;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme]) {
-    --nf-tile-purple: #C3A6FF;
-    --nf-tile-pink: #F49AC8;
-    --nf-tile-cyan: #7FD6E2;
-  }
-}
-
 @layer components {
-  /* ---------- Icon tile: 28px, radius 7, tonal (dense) ---------- */
-  .nf-tile {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    inline-size: 28px;
-    block-size: 28px;
-    border-radius: 7px;
-    corner-shape: squircle;
-    background: var(--ds-tone-neutral-bg);
-    color: var(--ds-tone-neutral-fg);
-    transition: background-color var(--ds-dur-effects) var(--ds-ease-effects), color var(--ds-dur-effects) var(--ds-ease-effects);
-  }
-  .nf-tile svg { inline-size: 16px; block-size: 16px; flex: none; }
-  .nf-tile[data-tone="accent"] { background: var(--ds-accent-tonal); color: var(--ds-accent); }
-  .nf-tile[data-tone="info"] { background: var(--ds-tone-info-bg); color: var(--ds-tone-info-fg); }
-  .nf-tile[data-tone="success"] { background: var(--ds-tone-success-bg); color: var(--ds-tone-success-fg); }
-  .nf-tile[data-tone="warning"] { background: var(--ds-tone-warning-bg); color: var(--ds-tone-warning-fg); }
-  .nf-tile[data-tone="danger"] { background: var(--ds-tone-danger-bg); color: var(--ds-tone-danger-fg); }
-  .nf-tile[data-tone="purple"] { background: color-mix(in srgb, var(--nf-tile-purple) 14%, transparent); color: var(--nf-tile-purple); }
-  .nf-tile[data-tone="pink"] { background: color-mix(in srgb, var(--nf-tile-pink) 14%, transparent); color: var(--nf-tile-pink); }
-  .nf-tile[data-tone="cyan"] { background: color-mix(in srgb, var(--nf-tile-cyan) 14%, transparent); color: var(--nf-tile-cyan); }
 
   /* ---------- Screen stack ---------- */
   .nf-set-stack {
@@ -100,122 +58,6 @@
   }
   .nf-collapse-hairline[data-collapsed="true"] { opacity: 1; }
 
-  /* ---------- SectionHeader + GroupCard ---------- */
-  .nf-set-group { display: flex; flex-direction: column; min-inline-size: 0; container-type: inline-size; }
-  .nf-set-group > .ds-section-header { margin: 0; }
-  .nf-set-group > .ds-group-card { display: flex; flex-direction: column; }
-  .nf-set-group > .ds-group-card > * + * { box-shadow: inset 0 0.5px 0 var(--ds-hairline); }
-  .nf-set-footnote {
-    margin: 0;
-    padding: 6px var(--ds-space-md) 0;
-    font-size: var(--ds-text-caption);
-    line-height: 1.45;
-    color: var(--ds-text-secondary);
-  }
-
-  /* ---------- Row: ≥44px, tile + title/subtitle + trailing ---------- */
-  .nf-set-row {
-    position: relative;
-    isolation: isolate;
-    display: flex;
-    align-items: center;
-    gap: var(--ds-space-sm);
-    inline-size: 100%;
-    min-block-size: var(--ds-row-min);
-    padding: 7px var(--ds-space-md);
-    border: 0;
-    border-radius: 0;
-    background: transparent;
-    color: var(--ds-text-primary);
-    font: inherit;
-    font-weight: 400;
-    text-align: start;
-    white-space: normal;
-    text-decoration: none;
-    -webkit-tap-highlight-color: transparent;
-  }
-  .nf-set-row-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-inline-size: 0; }
-  .nf-set-row-title { font-size: var(--ds-text-body); line-height: 1.35; color: var(--ds-text-primary); overflow-wrap: anywhere; }
-  .nf-set-row-sub { font-size: var(--ds-text-caption); line-height: 1.4; color: var(--ds-text-secondary); overflow-wrap: anywhere; }
-  .nf-set-row-value {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    gap: var(--ds-space-xxs);
-    max-inline-size: 50%;
-    font-size: var(--ds-text-body);
-    color: var(--ds-text-secondary);
-    font-variant-numeric: tabular-nums;
-  }
-  .nf-set-row-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .nf-set-row-chevron { flex: none; inline-size: 16px !important; block-size: 16px !important; margin: 0 !important; color: var(--ds-text-tertiary); }
-  .nf-set-row-foot {
-    padding: 0 var(--ds-space-md) var(--ds-space-xs) calc(var(--ds-space-md) + 28px + var(--ds-space-sm));
-    font-size: var(--ds-text-caption);
-    line-height: 1.45;
-    color: var(--ds-text-secondary);
-  }
-  .nf-set-row-foot:empty { display: none; }
-  .nf-set-row[data-static="true"] { cursor: default; }
-
-  /* HeroUI Button used as a full-width row trigger: undo the pill geometry and
-     use the row press scale (0.985) instead of the button scale. */
-  .button.nf-set-row {
-    inline-size: 100%;
-    block-size: auto;
-    min-block-size: var(--ds-row-min);
-    justify-content: flex-start;
-    gap: var(--ds-space-sm);
-    padding: 7px var(--ds-space-md);
-    font-size: inherit;
-    font-weight: 400;
-    white-space: normal;
-    --button-bg: transparent;
-    --button-bg-hover: transparent;
-    --button-bg-pressed: transparent;
-    --button-fg: var(--ds-text-primary);
-  }
-  .button.nf-set-row:active,
-  .button.nf-set-row[data-pressed="true"] { transform: scale(var(--ds-press-scale-row)); }
-  /* Beats the shared .button radius override (0,4,0) so rows stay square inside the card. */
-  .button.nf-set-row:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button) { border-radius: 0; }
-  .button.nf-set-row .nf-tile svg { inline-size: 18px; block-size: 18px; margin: 0; }
-  .button.nf-set-row .nf-set-row-chevron { inline-size: 16px; block-size: 16px; margin: 0; }
-
-  /* Interactive rows: press scale + state layer. */
-  .nf-set-row.is-pressable {
-    cursor: var(--cursor-interactive, pointer);
-    transition: transform var(--ds-dur-press-release) var(--ds-ease-press-release);
-  }
-  .nf-set-row.is-pressable::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    background: var(--ds-state-layer);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--ds-dur-effects) var(--ds-ease-effects);
-  }
-  /* The card's overflow clip doesn't reach a pressed (scaled) row's state layer,
-     so the end rows round their own layer to the card's corners. */
-  .ds-group-card > .nf-set-row.is-pressable:is(:first-child, :last-child)::after { corner-shape: squircle; }
-  .ds-group-card > .nf-set-row.is-pressable:first-child::after { border-start-start-radius: var(--nf-card-radius, 26px); border-start-end-radius: var(--nf-card-radius, 26px); }
-  .ds-group-card > .nf-set-row.is-pressable:last-child::after { border-end-start-radius: var(--nf-card-radius, 26px); border-end-end-radius: var(--nf-card-radius, 26px); }
-  .nf-set-row.is-pressable:active:not([data-disabled="true"]):not([aria-disabled="true"]),
-  .nf-set-row.is-pressable[data-pressed="true"] {
-    transform: scale(var(--ds-press-scale-row));
-    transition-duration: var(--ds-dur-press-in);
-    transition-timing-function: var(--ds-ease-press-in);
-  }
-  .nf-set-row.is-pressable:active::after,
-  .nf-set-row.is-pressable[data-pressed="true"]::after { opacity: 1; transition-duration: 80ms; transition-timing-function: linear; }
-  @media (hover: hover) {
-    .nf-set-row.is-pressable:hover::after { opacity: 0.6; }
-  }
-  .nf-set-row:focus-visible,
-  .nf-set-row[data-focus-visible="true"] { outline: 2px solid var(--ds-accent); outline-offset: -2px; }
-  .nf-set-row[data-disabled="true"] { opacity: 0.5; cursor: default; }
 
   /* ---------- Segmented control (sliding indicator on the spatial spring) ---------- */
   .nf-segmented { flex: none; }
@@ -311,12 +153,6 @@
   .nf-field .description { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); }
   .nf-field .field-error { font-size: var(--ds-text-caption); color: var(--ds-tone-danger-fg); padding-inline: 2px; }
 
-  /* ---------- Settings navigation (sheet menu + desktop rail) ---------- */
-  .nf-set-nav { display: flex; flex-direction: column; gap: var(--ds-space-xxs); padding: var(--ds-space-xs); }
-  .nf-set-nav .nf-set-row { border-radius: var(--ds-radius-row); min-block-size: 40px; padding-inline: var(--ds-space-sm); }
-  .nf-set-nav .nf-set-row.is-pressable::after { border-radius: inherit; }
-  .nf-set-nav .nf-set-row[data-active="true"] { background: var(--ds-accent-tonal); color: var(--ds-accent); }
-  .nf-set-nav .nf-set-row[data-active="true"] .nf-set-row-title { color: var(--ds-accent); font-weight: 600; }
   .nf-set-rail { display: flex; flex-direction: column; inline-size: 15rem; flex: none; background: var(--ds-page); }
   .nf-set-rail-title { padding: var(--ds-space-lg) var(--ds-space-md) var(--ds-space-xs) calc(var(--ds-space-md) + var(--ds-space-xs)); font-size: var(--ds-text-title); line-height: 1.3; font-weight: 600; color: var(--ds-text-primary); }
   .nf-set-pane { display: flex; flex: 1 1 auto; flex-direction: column; min-inline-size: 0; background: var(--ds-raised); }
@@ -442,15 +278,6 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 .nf-ai-caption { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); margin: 0; }
 
-/* Preserve the full row hit area; only the command has a tinted face. */
-.button.nf-set-row.nf-set-action {
-  --action-inset: 6px 10px;
-  gap: 6px;
-  padding-inline: 20px;
-  font-size: var(--ds-text-body);
-}
-.button.nf-set-row.nf-set-action::before { border-radius: var(--ds-radius-button); }
-.button.nf-set-row.nf-set-action::after { content: none; }
 
 /* Keep the same insets in sheets and panes, even with long values or large type. */
 .settings-content .nf-set-group :is(.nf-field, .input, .textarea, .nf-set-row) {
@@ -483,7 +310,7 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
   align-items: center;
   padding-inline-end: var(--ds-space-md);
 }
-.nf-ai-profiles .button.nf-set-row {
+.nf-ai-profiles .nf-set-row {
   flex: 1 1 0;
   flex-wrap: wrap;
   gap: 2px;
@@ -491,7 +318,7 @@ html[data-reduce-motion="true"] .nf-auth-banner { animation: none; }
 }
 .nf-ai-profiles .nf-set-row-text { flex-basis: 100%; }
 .nf-ai-profiles .nf-set-row-title { color: var(--ds-text-secondary); font-size: var(--ds-text-caption); }
-.settings-content .nf-set-group .nf-ai-profiles .button.nf-set-row > .nf-set-row-value {
+.settings-content .nf-set-group .nf-ai-profiles .nf-set-row > .nf-set-row-value {
   inline-size: 100%;
   max-inline-size: 100%;
   justify-content: flex-start;
@@ -577,7 +404,7 @@ html[data-reduce-motion="true"] :is(.t-settings-slide .t-page, .nf-collapse-titl
 
 /* Give portalled pickers their final width before React Aria measures them.
    Keep the anchor still while pressed; the row's state layer gives feedback. */
-html .nf-set-row.button[aria-haspopup="menu"] { transform: none; scale: none; }
+html .nf-set-row[aria-haspopup="menu"] { transform: none; scale: none; }
 html .dropdown__popover.nf-set-menu {
   inline-size: min(26rem, calc(100vw - 32px), max(16rem, var(--trigger-width, 21rem)));
   max-inline-size: none;
