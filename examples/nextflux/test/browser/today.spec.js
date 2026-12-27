@@ -30,7 +30,7 @@ const toolbar = page => page.locator(".nf-today-toolbar");
 const group = page => page.locator(".nf-today-toggle");
 const readGroup = page => page.locator(".nf-today-read");
 const readAll = page => page.locator('.article-list-actions [aria-label^="今日全部"]');
-const tab = (page, name) => page.locator(`.article-list-scoped-tabs [data-key="${name}"]`);
+const tab = (page, name) => page.locator(`.article-list-inline-tabs [data-key="${name}"]`);
 const dialog = page => page.getByRole("alertdialog");
 const requests = page => page.evaluate(() => window.mockDay.calls);
 const writes = page => page.evaluate(() => window.mockDay.writes);

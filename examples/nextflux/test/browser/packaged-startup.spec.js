@@ -723,7 +723,7 @@ test("packed production bundle migrates v3 cache into native storage.records, op
   });
   await page.goto(PACKED_URL);
   await expect(page).toHaveURL(/#\/today$/);
-  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('.article-list-inline-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-today-counts")).toContainText("3 篇未读");
   await expect(page.locator('[data-article-id="1"]')).toBeVisible();
   await expect(page.locator('[data-article-id="4"]')).toHaveCount(0);
@@ -749,10 +749,10 @@ test("packed production bundle migrates v3 cache into native storage.records, op
 
   await page.goto(PACKED_URL);
   await expect(page).toHaveURL(/#\/today$/);
-  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('.article-list-inline-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
   await expect(page.locator(".nf-today-counts")).toContainText("2 篇未读");
   await expect(page.locator('[data-article-id="4"]')).toHaveCount(0);
-  await page.locator('.article-list-scoped-tabs [data-key="all"]').click();
+  await page.locator('.article-list-inline-tabs [data-key="all"]').click();
   await expect(page.locator('[data-article-id="4"]')).toBeVisible();
   await page.locator('[data-article-id="2"]').click();
   await expect(page.locator(".article-scroll-area .article-body")).toContainText("原生索引正文内容 2");

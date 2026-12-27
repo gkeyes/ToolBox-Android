@@ -102,11 +102,12 @@ test("returning to login and direct Today links start on unread", async ({ page 
   await page.evaluate(async () => (await import("/src/stores/articlesStore.js")).filter.set("all"));
   await page.evaluate(() => { location.hash = "#/login"; });
   await expect(page).toHaveURL(/#\/today$/);
-  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('.article-list-inline-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
 
   await page.goto(`${PRODUCTION_URL}#/today`);
   await expect(page).toHaveURL(/#\/today$/);
-  await expect(page.locator('.article-list-scoped-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator('.article-list-inline-tabs [data-key="unread"]')).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".article-list-scoped-tabs")).toHaveCount(0);
 });
 
 for (const contextWindow of ["auto", "1000000"]) {

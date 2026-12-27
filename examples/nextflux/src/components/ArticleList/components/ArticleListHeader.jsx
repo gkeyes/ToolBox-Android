@@ -89,10 +89,11 @@ function useTabsFit(ref, deps) {
   }, deps);
 }
 
-// Reader layout. In the smart views (no feed/category) the tabs ARE the
-// title: one row — sidebar, 收藏 / 未读 N / 全部, actions. Inside a feed or
-// category, its name gets a compact row and the tabs sit below it. The count
-// appears only beside the active tab. Sync progress/errors show as a caption.
+// Reader layout. In the smart views — Today and the no-feed/category views —
+// the tabs ARE the title: one row of sidebar, 收藏 / 未读 N / 全部, actions.
+// Inside a feed or category, its name gets a compact row and the tabs sit
+// below it. The count appears only beside the active tab. Sync progress/errors
+// show as a caption.
 export default function ArticleListHeader({ collapsed = false, today = null }) {
   const { pathname } = useLocation();
   const onToday = Boolean(today) || pathname === "/today" || pathname.startsWith("/today/");
@@ -104,7 +105,11 @@ export default function ArticleListHeader({ collapsed = false, today = null }) {
   const progress = useStore(syncProgress);
   const syncError = useStore(error);
   const { t, i18n } = useTranslation();
-  const scoped = Boolean(onToday || feedId || categoryId);
+  // Today is a smart view like 全部/未读: showing its title above a second row
+  // of the same three filters made the top chrome differ by route and cost a
+  // whole row on phones. Keep 今日 as the accessible heading but share the
+  // inline filter row with the other smart views.
+  const scoped = Boolean(feedId || categoryId);
   const filterTitle = activeFilter === "starred" || activeFilter === "unread" ? activeFilter : "all";
   const title = onToday ? t("today.title") : scoped
     ? (feedId ? feedList : categoryList).find((item) => item.id === parseInt(feedId || categoryId))?.title || ""
