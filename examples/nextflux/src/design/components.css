@@ -326,11 +326,6 @@
     transition-timing-function: var(--ds-ease-spatial) !important;
   }
 
-  .switch__control, .switch__thumb {
-    transition-duration: var(--ds-dur-spatial);
-    transition-timing-function: var(--ds-ease-spatial);
-  }
-
   /* Popovers / menus: raised surface, no glassy gradient, 16px radius. */
   .dropdown__popover, .popover, .select__popover {
     border-radius: var(--ds-radius-row);

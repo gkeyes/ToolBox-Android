@@ -68,6 +68,18 @@ export function cssFiles(root = PROJECT_ROOT) {
 export const posix = (path) => path.split(sep).join("/");
 export const normalizeValue = (value) => String(value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 const cleanSelector = (selector) => selector.replace(/\/\*[\s\S]*?\*\//g, "");
+// A class inside :not() is an exclusion, not an owner of the rule. Remove it
+// so component files can say `.switch:not(.nf-set-row)` without claiming the
+// shared row class.
+function ownedSelector(selector) {
+  let result = cleanSelector(selector);
+  let previous;
+  do {
+    previous = result;
+    result = result.replace(/:not\((?:[^()]|\([^()]*\))*\)/g, "");
+  } while (result !== previous);
+  return result;
+}
 
 function hasNamedColor(value) {
   const cleaned = value.replace(/url\([^)]*\)/gi, " ");
@@ -117,7 +129,7 @@ export function analyze() {
       const parent = rule.parent;
       if (parent?.type === "atrule" && /keyframes$/i.test(parent.name)) return;
       for (const selector of rule.selectors) {
-        for (const match of cleanSelector(selector).matchAll(/\.(-?[_a-zA-Z][_a-zA-Z0-9-]*)/g)) {
+        for (const match of ownedSelector(selector).matchAll(/\.(-?[_a-zA-Z][_a-zA-Z0-9-]*)/g)) {
           if (!duplicates.has(match[1])) duplicates.set(match[1], new Set());
           duplicates.get(match[1]).add(file);
         }

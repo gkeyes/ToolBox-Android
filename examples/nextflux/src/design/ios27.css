@@ -527,45 +527,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
 .ds-icon-badge.ds-tone-neutral,
 .nf-tile[data-tone="neutral"] { background: linear-gradient(160deg, #A1A1A8, #6E6E76); color: #FFFFFF; }
 
-/* ---------------------------------------------------------------- switches */
-/* iOS 26 switch: 64×28 capsule track, 40×24 knob, green when on. These
-   variables are the only switch geometry; nothing else may redefine them. */
-:root { --nf-switch-w: 64px; --nf-switch-h: 28px; --nf-switch-thumb: 24px; --nf-switch-knob-w: 40px; }
-.switch .switch__control,
-.nf-switch.switch__control {
-  inline-size: var(--nf-switch-w);
-  block-size: var(--nf-switch-h);
-  border-radius: 999px;
-  background-color: rgb(120 120 128 / 0.2);
-  /* A faint inner shade so the off track reads as a recessed groove. */
-  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
-}
-.dark .switch .switch__control,
-[data-theme="dark"] .switch .switch__control { background-color: rgb(120 120 128 / 0.36); }
-.switch[data-selected="true"] .switch__control,
-.switch[aria-checked="true"] .switch__control,
-.switch[data-selected="true"] .nf-switch.switch__control { background-color: #34C759; }
-.dark .switch[data-selected="true"] .switch__control,
-[data-theme="dark"] .switch[data-selected="true"] .switch__control { background-color: #30D158; }
-.switch .switch__thumb,
-.nf-switch .switch__thumb {
-  inline-size: var(--nf-switch-knob-w);
-  block-size: var(--nf-switch-thumb);
-  margin: 0 !important;
-  margin-inline-start: 2px !important;
-  border-radius: 999px;
-  background: #FFFFFF;
-  /* Raised knob: a tight contact shadow plus a soft spread, as on iOS. */
-  box-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16), 0 0 0 0.5px rgb(0 0 0 / 0.04);
-  transform: translate3d(0, 0, 0);
-}
-.switch[data-selected="true"] .switch__thumb,
-.switch[aria-checked="true"] .switch__thumb,
-.switch[data-selected="true"] .nf-switch .switch__thumb {
-  background: #FFFFFF;
-  transform: translate3d(calc(var(--nf-switch-w) - var(--nf-switch-knob-w) - 4px), 0, 0);
-}
-
 /* ---------------------------------------------------------------- grouped settings */
 .ds-group-card,
 .nf-set-group > .ds-group-card {

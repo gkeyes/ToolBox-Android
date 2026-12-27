@@ -439,6 +439,19 @@ test("article context menu", async ({ page }) => {
       await setFrame(page, viewport, theme);
       await collapseDesktopSidebar(page, viewport);
       const card = page.locator('[data-article-id="9102"]');
+      // The list can keep a small scroll offset across the preceding viewport
+      // and theme switches; the lifted card copy and menu follow it, so pin
+      // the list to the top before opening the menu.
+      await page.evaluate(() => {
+        const target = document.querySelector('[data-article-id="9102"]');
+        for (let el = target?.parentElement; el; el = el.parentElement) {
+          if (el.scrollHeight > el.clientHeight + 1) {
+            el.scrollTop = 0;
+            break;
+          }
+        }
+      });
+      await waitForStable(card);
       await card.click({ button: "right" });
       const menu = page.locator(".nextflux-context-menu");
       await expect(menu).toBeVisible();

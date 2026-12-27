@@ -152,22 +152,6 @@
 .tabs__list:not(.article-list-tabs .tabs__list):has(.tabs__tab[aria-selected="true"]:is(:active, [data-pressed="true"], [data-nf-pressed="true"])) .tabs__indicator {
   scale: 1.1;
 }
-/* The switch knob turns into a clear glass lens while it is held. */
-.switch .switch__thumb,
-.nf-switch .switch__thumb {
-  transition: scale var(--nf-press-out), background-color 160ms ease-out, box-shadow 160ms ease-out, transform var(--ds-dur-spatial, 300ms) var(--ds-ease-spatial, ease);
-}
-.switch:not([data-disabled="true"], [aria-disabled="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) .switch__thumb,
-.switch:not([data-disabled="true"], [aria-disabled="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) .nf-switch .switch__thumb {
-  scale: 1.18 1.12;
-  background: rgb(255 255 255 / 0.45);
-  -webkit-backdrop-filter: blur(2px) saturate(180%) brightness(1.1);
-  backdrop-filter: blur(2px) saturate(180%) brightness(1.1);
-  box-shadow: inset 0 1px 1px rgb(255 255 255 / 0.95), inset 0 -1px 1px rgb(255 255 255 / 0.5),
-    inset 0 0 0 0.5px rgb(255 255 255 / 0.7), 0 4px 12px rgb(0 0 0 / 0.16);
-  transition: scale var(--nf-press-in), background-color 80ms linear, box-shadow 80ms linear, transform var(--ds-dur-spatial, 300ms) var(--ds-ease-spatial, ease);
-}
-
 /* ---------------------------------------------------------------- fallbacks */
 @media (prefers-reduced-transparency: reduce) {
   .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row) {
@@ -183,28 +167,19 @@
   .nf-segmented .tabs__indicator { background: #FFFFFF; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .dark :is(.article-list-tabs, .article-list-inline-tabs, .nf-segmented) .tabs__indicator,
   [data-theme="dark"] :is(.article-list-tabs, .article-list-inline-tabs, .nf-segmented) .tabs__indicator { background: #636366; }
-  .switch:not([data-disabled="true"], [aria-disabled="true"]):is(:active, [data-pressed="true"], [data-nf-pressed="true"]) .switch__thumb {
-    background: #FFFFFF;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
   .tabs__list .tabs__indicator,
-  .tabs__tab,
-  .switch .switch__thumb { scale: 1 !important; }
+  .tabs__tab { scale: 1 !important; }
 }
 html[data-reduce-motion="true"] .button:not(.nf-set-row):is(:active, [data-pressed="true"], [data-nf-pressed="true"]),
 html[data-reduce-motion="true"] .tabs__list .tabs__indicator,
-html[data-reduce-motion="true"] .tabs__tab,
-html[data-reduce-motion="true"] .switch .switch__thumb { scale: 1 !important; }
+html[data-reduce-motion="true"] .tabs__tab { scale: 1 !important; }
 /* Reduced motion snaps every press effect, not only the size. */
 @media (prefers-reduced-motion: reduce) {
   .button:not(.nf-set-row),
-  .button:not(.nf-set-row)::before,
-  .switch .switch__thumb { transition-duration: 0s !important; }
+  .button:not(.nf-set-row)::before { transition-duration: 0s !important; }
 }
 html[data-reduce-motion="true"] .button:not(.nf-set-row),
-html[data-reduce-motion="true"] .button:not(.nf-set-row)::before,
-html[data-reduce-motion="true"] .switch .switch__thumb { transition-duration: 0s !important; }
+html[data-reduce-motion="true"] .button:not(.nf-set-row)::before { transition-duration: 0s !important; }

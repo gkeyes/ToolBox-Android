@@ -11,4 +11,4 @@
      ios27, glass-buttons, lens-host, panel-glass, inline-actions,
      performance, then the unlayered tail of index.css.
    P2/P3 move each rule into its component layer and delete `legacy`. */
-@layer reset, theme, vendor, tokens, base, components, views, utilities, legacy;
+@layer reset, theme, vendor, tokens, base, components, views, utilities, legacy, ds-components;

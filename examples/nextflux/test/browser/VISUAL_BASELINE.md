@@ -147,3 +147,26 @@ normal `npx playwright test` run includes it.
 
 The baseline is Chromium/Linux-specific (`-linux.png` suffix). Generating on
 another platform creates a separate set of files.
+
+## P2 change log
+
+P2 converges one component into `src/design/components/<name>.css` at a time
+and regenerates the baseline after each component, so every changed snapshot
+has a spec-backed reason.
+
+### switch (3.10)
+
+- Track: 64×28, off `--ds-switch-off` (`rgb(120 120 128 / .36)` in dark),
+  on `var(--success)` (`#34C759` / `#30D158`) instead of the accent colour.
+- Knob: 40×24, radius full, white; travel `64 − 40 − 4 = 20px`.
+- Hit area: 64×48 via the root switch row/control; standalone press scales
+  the knob (`--ds-press-scale`), the old glass/brighten/grow press is gone.
+- New snapshots: `settings-appearance`, `settings-general`,
+  `settings-readability`, `settings-speech` (all viewports/themes with
+  switches) and `sidebar` (background-sync and hidden-feeds switches). The
+  other settings tabs have no switch and are unchanged.
+
+The `article-menu` spec now resets the list scroll to the top before opening
+the context menu: the lifted card copy follows the list scroll, so the
+baseline had been nondeterministic across viewport switches. No visual change
+is intended by that fix.

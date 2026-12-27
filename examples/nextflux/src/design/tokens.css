@@ -98,6 +98,7 @@
   --ds-dur-page: 480ms;
   --ds-dur-sheet: 440ms;
   --ds-dur-dialog: 380ms;
+  --ds-dur-none: 0s;
 
   /* P1 canonical scale. Existing components keep their old aliases until
      P2/P3 switch them, so adding these values does not change the UI yet. */
@@ -125,6 +126,14 @@
   --ds-primary-button: 50px;
   --ds-dock-height: 60px;
   --ds-row-pad-block: 10px;
+  --ds-switch-w: 64px;
+  --ds-switch-h: 28px;
+  --ds-switch-thumb: 24px;
+  --ds-switch-knob-w: 40px;
+  --ds-switch-knob: #FFFFFF;
+  --ds-switch-track-shadow: inset 0 1px 2px rgb(0 0 0 / 0.08);
+  --ds-switch-knob-shadow: 0 3px 8px rgb(0 0 0 / 0.15), 0 1px 1px rgb(0 0 0 / 0.16),
+    0 0 0 0.5px rgb(0 0 0 / 0.04);
   --ds-disabled-opacity: 0.38;
   --ds-reader-dock-clearance: calc(84px + env(safe-area-inset-bottom, 0px));
   --ds-safe-top: max(env(safe-area-inset-top, 0px), var(--toolbox-safe-area-top, 0px));
