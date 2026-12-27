@@ -34,7 +34,7 @@
   .article-card.is-active::after,
   .article-list-item:has(+ .article-list-item .article-card.is-active) .article-card::after { opacity: 0; }
   .article-card .card-title {
-    font-size: var(--ds-text-headline);
+    font-size: calc(var(--ds-text-headline) * var(--nf-list-scale));
     line-height: 1.35;
     letter-spacing: -0.005em;
   }

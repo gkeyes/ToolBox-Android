@@ -24,9 +24,9 @@
   --ds-space-lg: var(--tbx-lg);
   --ds-space-xl: 32px;
   /* Reader density: content apps show more per screen than settings-style apps. */
-  --ds-row-min: 44px;
+  --ds-row-min: 52px;
   --ds-touch-min: var(--tbx-touchTarget);
-  --ds-topbar: 48px;
+  --ds-topbar: 56px;
 
   /* Radii (continuous corners where supported) */
   --ds-radius-card: var(--tbx-card);
@@ -41,7 +41,7 @@
   --ds-text-large-title: 1.5rem;     /* 24 / Bold */
   --ds-text-collapsed-title: 1.0625rem; /* 17 / SemiBold */
   --ds-text-title: 1.125rem;         /* 18 / SemiBold */
-  --ds-text-headline: 0.9375rem;     /* 15 / SemiBold */
+  --ds-text-headline: 1.0625rem;     /* 17 / SemiBold */
   --ds-text-body: 0.9375rem;         /* 15 */
   --ds-text-subhead: 0.8125rem;      /* 13 */
   --ds-text-section: 0.75rem;        /* 12 / Medium */

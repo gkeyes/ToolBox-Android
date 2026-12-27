@@ -32,7 +32,7 @@
     color: var(--ds-text-primary);
   }
   .ds-title { font-size: var(--ds-text-title); line-height: 1.3; font-weight: 600; color: var(--ds-text-primary); }
-  .ds-headline { font-size: var(--ds-text-headline); line-height: 1.3; font-weight: 600; color: var(--ds-text-primary); }
+  .ds-headline { font-size: var(--ds-text-body); line-height: 1.3; font-weight: 600; color: var(--ds-text-primary); }
   .ds-body { font-size: var(--ds-text-body); line-height: 1.4; color: var(--ds-text-primary); }
   .ds-subhead { font-size: var(--ds-text-subhead); line-height: 1.43; color: var(--ds-text-secondary); }
   .ds-caption { font-size: var(--ds-text-caption); line-height: 1.33; color: var(--ds-text-secondary); }
@@ -175,7 +175,7 @@
   .ds-empty-icon > svg { inline-size: 28px; block-size: 28px; }
   .ds-empty-icon.is-accent { background: var(--ds-accent-tonal); color: var(--ds-accent); }
   .ds-empty-icon.is-danger { background: var(--ds-tone-danger-bg); color: var(--ds-tone-danger-fg); }
-  .ds-empty-title { font-size: var(--ds-text-headline); font-weight: 600; line-height: 1.3; color: var(--ds-text-primary); }
+  .ds-empty-title { font-size: var(--ds-text-body); font-weight: 600; line-height: 1.3; color: var(--ds-text-primary); }
   .ds-empty-text { max-inline-size: 22rem; font-size: var(--ds-text-subhead); line-height: 1.45; color: var(--ds-text-secondary); }
   .ds-empty-action { margin-block-start: var(--ds-space-sm); }
 
