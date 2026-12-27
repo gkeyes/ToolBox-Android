@@ -485,6 +485,7 @@ export default {
       articleList: "文章列表",
       imagePreviews: "图片预览",
       listStyle: "文章列表样式",
+      listStyleAuto: "自动",
       listStyleLines: "样式 1 · 细线",
       listStyleCards: "样式 2 · 卡片",
       today: "今天",

@@ -487,6 +487,7 @@ export default {
       articleList: "ARTICLE LIST",
       imagePreviews: "Image previews",
       listStyle: "List style",
+      listStyleAuto: "Auto",
       listStyleLines: "Style 1 · Lines",
       listStyleCards: "Style 2 · Cards",
       today: "Today",

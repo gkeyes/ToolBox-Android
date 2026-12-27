@@ -10,6 +10,8 @@ import CustomModal from "@/components/ui/CustomModal.jsx";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible.jsx";
 import { getArticleById } from "@/db/storage.js";
 import { settingsState } from "@/stores/settingsStore.js";
+import { resolveArticleListStyle } from "@/lib/articleListStyle.mjs";
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import { board, boardReadState, boardStream, canResumeBoard, digest, markBoardAsRead, openBoard, refreshBoard, showBoardReport, showTodayBoard, writeDigest } from "@/toolbox/board/boardStore.js";
 import { generatePendingReport, initializeBoardHistory, markBoardReportSeen, reportHistory, retryPendingReport } from "@/toolbox/board/historyStore.js";
 import { boardArticleIds, digestArticleNumbers, parseDigest } from "@/toolbox/board/board.mjs";
@@ -753,6 +755,7 @@ export default function BoardPage() {
   const history = useStore(reportHistory);
   const foreground = useStore(runtimeForeground);
   const { articleListStyle, aiApiKey, autoBoardEnabled } = useStore(settingsState);
+  const windowClass = useWindowClass();
   const { articleId } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -923,7 +926,7 @@ export default function BoardPage() {
           "nextflux-article-list-page nf-board-page bg-background w-full relative max-w-screen h-dvh flex flex-col",
           articleId && "nextflux-reader-list-pane",
         )}
-        data-list-style={articleListStyle === "cards" ? "cards" : "lines"}
+        data-list-style={resolveArticleListStyle(articleListStyle, windowClass)}
       >
         <div ref={headRef} className="article-list-header-wrap z-10 standalone:pt-safe" data-scoped="true">
           <div className="article-list-header ds-topbar w-full">
