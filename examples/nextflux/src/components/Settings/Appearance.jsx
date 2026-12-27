@@ -175,6 +175,7 @@ export default function Appearance() {
         <SelItem
           {...field("articleListStyle", "settings.appearance.listStyle", LayoutList, "green")}
           options={[
+            { value: "auto", label: t("settings.appearance.listStyleAuto") },
             { value: "lines", label: t("settings.appearance.listStyleLines") },
             { value: "cards", label: t("settings.appearance.listStyleCards") },
           ]}

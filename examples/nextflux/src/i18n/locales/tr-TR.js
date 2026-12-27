@@ -487,6 +487,7 @@ export default {
       articleList: "MAKALE LİSTESİ",
       imagePreviews: "Görüntü önizlemeleri",
       listStyle: "Liste stili",
+      listStyleAuto: "Otomatik",
       listStyleLines: "Stil 1 · Çizgiler",
       listStyleCards: "Stil 2 · Kartlar",
       today: "Bugün",

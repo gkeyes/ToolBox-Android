@@ -1,4 +1,6 @@
 import { selectSettings } from "@/lib/selectSettings.mjs";
+import { resolveArticleListStyle } from "@/lib/articleListStyle.mjs";
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
 import {
@@ -109,6 +111,7 @@ function StandardList() {
 
 function ListLayout({ articles, today = null, backlog = null }) {
   const { showIndicator, floatingSidebar, articleListStyle, listFontScale } = useStore(viewSettings);
+  const windowClass = useWindowClass();
   const virtuosoRef = useRef(null);
   const [headerCollapsed, setHeaderCollapsed] = useState(false);
   return (
@@ -118,7 +121,7 @@ function ListLayout({ articles, today = null, backlog = null }) {
           "nextflux-article-list-page nextflux-reader-list-pane bg-background w-full relative max-w-screen h-dvh flex flex-col",
           floatingSidebar ? "reader:border-r" : "",
         )}
-        data-list-style={articleListStyle === "cards" ? "cards" : "lines"}
+        data-list-style={resolveArticleListStyle(articleListStyle, windowClass)}
         style={{ "--nf-list-scale": Number.isFinite(listFontScale) ? Math.min(1.3, Math.max(0.85, listFontScale)) : 1 }}
       >
         <ArticleListHeader collapsed={headerCollapsed} today={today} />
