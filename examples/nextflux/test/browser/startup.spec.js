@@ -1692,7 +1692,9 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
   });
   for (const style of ["lines", "cards"]) {
     await page.evaluate(async articleListStyle => (await import("/src/stores/settingsStore.js")).updateSettings({ articleListStyle }), style);
-    await expect(page.locator(".nextflux-article-list-page")).toHaveAttribute("data-list-style", style);
+    // This test runs in a 696px medium window, where the "cards" preference
+    // intentionally falls back to the grouped lines list.
+    await expect(page.locator(".nextflux-article-list-page")).toHaveAttribute("data-list-style", "lines");
     for (const theme of ["light", "stone", "leaf", "dark", "nord-dark"]) {
       await page.evaluate(async name => (await import("/src/stores/themeStore.js")).setTheme(name.includes("dark") ? "dark" : "light", name), theme);
       const result = await surfaces();

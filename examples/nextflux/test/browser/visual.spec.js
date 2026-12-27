@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { installNativeBoundary } from "./fixtures/startup-native.js";
+import { resolveArticleListStyle } from "../../src/lib/articleListStyle.mjs";
+import { windowClassForWidth } from "../../src/design/window.mjs";
 import {
   PRODUCTION_URL,
   THEMES,
@@ -126,7 +128,9 @@ async function setArticleStyle(page, style) {
     const { updateSettings } = await import("/src/stores/settingsStore.js");
     await updateSettings({ articleListStyle: value });
   }, style);
-  await expect(page.locator(".nextflux-reader-list-pane")).toHaveAttribute("data-list-style", style);
+  const width = await page.evaluate(() => window.innerWidth);
+  const resolved = resolveArticleListStyle(style, windowClassForWidth(width));
+  await expect(page.locator(".nextflux-reader-list-pane")).toHaveAttribute("data-list-style", resolved);
 }
 
 async function waitForToday(page) {
@@ -250,7 +254,12 @@ for (const style of ["cards", "lines"]) {
       for (const theme of THEMES) {
         await setFrame(page, viewport, theme);
         await collapseDesktopSidebar(page, viewport);
-        await expect(page.locator(".nextflux-reader-list-pane")).toHaveAttribute("data-list-style", style);
+        // The "cards" preference only applies to the compact window class;
+        // medium and expanded always render the grouped lines list.
+        await expect(page.locator(".nextflux-reader-list-pane")).toHaveAttribute(
+          "data-list-style",
+          resolveArticleListStyle(style, windowClassForWidth(viewport.width)),
+        );
         await expect(page.locator('[data-article-id="9102"]')).toBeVisible();
         await settle(page);
         await expect(page).toHaveScreenshot(IMAGE_LIST_SCREENSHOT(`today-${style}`, viewport, theme), SHOT);
