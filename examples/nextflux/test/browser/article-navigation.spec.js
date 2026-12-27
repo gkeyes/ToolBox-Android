@@ -20,7 +20,7 @@ async function openArticle(page) {
   // The first article test can boot while Vite is still transforming the
   // navigation fixture modules; do not turn that cold-start delay into a
   // missing-title failure.
-  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1", { timeout: 20_000 });
+  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1", { timeout: 40_000 });
   await expect(page.locator(".article-scroll-area [data-reading-complete]")).toHaveAttribute("data-reading-complete", "true");
   return errors;
 }

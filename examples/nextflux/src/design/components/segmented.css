@@ -182,13 +182,14 @@
     flex: 1 1 0;
   }
 
-  /* Scrollable overflow (filter capsule past its smallest step): no bar, no shrink. */
-  :is(.article-list-inline-tabs, .article-list-scoped-tabs)[data-scroll="true"] .tabs__list {
+  /* Filter capsule overflow is always reachable by horizontal scroll (the
+     header's fit loop shrinks the labels first); no scrollbar and no shrink. */
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs) .tabs__list {
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }
-  :is(.article-list-inline-tabs, .article-list-scoped-tabs)[data-scroll="true"] .tabs__list::-webkit-scrollbar {
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs) .tabs__list::-webkit-scrollbar {
     display: none;
   }
 
