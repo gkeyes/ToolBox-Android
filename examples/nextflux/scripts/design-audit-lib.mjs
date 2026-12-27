@@ -84,7 +84,9 @@ function ownedSelector(selector) {
 }
 
 function hasNamedColor(value) {
-  const cleaned = value.replace(/url\([^)]*\)/gi, " ");
+  // `var(--ds-tone-purple)` mentions "purple" in a token name, not as a
+  // colour keyword. Strip token references and urls before scanning.
+  const cleaned = value.replace(/var\([^)]*\)/gi, " ").replace(/url\([^)]*\)/gi, " ");
   for (const match of cleaned.matchAll(/[a-zA-Z]+/g)) {
     const word = match[0].toLowerCase();
     if (NAMED_COLORS.has(word) && !COLOR_KEYWORDS.has(word)) return true;
@@ -99,6 +101,11 @@ export function literalViolation(prop, value) {
   if (GUARDED[property]) {
     if (CSS_WIDE.has(normalized)) return null;
     if (property === "z-index" && normalized === "auto") return null;
+    // Component-internal stacking inside an isolation context is explicitly
+    // allowed by the spec (§4.1): only -1..3 stay as raw integers.
+    if (property === "z-index" && /^-?\d+$/.test(normalized) && Number(normalized) >= -3 && Number(normalized) <= 3) return null;
+    // Removing a radius (e.g. a full-width row inside a group) is a reset.
+    if (property === "border-radius" && normalized === "0") return null;
     // Guarded values must be built from --ds-* tokens. calc()/min()/max()/
     // clamp() and private scale multipliers are fine; raw lengths are not.
     const family = GUARDED[property];

@@ -144,6 +144,7 @@
 
   --ds-shadow-flat: none;
   --ds-shadow-raised: 0 4px 14px rgb(0 0 0 / 0.10);
+  --ds-shadow-indicator: 0 1px 3px rgb(0 0 0 / 0.10);
   --ds-sheet-bg: var(--background);
   --ds-star: #F29900;
   --ds-switch-off: rgb(120 120 128 / 0.20);
