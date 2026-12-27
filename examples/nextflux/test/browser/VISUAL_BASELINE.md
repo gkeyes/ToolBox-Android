@@ -47,11 +47,19 @@ tabs). Each test captures its six window/theme combinations.
 
 ## Exact run command
 
+From `examples/nextflux` (or `npm run test:visual`):
+
+```sh
+NEXTFLUX_VISUAL=1 TZ=UTC \
+NEXTFLUX_CHROMIUM=/root/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell \
+npm --prefix test/browser run test:visual
+```
+
 From `examples/nextflux/test/browser` (use the worktree path when working in a
 worktree):
 
 ```sh
-TZ=UTC \
+NEXTFLUX_VISUAL=1 TZ=UTC \
 NEXTFLUX_CHROMIUM=/root/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell \
 npx playwright test visual.spec.js
 ```
@@ -59,7 +67,7 @@ npx playwright test visual.spec.js
 Regenerate baselines after an intentional visual change:
 
 ```sh
-TZ=UTC \
+NEXTFLUX_VISUAL=1 TZ=UTC \
 NEXTFLUX_CHROMIUM=/root/.cache/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux-arm64/chrome-headless-shell \
 npx playwright test visual.spec.js --update-snapshots
 ```
@@ -70,8 +78,12 @@ the config's default one local worker (four CI workers); the 10 tests are
 isolated and can run in parallel. Do not run two Playwright commands at the same
 time in this checkout (they share ports 4175–4177).
 
-`visual.spec.js` is part of `testMatch` in `playwright.config.js`, so the
-normal `npx playwright test` run includes it.
+`visual.spec.js` stays in `testMatch` so it is discovered with the rest of the
+suite, but it skips itself unless `NEXTFLUX_VISUAL=1` is set. The GitHub
+runner image installs no CJK font (only `fonts-noto-color-emoji`), so the same
+page renders different glyphs there; these PNGs are a design-review gate for a
+machine with Noto Sans CJK (this container has it), not a CI gate. The
+non-visual browser suite still runs in CI.
 
 ## Determinism
 

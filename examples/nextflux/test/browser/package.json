@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "playwright test",
+    "test:visual": "NEXTFLUX_VISUAL=1 playwright test visual.spec.js",
     "serve": "../../node_modules/.bin/vite --config vite.config.js"
   },
   "devDependencies": {

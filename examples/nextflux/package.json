@@ -8,6 +8,7 @@
     "package": "npm run build && python3 package.py",
     "test": "node --test test/*.test.mjs",
     "test:browser": "npm --prefix test/browser test",
+    "test:visual": "npm --prefix test/browser run test:visual",
     "lint:css": "stylelint \"src/**/*.css\"",
     "update:design-audit": "node scripts/update-design-audit.mjs"
   },

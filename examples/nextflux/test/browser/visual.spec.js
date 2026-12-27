@@ -16,7 +16,16 @@ import {
 // at the three window classes × both themes. The production app is booted
 // through the existing native boundary and seeded with fixed local data; no
 // external request, real account or background sync is involved.
+//
+// These PNGs are a design-review gate, not a CI gate: the runner image has no
+// CJK font installed, so the same page renders different glyphs there. Run
+// them explicitly with `npm run test:visual` (NEXTFLUX_VISUAL=1); the regular
+// browser suite skips them.
 test.use({ timezoneId: "Asia/Shanghai", locale: "zh-CN" });
+test.skip(
+  process.env.NEXTFLUX_VISUAL !== "1",
+  "Set NEXTFLUX_VISUAL=1 (npm run test:visual) to run the visual baseline",
+);
 
 // Small tolerances only absorb browser anti-aliasing. Large thresholds would
 // hide the visual regressions this baseline is meant to catch.
