@@ -1,7 +1,4 @@
 @reference "../../index.css";
-/* P2: runtime-injected rules stay in the legacy layer so component
-   stylesheets (ds-components) can converge them. */
-@layer legacy {
 
 
 .article-content, .article-title {
@@ -322,34 +319,6 @@ div.force-dark-code-theme .shiki span {
   }
 }
 
-/* Reader top bar: translucent reader colour; hairline fades in once scrolled. */
-.reader-topbar {
-  position: sticky;
-  background: color-mix(in srgb, var(--ds-reader, var(--background)) 84%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(1.4);
-  backdrop-filter: blur(20px) saturate(1.4);
-}
-@media (min-width: 600px) {
-  .reader-topbar-card { background: color-mix(in srgb, var(--ds-card, var(--overlay)) 84%, transparent); }
-}
-.reader-topbar::after {
-  content: "";
-  position: absolute;
-  inset-inline: 0;
-  inset-block-end: 0;
-  block-size: 1px;
-  background: var(--ds-hairline, rgb(127 127 127 / .2));
-  transform: scaleY(.5);
-  transform-origin: bottom;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--ds-dur-effects, .2s) var(--ds-ease-effects, ease);
-}
-.article-scroll-area[data-scrolled="true"] .reader-topbar::after { opacity: 1; }
-@media (prefers-reduced-transparency: reduce) {
-  .reader-topbar { background: var(--ds-reader, var(--background)); backdrop-filter: none; }
-}
-
 /* Article header: feed (caption), title (bold, tight), date (tabular). */
 .nextflux-article-header .nextflux-article-feed {
   color: var(--ds-text-secondary, var(--muted));
@@ -358,7 +327,7 @@ div.force-dark-code-theme .shiki span {
 .nextflux-article-header .article-title {
   /* Use the reading column without balancing every line of a long headline. */
   text-wrap: pretty;
-  margin-block: .5rem .4rem;
+  margin-block: var(--ds-space-xs) var(--ds-space-sm);
   line-height: 1.25;
   font-weight: 700;
   letter-spacing: -0.01em;
@@ -387,7 +356,7 @@ div.force-dark-code-theme .shiki span {
   line-height: 1.5;
   white-space: nowrap;
 }
-.nextflux-article-header-gap { block-size: var(--ds-space-md, 16px); }
+.nextflux-article-header-gap { block-size: var(--ds-space-lg); }
 
 /* Body text colours follow the onSurface alphas instead of Tailwind grays. */
 .article-content.prose {
@@ -422,12 +391,3 @@ div.force-dark-code-theme .shiki span {
 }
 .article-content figure img,
 .article-content > p > img { border-radius: var(--ds-radius-small, 10px); }
-
-/* Speech player: raised control card. */
-.nextflux-speech-bar {
-  border-radius: var(--ds-radius-row, 16px);
-  background: var(--ds-raised, var(--overlay));
-  box-shadow: var(--overlay-shadow, none);
-}
-
-}

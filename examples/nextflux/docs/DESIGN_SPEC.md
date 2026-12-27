@@ -169,7 +169,7 @@
 | `--ds-accent` | `var(--accent)` | `#0064D2` / `#0A84FF` | 主操作、选中、链接、焦点 |
 | `--ds-on-accent` | `var(--accent-foreground)` | `#FFFFFF` / `#FFFFFF` | accent 上的文字 / 图标 |
 | `--ds-accent-tonal` | `color-mix(accent 12%)` | — | 选中底色、次要按钮底 |
-| `--ds-on-surface` + text alpha | `--ds-on-surface` | primary 92% / secondary 62% / tertiary 42% / disabled 38% | 所有文字墨色；**不再有 read / selected 专用文字色** |
+| `--ds-on-surface` + text alpha | `--ds-on-surface` | primary 92% / secondary 75% / tertiary 42% / disabled 38% | 所有文字墨色；**不再有 read / selected 专用文字色** |
 | `--ds-hairline` | — | `rgb(60 60 67 / .22)` / `rgb(84 84 88 / .65)` | 发丝线、分隔线、卡片描边 |
 | `--ds-scrim` | — | `rgb(0 0 0 / .20)` / `rgb(0 0 0 / .50)` | Sheet / Dialog / 长按菜单遮罩 |
 | `--ds-state-layer` | — | `rgb(0 0 0 / .06)` / `rgb(255 255 255 / .06)` | hover / 行按下的背景叠加 |
@@ -868,7 +868,7 @@ P1 应对这组基线做**零视觉变化**验证（允许 threshold 内差异�
 
 - [ ] 统一按下/选中/禁用：删除 glass-buttons 的 grow + brightness + 径向高光三重按下；控件仅 scale；行/卡片/菜单项仅 state layer；已读仅标题颜色；选中按 §3 各组件唯一维度；disabled 仅 opacity .38。
 - [ ] 所有 CSS/JS 动效使用 spring token（§2.9），删除硬编码毫秒/曲线；更新因规范有意改变而失效的测试（例如 `test/glass-lens.test.mjs` 对 grow/按钮玻璃/`--nf-glass` 的断言），与 P0-A 所有者协调。
-- [ ] 对比度：light、dark、stone、leaf、nord-dark 下文字 ≥4.5:1（尤其 secondary 62%、accent 链接、danger 深色 onDanger、玻璃上的实心卡片）；发现不达标先改 tokens，不改组件色值。
+- [ ] 对比度：light、dark、stone、leaf、nord-dark 下文字 ≥4.5:1（尤其 secondary、accent 链接、danger 深色 onDanger、玻璃上的实心卡片；P4 实测 stone 的 62% secondary 仅 3.31:1，已把 token 提到 75%）；发现不达标先改 tokens，不改组件色值。
 - [ ] `prefers-reduced-motion` / `html[data-reduce-motion]`、`prefers-reduced-transparency`、`data-nf-perf=frosted/true`、`forced-colors` 全部有降级；玻璃在降级下变成实心平面。
 - [ ] 空状态、加载骨架、错误提示统一：标题/文案/按钮用 §3 组件；错误用 Banner/Sheet 而不是 Toast；加载不阻塞已有内容。
 - [ ] 焦点环在键盘下可见（不得在触控输入后全局隐藏仍可键盘使用的控件）；检查所有 icon-only 按钮的 aria-label 与角色。

@@ -61,7 +61,7 @@ const viewSettings = selectSettings(settingsState, ["aiApiKey", "floatingSidebar
 export default memo(ActionButtons);
 function ActionButtons() {
   const windowClass = useWindowClass();
-  const showClose = windowClass === "compact";
+  const showClose = windowClass !== "expanded";
   const { t } = useTranslation();
   const navigate = useNavigate();
   const today = useStore(todayOrder);

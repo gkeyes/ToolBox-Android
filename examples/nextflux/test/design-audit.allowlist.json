@@ -10,6 +10,10 @@
       "src/design/reader.css",
       "src/index.css"
     ],
+    "ai-summary": [
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css"
+    ],
     "alert-dialog__backdrop": [
       "src/design/components.css",
       "src/design/panel-glass.css"
@@ -128,7 +132,6 @@
       "src/reading/reading.css"
     ],
     "article-scroll-area": [
-      "src/components/ArticleView/ArticleView.css",
       "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/reader.css"
@@ -146,14 +149,20 @@
       "src/components/ArticleView/ArticleView.css",
       "src/design/components/dock.css"
     ],
+    "article-video-actions": [
+      "src/components/ArticleView/components/Iframe.css",
+      "src/design/components/text-button.css"
+    ],
     "article-view-content": [
       "src/design/components/dock.css",
       "src/design/reader.css"
     ],
     "button": [
+      "src/compact-controls.css",
       "src/components/ArticleList/components/TodayControls.css",
       "src/components/Settings/settings.css",
       "src/design/components.css",
+      "src/design/components/list.css",
       "src/design/components/sheet.css",
       "src/design/components/text-button.css",
       "src/design/ios27.css",
@@ -280,6 +289,10 @@
       "src/design/components.css",
       "src/design/components/sheet.css",
       "src/design/panel-glass.css"
+    ],
+    "drawer__content": [
+      "src/design/components/sheet.css",
+      "src/design/reader.css"
     ],
     "drawer__dialog": [
       "src/design/components.css",
@@ -565,6 +578,7 @@
       "src/toolbox/title-filter/title-filter.css"
     ],
     "nextflux-reader-list-pane": [
+      "src/design/components/topbar.css",
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
@@ -573,7 +587,6 @@
       "src/index.css"
     ],
     "nextflux-speech-bar": [
-      "src/components/ArticleView/ArticleView.css",
       "src/components/ArticleView/components/AISummary.css",
       "src/design/components/dock.css",
       "src/design/ios27.css",
@@ -581,8 +594,13 @@
       "src/design/performance.css",
       "src/design/reader.css"
     ],
+    "nextflux-summary-container": [
+      "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css"
+    ],
     "nextflux-summary-dialog": [
       "src/components/ArticleView/components/AISummary.css",
+      "src/design/components/dock.css",
       "src/design/performance.css"
     ],
     "nextflux-toolbar-button": [
@@ -722,6 +740,18 @@
       "src/design/components/toast.css",
       "src/toolbox/title-filter/title-filter.css"
     ],
+    "nf-today-group": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/text-button.css"
+    ],
+    "nf-today-meta": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/text-button.css"
+    ],
+    "nf-today-read": [
+      "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/text-button.css"
+    ],
     "PhotoView-Slider__BannerRight": [
       "src/components/ArticleView/ArticleView.css",
       "src/design/performance.css"
@@ -773,7 +803,6 @@
       "src/design/reader.css"
     ],
     "reader-topbar": [
-      "src/components/ArticleView/ArticleView.css",
       "src/design/components/dock.css",
       "src/design/ios27.css",
       "src/design/reader.css"
@@ -879,6 +908,10 @@
       "src/design/ios27.css",
       "src/design/reader.css"
     ],
+    "sr-only": [
+      "src/design/components/icon-button.css",
+      "src/design/ios27.css"
+    ],
     "t-page": [
       "src/components/Settings/settings.css",
       "src/index.css"
@@ -952,6 +985,7 @@
     "vlist-footer": [
       "src/App.css",
       "src/components/ArticleList/components/TodayControls.css",
+      "src/design/components/list.css",
       "src/design/panel-glass.css"
     ],
     "vlist-header": [
@@ -1005,8 +1039,7 @@
         "14px": 1,
         "999px": 1,
         "var(--ds-radius-card, 24px)": 1,
-        "var(--ds-radius-small, 10px)": 1,
-        "var(--ds-radius-row, 16px)": 1
+        "var(--ds-radius-small, 10px)": 1
       },
       "font-size": {
         ".9em": 1,
@@ -1021,8 +1054,7 @@
       "color": {
         "rgb(0 0 0)": 1,
         "linear-gradient( 90deg, rgb(0 0 0 / 0) 0%, rgb(0 0 0 / 0.012) 28%, rgb(0 0 0 / 0.035) 62%, rgb(0 0 0 / 0.075) 100% )": 1,
-        "0 -6px 20px rgb(0 0 0 / 6%)": 1,
-        "var(--ds-hairline, rgb(127 127 127 / .2))": 1
+        "0 -6px 20px rgb(0 0 0 / 6%)": 1
       }
     },
     "src/components/ArticleView/components/AISummary.css": {
@@ -1549,6 +1581,17 @@
       },
       "height": {
         "calc(env(safe-area-inset-bottom) + 96px)": 1
+      }
+    },
+    "src/compact-controls.css": {
+      "outline": {
+        "none": 1
+      },
+      "--tw-ring-color": {
+        "transparent": 1
+      },
+      "--tw-ring-offset-color": {
+        "transparent": 1
       }
     },
     "src/components/ArticleView/ArticleView.css": {

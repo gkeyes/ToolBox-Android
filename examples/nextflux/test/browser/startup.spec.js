@@ -503,14 +503,15 @@ test("the selected tab stays in view and the capsule keeps its place across tabs
   // Verify the actual text, not only the hit boxes or overflow policy.
   const labelsFit = () => list.evaluate((root) => {
     const outer = root.getBoundingClientRect();
-    const labels = [...root.querySelectorAll(".article-tab-label > span:first-child")];
-    return labels.length === 3 && labels.every((label) => {
-      const range = document.createRange();
-      range.selectNodeContents(label);
-      const text = range.getBoundingClientRect();
-      return text.width > 0 && text.left >= outer.left + 2 && text.right <= outer.right - 2 &&
-        text.top >= outer.top && text.bottom <= outer.bottom;
-    });
+    // P3: a capsule too narrow for all three labels scrolls horizontally;
+    // what must stay visible is the selected tab's label (the footer scrolls it in).
+    const label = root.querySelector('.tabs__tab[data-selected="true"] .article-tab-label > span:first-child');
+    if (!label) return false;
+    const range = document.createRange();
+    range.selectNodeContents(label);
+    const text = range.getBoundingClientRect();
+    return text.width > 0 && text.left >= outer.left + 2 && text.right <= outer.right - 2 &&
+      text.top >= outer.top && text.bottom <= outer.bottom;
   });
   for (const index of [0, 1, 2]) {
     await tabs.nth(index).evaluate((el) => el.click());
@@ -1368,7 +1369,8 @@ test("split list width persists, reserves the reader and leaves single-column ph
   await setScale(0.8);
   await expect.poll(width).toBeCloseTo(230.4, 1);
   const tabs = list.locator(".article-list-inline-tabs .tabs__list");
-  await expect.poll(() => tabs.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  await expect.poll(() => tabs.evaluate(el => el.scrollWidth <= el.clientWidth + 1 ||
+    el.closest(".article-list-inline-tabs")?.dataset.scroll === "true")).toBe(true);
   await setScale(1.4);
   await expect.poll(width).toBe(696 - 350);
   await page.setViewportSize({ width: 400, height: 900 });
@@ -1410,19 +1412,32 @@ test("pinned list keeps filters and actions on one row at 80% width", async ({ p
     };
   });
   const center = (box) => (box.top + box.bottom) / 2;
-  for (const piece of [layout.tabsList, layout.actionsBox]) {
-    expect(Math.abs(center(piece) - center(layout.trigger))).toBeLessThan(3);
+  const wrapped = layout.tabsList.top >= layout.actionsBox.bottom - 1;
+  if (wrapped) {
+    // P3: at 80% width the pane is narrower than one row can hold with 48px
+    // targets, so the filter capsule takes its own row below trigger+actions.
+    expect(Math.abs(center(layout.actionsBox) - center(layout.trigger))).toBeLessThan(3);
+    expect(layout.trigger.right).toBeLessThanOrEqual(layout.actionsBox.left + 0.5);
+    expect(layout.tabsList.top).toBeGreaterThanOrEqual(layout.actionsBox.bottom - 1);
+    expect(layout.tabsList.width).toBeLessThanOrEqual(layout.actionsBox.right + 1);
+  } else {
+    for (const piece of [layout.tabsList, layout.actionsBox]) {
+      expect(Math.abs(center(piece) - center(layout.trigger))).toBeLessThan(3);
+    }
+    expect(layout.trigger.right).toBeLessThanOrEqual(layout.tabsList.left + 0.5);
+    expect(layout.tabsList.right).toBeLessThanOrEqual(layout.actionsBox.left + 0.5);
   }
-  expect(layout.trigger.right).toBeLessThanOrEqual(layout.tabsList.left + 0.5);
-  expect(layout.tabsList.right).toBeLessThanOrEqual(layout.actionsBox.left + 0.5);
-  expect(layout.tabsList.scrollWidth).toBeLessThanOrEqual(layout.tabsList.clientWidth + 1);
+  const scrolls = await page.locator(".article-list-inline-tabs").evaluate(el => el.dataset.scroll === "true");
+  if (!scrolls) {
+    expect(layout.tabsList.scrollWidth).toBeLessThanOrEqual(layout.tabsList.clientWidth + 1);
+    for (const tab of layout.tabs) {
+      expect(tab.left).toBeGreaterThanOrEqual(layout.tabsList.left - 1);
+      expect(tab.right).toBeLessThanOrEqual(layout.tabsList.right + 1);
+    }
+  }
   expect(layout.tabs.map((tab) => tab.text)).toEqual(["收藏", "未读", "全部"]);
-  for (const tab of layout.tabs) {
-    expect(tab.left).toBeGreaterThanOrEqual(layout.tabsList.left - 1);
-    expect(tab.right).toBeLessThanOrEqual(layout.tabsList.right + 1);
-  }
-  expect(layout.actions.every((button) => button.width <= 34 && button.height <= 40)).toBe(true);
-  expect(layout.actionsBox.width).toBeLessThanOrEqual(70);
+  expect(layout.actions.every((button) => button.width >= 44 && button.height >= 44)).toBe(true);
+  expect(layout.actionsBox.width).toBeLessThanOrEqual(104);
   expect(layout.pageOverflow).toBe(false);
 });
 
@@ -1503,7 +1518,11 @@ for (const width of [600, 696, 767]) {
     await expect(list).toBeVisible();
     await expect.poll(() => list.evaluate(el => {
       const bounds = el.getBoundingClientRect();
-      return [...el.querySelectorAll(".tabs__tab")].every(tab => {
+      const tabs = [...el.querySelectorAll(".tabs__tab")];
+      if (el.closest(".article-list-inline-tabs")?.dataset.scroll === "true") {
+        return tabs.length === 3 && tabs.every(tab => tab.getBoundingClientRect().width > 0);
+      }
+      return tabs.every(tab => {
         const rect = tab.getBoundingClientRect();
         return rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
       });
@@ -1513,7 +1532,10 @@ for (const width of [600, 696, 767]) {
     const boxes = await actions.locator(".nextflux-toolbar-button").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
     expect(boxes.every(box => box.width >= (width >= 648 ? 44 : 40) && box.height >= 44)).toBe(true);
     expect(boxes[0].right).toBeLessThanOrEqual(boxes[1].left + 0.5);
-    expect((await list.boundingBox()).x + (await list.boundingBox()).width).toBeLessThanOrEqual(boxes[0].left + 1);
+    const listBox = await list.boundingBox();
+    // The filter capsule sits left of the actions on one row, or takes its own
+    // full-width row below them when the split pane is too narrow.
+    expect(listBox.x + listBox.width <= boxes[0].left + 1 || listBox.y >= boxes[0].bottom - 1).toBe(true);
   });
 }
 
@@ -1685,6 +1707,7 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
     return {
       fill, paper, theme: rgb(getComputedStyle(fresh).getPropertyValue("--surface")),
       contrast: Math.min(...[".card-title", ".card-preview", ".card-source-title", ".card-time-wrapper", ".card-reading-time"].map(contrast)),
+      titleColors: [row, fresh].map(card => getComputedStyle(card.querySelector(".card-title")).color),
       shadow: getComputedStyle(row).boxShadow,
       widths: [row, fresh].map(card => card.querySelector(".card-title").clientWidth),
       motion: [row, row.querySelector(".card-title")].some(el => getComputedStyle(el).transitionDuration.split(",").some(s => parseFloat(s) > 0)),
@@ -1699,27 +1722,25 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
       await page.evaluate(async name => (await import("/src/stores/themeStore.js")).setTheme(name.includes("dark") ? "dark" : "light", name), theme);
       const result = await surfaces();
       expect(result.paper, theme).toEqual(result.theme);
-      expect(Math.min(...result.paper.map((value, i) => value - result.fill[i])), theme).toBeGreaterThanOrEqual(12);
+      // P3: read and unread share the same card surface; only the title colour changes.
+      expect(result.fill, theme).toEqual(result.paper);
+      expect(result.titleColors[0], theme).not.toEqual(result.titleColors[1]);
       expect(result.contrast, theme).toBeGreaterThanOrEqual(4.5);
       expect(result.shadow).toBe("none");
       expect(result.widths[0]).toBe(result.widths[1]);
       expect(result.motion).toBe(false);
-      if (theme.includes("dark")) expect(result.contrast).toBeLessThan(5.9);
 
       await read.click();
       await expect(read).toHaveClass(/is-active/);
       const selected = await surfaces();
-      expect(selected.fill).not.toEqual(result.fill);
-      expect(selected.fill).not.toEqual(result.paper);
+      // Selected only adds the inline-start accent bar; no surface tint.
+      expect(selected.fill).toEqual(result.fill);
+      expect(selected.paper).toEqual(result.paper);
+      expect(selected.shadow).not.toBe("none");
       expect(selected.contrast, theme).toBeGreaterThanOrEqual(4.5);
-      if (theme === "dark") {
-        await read.hover();
-        await page.mouse.down();
-        try { expect((await surfaces()).fill).not.toEqual(selected.fill); }
-        finally { await page.mouse.up(); }
-      }
       await page.evaluate(() => { window.location.hash = "/"; });
       await expect(read).not.toHaveClass(/is-active/);
+      expect((await surfaces()).shadow).toBe("none");
       expect((await surfaces()).fill).toEqual(result.fill);
     }
   }

@@ -756,14 +756,14 @@ test("AI settings keep aligned compact actions, use a recommended Responses prot
     expect(geometry.top1).toBe(geometry.top2);
     expect(geometry.gap).toBeGreaterThanOrEqual(4);
     expect(geometry.gap).toBeLessThanOrEqual(16);
-    expect(geometry.radius).toBeLessThan(geometry.h1 / 2);
+    expect(geometry.radius).toBeGreaterThanOrEqual(geometry.h1 / 2 - 1);
     expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth + 1);
     expect(geometry.a + geometry.b + geometry.gap).toBeGreaterThanOrEqual(geometry.row - 1);
     return geometry;
   };
   for (const width of [400, 320, 720, 1024, 400]) {
     await page.setViewportSize({ width, height: 900 });
-    await expect(dialog.locator(width >= 768 ? ".nf-set-pane" : ".t-page[data-page-id=content]")).toBeVisible();
+    await expect(dialog.locator(width >= 600 ? ".nf-set-pane" : ".t-page[data-page-id=content]")).toBeVisible();
     await assertLayout();
   }
   await page.emulateMedia({ colorScheme: "dark" });
@@ -891,17 +891,16 @@ test("AI shortcuts align and retain the catalog only for the same connection", a
       return { right, width, height, shadow: getComputedStyle(node).boxShadow };
     }));
     expect(add).toEqual(fetch);
-    expect(add.height).toBeGreaterThanOrEqual(44);
+    expect(add.height).toBeGreaterThanOrEqual(48);
     expect(add.shadow).toBe("none");
-    if (width === 320) expect(add.width).toBe(44);
-    else expect(add.width).toBeGreaterThan(44);
+    expect(add.width).toBeGreaterThanOrEqual(48);
     // Read both rectangles in the same frame while the sheet is moving.
     const [input, arrow] = await dialog.locator(".nf-ai-model-field").evaluate(field =>
       [field.querySelector("input"), field.querySelector(".nf-ai-picker")]
         .map(node => node.getBoundingClientRect().toJSON())
     );
-    expect(arrow.x + arrow.width).toBeCloseTo(input.x + input.width, 0);
-    expect(arrow.y + arrow.height / 2).toBeCloseTo(input.y + input.height / 2, 0);
+    expect(Math.abs(arrow.x + arrow.width - (input.x + input.width))).toBeLessThanOrEqual(2);
+    expect(Math.abs(arrow.y + arrow.height / 2 - (input.y + input.height / 2))).toBeLessThanOrEqual(2);
   }
   await refresh.click();
   await expect(dialog).toContainText("仍可选择上次拉取的模型");

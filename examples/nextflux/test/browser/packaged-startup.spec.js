@@ -226,7 +226,7 @@ test("packed landscape cards select the last article without a document view tra
 });
 
 const touchReaderTest = test.extend({ isMobile: true });
-const dockLabels = ["阅读模式", "收藏", "AI 摘要", "朗读文章", "分享", "更多"];
+const dockLabels = ["阅读模式", "收藏", "AI 摘要", "朗读文章", "更多"];
 
 const SHARE_IMAGE_SOURCE = "https://reader.example.invalid/proxy/image.png?key=fixture-image";
 const SHARE_IMAGE_LINK = "https://article.example.invalid/image-story";
@@ -370,7 +370,12 @@ for (const [layout, viewport, colorScheme] of [
 touchReaderTest("packed gallery shares the selected image directly and keeps the viewer open", async ({ page, context }) => {
   await page.setViewportSize({ width: 920, height: 420 });
   const { reader, image } = await openPackedImageArticle(page, true, { secondImage: true });
-  await expect.poll(() => reader.getByRole("img", { name: "可分享另一张图片" }).evaluate((element) => element.naturalWidth)).toBe(8);
+  // With the new reading rhythm the second image sits below the fold; the
+  // reader shows a loading placeholder until that placeholder is scrolled in.
+  const second = reader.getByRole("img", { name: "可分享另一张图片" });
+  if (await second.count() === 0) await reader.getByText("图片加载中…").scrollIntoViewIfNeeded();
+  await expect(second).toBeVisible();
+  await expect.poll(() => second.evaluate((element) => element.naturalWidth)).toBe(8);
   await image.tap();
   const gallery = page.locator(".PhotoView-Portal");
   await expect(gallery.locator(".PhotoView-Slider__Counter")).toHaveText("1 / 2");
@@ -505,7 +510,7 @@ async function withinReader(surface) {
   }), { message: "the article surface stays centered inside the reader pane" }).toBe(true);
 }
 
-touchReaderTest("packed touch reader keeps six glass controls in its pane across rotations and each hit target owns its edges", async ({ page }) => {
+touchReaderTest("packed touch reader keeps five glass controls in its pane across rotations and each hit target owns its edges", async ({ page }) => {
   await page.setViewportSize({ width: 920, height: 420 });
   await openPackedReader(page, 2);
   await page.evaluate(() => document.documentElement.style.setProperty("--toolbox-safe-area-top", "32px"));
@@ -522,8 +527,10 @@ touchReaderTest("packed touch reader keeps six glass controls in its pane across
         return gap >= 0 && gap <= 28;
       }), { message: "the whole dock is visible at the bottom" }).toBe(true);
       expect(await dock.evaluate(el => getComputedStyle(el, "::before").backdropFilter)).not.toBe("none");
+      // P3: expanded split panes intentionally drop the close button; the
+      // narrower layouts keep it and must keep it below the status bar.
       const close = page.locator(".reader-topbar .nextflux-close-button");
-      expect((await close.boundingBox()).y).toBeGreaterThanOrEqual(32);
+      if (await close.count()) expect((await close.boundingBox()).y).toBeGreaterThanOrEqual(32);
       const hitLabels = await buttons.evaluateAll(nodes => nodes.map(el => {
         const rect = el.getBoundingClientRect();
         const hit = x => document.elementFromPoint(x, rect.top + rect.height / 2)?.closest("button")?.getAttribute("aria-label");

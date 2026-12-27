@@ -12,7 +12,7 @@
   z-index: var(--ds-z-sticky);
   margin-block-end: 0;
   padding: var(--ds-space-xxs) 0;
-  padding-block-start: calc(var(--ds-space-xxs) + var(--ds-safe-top));
+  padding-block-start: calc(var(--ds-space-xxs) + max(env(safe-area-inset-top, 0px), var(--toolbox-safe-area-top, 0px)));
   background: transparent;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -119,8 +119,11 @@
 .action-buttons .reader-dock .nextflux-toolbar-button:is(:disabled, [aria-disabled="true"]) {
   opacity: var(--ds-disabled-opacity);
 }
-/* Secondary (overflow) actions stay mounted but live in the "更多" sheet. */
-.action-buttons .reader-secondary .nextflux-toolbar-button { display: none; }
+/* Secondary (overflow) actions stay mounted but live in the "更多" sheet on
+   touch/narrow layouts; desktop inline actions remain visible. */
+@media (max-width: 799px), (pointer: coarse), (pointer: none) {
+  .action-buttons .reader-secondary .nextflux-toolbar-button { display: none; }
+}
 
 /* Scroll hide/show: the dock slides away and stops taking taps. */
 .article-scroll-area[data-chrome="hidden"] .reader-dock,
@@ -131,8 +134,8 @@
 }
 
 /* ---- read-aloud player: same chrome glass, sits above the dock ---- */
-.action-buttons .reader-speech-slot:has(.nextflux-speech-bar),
-.reader-topbar > .reader-speech-slot:has(.nextflux-speech-bar) {
+.action-buttons .reader-speech-slot:has(> .nextflux-speech-bar:not(.ai-summary)),
+.reader-topbar > .reader-speech-slot:has(> .nextflux-speech-bar:not(.ai-summary)) {
   position: fixed;
   z-index: var(--ds-z-dock);
   inset-inline: var(--ds-space-sm);
@@ -163,6 +166,9 @@
 /* ---- reading body clearance above the dock (§3.6) ---- */
 .article-scroll-area .reader-topbar + .article-view-content {
   padding-block-end: var(--ds-reader-dock-clearance);
+}
+.article-scroll-area .reader-topbar:has(> .reader-speech-slot > .nextflux-speech-bar:not(.ai-summary)) + .article-view-content {
+  padding-block-end: calc(var(--ds-reader-dock-clearance) + 80px);
 }
 
 /* ---- degradation: reduced transparency → solid card, no blur or lens ---- */
@@ -195,6 +201,21 @@ html[data-nf-perf="true"] :is(.action-buttons .reader-dock, .action-buttons .rea
 }
 html[data-reduce-motion="true"] .action-buttons :is(.reader-dock, .reader-topbar-row) {
   transition-duration: var(--ds-dur-none);
+}
+
+/* The summary dialog must be allowed to shrink below its header's min-content
+   now that the close target is a full 48px. */
+.nextflux-summary-container.action-buttons {
+  box-sizing: border-box;
+  min-inline-size: 0;
+}
+.nextflux-summary-dialog.reader-speech-slot {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  max-inline-size: min(640px, 100%);
+}
+.nextflux-summary-dialog .ai-summary {
+  min-inline-size: 0;
 }
 
 /* ---------- Reading column rhythm (§3.6) ---------- */

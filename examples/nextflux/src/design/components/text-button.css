@@ -117,7 +117,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--ds-space-xxs);
-  min-inline-size: 64px;
+  min-inline-size: var(--ds-touch-min);
   min-block-size: var(--ds-touch-min);
   block-size: auto;
   max-inline-size: 100%;
@@ -132,7 +132,8 @@
   font-weight: var(--ds-weight-semibold);
   line-height: var(--ds-leading-ui);
   text-align: center;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
@@ -141,6 +142,8 @@
 }
 .nf-action[data-tone="neutral"] { color: var(--ds-text-primary); }
 .nf-action[data-tone="danger"] { color: var(--ds-tone-danger-fg); }
+/* The painted 40px face is tonal so adjacent commands stay distinct
+   (accent / neutral / danger); pressed still only scales. */
 .nf-action::before {
   content: "";
   position: absolute;
@@ -148,13 +151,15 @@
   inset: var(--ds-space-xxs) 0;
   border-radius: inherit;
   pointer-events: none;
-  background: transparent;
+  background-color: var(--ds-accent-tonal);
   box-shadow: none;
 }
+.nf-action[data-tone="neutral"]::before { background-color: var(--ds-state-layer); }
+.nf-action[data-tone="danger"]::before { background-color: var(--ds-tone-danger-bg); }
 .nf-action > svg { flex: none; margin: 0; }
 @media (hover: hover) {
   .nf-action:is(:enabled, [data-hovered="true"]):hover:not([aria-disabled="true"])::before {
-    background: var(--ds-state-layer);
+    background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
   }
 }
 .nf-action:is(:enabled:active, [data-pressed="true"], [data-nf-pressed="true"]):not([aria-disabled="true"]) {
@@ -215,4 +220,36 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 
 .button:not(.nf-set-row) {
   transition: scale var(--ds-dur-press-release) var(--ds-ease-press-release);
+}
+
+/* Compact media action bar stays on one row at 320px: no extra gap, and the
+   text download action uses tight horizontal padding while keeping 48px hits. */
+.article-video-actions {
+  gap: 2px 0;
+  padding-inline: var(--ds-space-xxs);
+}
+.article-video-actions > .nf-action {
+  padding-inline: var(--ds-space-xs);
+  gap: 4px;
+}
+/* The Today group's absolute read pill sits over the header: keep its label
+   compact so it never reaches the title below. */
+.nf-today-read {
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 4px;
+  font-size: var(--ds-text-caption);
+  line-height: 1;
+  padding-block: 2px;
+  padding-inline: var(--ds-space-xs);
+}
+[data-today-wide="true"] .nf-today-read:has(span) {
+  inset-inline-end: 10px;
+}
+
+/* Wide Today groups show a text read pill at the end of the meta row; the
+   meta row takes the 48px target height so the wrapped pill cannot reach the
+   group title. */
+.nf-today-group .nf-today-meta {
+  min-block-size: var(--ds-touch-min);
 }

@@ -71,9 +71,9 @@ async function readerAction(page, name) {
   await expect(page.getByRole("dialog").filter({ hasText: "这篇文章" })).toHaveCount(0);
 }
 
-// Phones float the reader's close as a 44px glass disc painted by ::before;
-// every other close paints a 32px disc. Both keep the 48px target.
-async function closeGeometry(button, painted = 32) {
+// Every close control is a 48px hit target with a 44px glass disc painted by
+// ::before (P2 §3.1). The icon stays centered in the hit target.
+async function closeGeometry(button, painted = 44) {
   await expect(button).toBeVisible();
   // HeroUI dialogs briefly scale during entrance. Visibility alone does not
   // mean that geometry is settled. Poll the same geometry assertions rather
@@ -81,20 +81,21 @@ async function closeGeometry(button, painted = 32) {
   await expect.poll(async () => button.evaluate((el) => {
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
+    const before = getComputedStyle(el, "::before");
     const svg = el.querySelector("svg").getBoundingClientRect();
     const rounded = (value) => Math.round(value * 100) / 100;
+    const inset = (a, b) => parseFloat(a) + parseFloat(b);
     return {
       width: rounded(rect.width), height: rounded(rect.height),
-      visibleWidth: rounded(rect.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
-      visibleHeight: rounded(rect.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
-      clip: style.backgroundClip, shadow: style.boxShadow,
-      glass: getComputedStyle(el, "::before").backdropFilter.includes("blur"),
+      discWidth: rounded(rect.width - inset(before.left, before.right)),
+      discHeight: rounded(rect.height - inset(before.top, before.bottom)),
+      glass: before.backdropFilter.includes("blur"),
       centered: Math.abs(svg.x + svg.width / 2 - (rect.x + rect.width / 2)) < 1 &&
         Math.abs(svg.y + svg.height / 2 - (rect.y + rect.height / 2)) < 1,
     };
   }), { message: `settled close control must keep a 48px target and centered ${painted}px painted disc` }).toEqual({
-    width: 48, height: 48, visibleWidth: painted, visibleHeight: painted,
-    clip: "content-box", shadow: "none", glass: painted === 44, centered: true,
+    width: 48, height: 48, discWidth: painted, discHeight: painted,
+    glass: true, centered: true,
   });
 }
 
@@ -164,7 +165,7 @@ test("all optional controls fit one row without clipping and loading does not gr
 test("toolbar actions work and closing an AI summary preserves its cached result", async ({ page }) => {
   await open(page);
   await readerAction(page, "Unread");
-  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await readerAction(page, "Share");
   expect(await page.evaluate(() => window.controlsFixture.calls.map(([name]) => name))).toEqual(["status", "share"]);
   const before = await page.getByTestId("reader-body").boundingBox();
   const summary = await openSummary(page);
@@ -840,7 +841,7 @@ test("the alert's more-below shade is dark in dark mode", async ({ page }) => {
   const body = page.getByRole("alertdialog").locator(".nextflux-alert-body");
   const image = await body.evaluate((node) => getComputedStyle(node, "::after").backgroundImage);
   // The end stop, not the transparent start (which is rgba(0, 0, 0, 0) too).
-  expect(image).toMatch(/rgba\(0, 0, 0, 0\.2\d*\)\)$/);
+  expect(image).toMatch(/rgba\(0, 0, 0, 0\.5\)\)$/);
 });
 
 test("keyboard focus remains visible and Escape still dismisses a modal", async ({ page }) => {

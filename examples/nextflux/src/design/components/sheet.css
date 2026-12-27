@@ -261,3 +261,33 @@ html[data-reduce-motion="true"] :is(.nextflux-modal-backdrop, .nextflux-modal-su
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+/* Sheet / dialog footers are one action row: every button takes the 50px
+   primary height so mixed tonal + primary buttons align on the same top. */
+.nextflux-modal-footer:not(.nextflux-alert-footer) .button:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button):not(.nf-set-row):not(.reader-more-item) {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  inline-size: 0;
+  min-inline-size: 0;
+  min-block-size: var(--ds-primary-button);
+  block-size: auto;
+  padding-inline: var(--ds-space-sm);
+}
+/* Alerts keep their content-width basis so two long labels wrap onto two
+   rows before either is squeezed into one character per line. */
+.nextflux-alert-footer .button:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button):not(.nf-set-row):not(.reader-more-item) {
+  min-block-size: var(--ds-primary-button);
+  block-size: auto;
+}
+
+/* Reader overlays: the More sheet docks above the reader dock, not over it,
+   so the five dock controls stay reachable while the sheet is open. */
+@media (600px <= width < 800px), (min-width: 600px) and (pointer: coarse), (min-width: 600px) and (pointer: none) {
+  .drawer__content[data-reader-overlay] .drawer__dialog[data-placement="bottom"].nextflux-floating-sheet {
+    max-inline-size: 640px;
+    margin-block-end: calc(78px + env(safe-area-inset-bottom, 0px));
+    max-block-size: calc(
+      var(--visual-viewport-height, 100dvh) - var(--ds-safe-top) - 90px - env(safe-area-inset-bottom, 0px)
+    );
+  }
+}

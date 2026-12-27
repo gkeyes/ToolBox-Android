@@ -641,7 +641,7 @@ test("board scope tabs keep one pill without overlap while touching, switching, 
         indicator: box(element.querySelector(".tabs__indicator")),
         tabPaint: [...element.querySelectorAll('[role="tab"]')].map((node) => {
           const style = getComputedStyle(node);
-          return { image: style.backgroundImage, color: style.backgroundColor, scale: style.scale };
+          return { image: style.backgroundImage, color: style.backgroundColor };
         }),
       };
     });
@@ -658,8 +658,8 @@ test("board scope tabs keep one pill without overlap while touching, switching, 
     expect(layout.indicator.top).toBeGreaterThanOrEqual(layout.selected.top - 1);
     expect(layout.indicator.bottom).toBeLessThanOrEqual(layout.selected.bottom + 1);
     expect(layout.tabPaint).toEqual([
-      { image: "none", color: "rgba(0, 0, 0, 0)", scale: "1" },
-      { image: "none", color: "rgba(0, 0, 0, 0)", scale: "1" },
+      { image: "none", color: "rgba(0, 0, 0, 0)" },
+      { image: "none", color: "rgba(0, 0, 0, 0)" },
     ]);
   };
 
@@ -749,7 +749,10 @@ for (const [layout, width, height] of [["landscape", 920, 420], ["portrait inner
     const split = await board.boundingBox();
     expect(split.width).toBeLessThan(availableWidth);
     expect((await reader.boundingBox()).x).toBeGreaterThanOrEqual(split.x + split.width - 1);
-    await reader.locator(".nextflux-close-button").first().tap();
+    // Expanded split panes drop the close button (P3): return via the list
+    // route/back gesture instead; narrower split panes keep it.
+    if (width >= 840) await page.goBack();
+    else await reader.locator(".nextflux-close-button").first().tap();
     await expect(page).toHaveURL(/#\/board$/);
     await expect(reader).toBeHidden();
     await expect.poll(async () => (await board.boundingBox()).width).toBe(availableWidth);

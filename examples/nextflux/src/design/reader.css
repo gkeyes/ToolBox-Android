@@ -547,6 +547,7 @@
 }
 }
 
+@layer legacy {
 /* P1 transition exception: ArticleView.css is still unlayered. Its blur on
    .reader-topbar wins over the layered rule above and creates a containing
    block for the fixed dock, so keep this single override unlayered until P2
@@ -573,4 +574,6 @@
    unlayered. Keep the cap unlayered until P2 moves the sheet component. */
 .drawer__dialog[data-placement="bottom"].nextflux-floating-sheet {
   max-block-size: calc(var(--visual-viewport-height, 100dvh) - 2rem - 8px - env(safe-area-inset-bottom, 0px));
+}
+
 }

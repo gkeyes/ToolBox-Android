@@ -50,7 +50,7 @@
   /* Text alphas on onSurface; non-host palettes derive onSurface from --foreground. */
   --ds-on-surface: var(--foreground);
   --ds-text-primary: color-mix(in srgb, var(--ds-on-surface) 92%, transparent);
-  --ds-text-secondary: color-mix(in srgb, var(--ds-on-surface) 62%, transparent);
+  --ds-text-secondary: color-mix(in srgb, var(--ds-on-surface) 75%, transparent);
   --ds-text-tertiary: color-mix(in srgb, var(--ds-on-surface) 42%, transparent);
   --ds-text-disabled: color-mix(in srgb, var(--ds-on-surface) 38%, transparent);
 

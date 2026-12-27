@@ -346,3 +346,13 @@
   transform: none;
   scale: 1;
 }
+
+/* Full-width footer commands may wrap their long translated label instead of
+   overflowing the split pane at large system text. */
+.vlist-footer .button:not(.button--icon-only):not(.nextflux-close-button):not(.nextflux-toolbar-button):not(.nf-set-row):not(.reader-more-item) {
+  white-space: normal;
+  text-wrap: balance;
+  block-size: auto;
+  padding-block: var(--ds-space-xs);
+  line-height: var(--ds-leading-ui);
+}

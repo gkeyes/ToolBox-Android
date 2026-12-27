@@ -182,3 +182,57 @@ The `article-menu` spec now resets the list scroll to the top before opening
 the context menu: the lifted card copy follows the list scroll, so the
 baseline had been nondeterministic across viewport switches. No visual change
 is intended by that fix.
+
+## P2–P4 change log (NextFlux 1.61.0)
+
+The remaining component convergence (P2), page layout (P3) and press/contrast
+polish (P4) changed the baseline in the following spec-backed ways. All 102
+PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
+
+### Tokens and foundations
+
+- `--ds-topbar` 56, `--ds-row-min` 52, `--ds-text-headline` 17; new tone
+  purple/pink/cyan tokens and `--ds-shadow-indicator`.
+- Secondary text alpha raised from 62% to 75% so stone/leaf secondary text
+  reaches 4.5:1 on its own surface (`startup` palette test enforces it).
+- Type, spacing, radii, glass, shadow, motion and z-index now live in
+  `src/design/tokens.css`; lens targets cover only chrome, never filled buttons.
+
+### Components
+
+- **Icon buttons**: 48px hit target, 44px painted disc, 20px/1.75 icons,
+  press scales the disc only, selected changes only the icon colour.
+- **Text / inline buttons**: primary and danger are flat 50px / 17px 600;
+  tonal is 48px / 15px 600; inline text `.nf-action` is a 40px painted face
+  inside a 48px hit, keeps tonal accent/neutral/danger faces so adjacent
+  Today commands stay distinct, scales only on press.
+- **Switch**: 64×28 track, 28px travel knob, green on state, 64×48 hit area.
+- **Chips / segmented / topbar**: board chips are 32px pills inside a 48px hit;
+  segmented is 48px tall with a 40px indicator and density-aware inline steps;
+  topbar is a transparent sticky 56px bar with a 48px actions capsule.
+- **Lists**: 52px rows, 17px/600 titles, hairline separators, meta grid; read
+  state changes only the title colour, selected only adds the 3px accent inset
+  bar, pressed uses a state layer without scaling; list style defaults to
+  `auto` and resolves by window class (compact cards, medium/expanded lines).
+- **Reader**: top bar aligned to the article column, close button hidden in
+  expanded split, 560px reading column rhythm; the dock has five items (share
+  moved to the secondary group / More sheet), labels via `::after`, one glass
+  layer; speech bar and dock clearance keep the last line visible.
+- **Sheets / menus / settings**: menu glass on sheets and toasts, 34px radius,
+  grouped rows 48px, footer buttons equal 50px height; settings switches to a
+  rail at medium (≥600px) instead of a compact `< 768px` JS breakpoint.
+- **Press / focus**: pressed controls scale only (no grow/brightness), blue
+  focus ring appears only for keyboard focus (touch suppressed), and reduced
+  transparency / reduced motion / performance mode fall back to solid chrome.
+
+### P3 layout and browser tests
+
+- Narrow split-pane list headers wrap the filter capsule onto its own row
+  below the title and actions instead of clipping labels; when even that is
+  too narrow the capsule scrolls horizontally with the selected tab kept in
+  view. P2/P3 tests that asserted the old 40px actions or all labels on one
+  line were updated to the new 48px targets, window-class list style, wrapped
+  filter row, hidden expanded close button, and read/unread equal-surface rule.
+- `sheet footers`, `alert footer`, `icon button`, `topbar`, `gallery` and
+  packaged reader tests now check the new 48px targets, ::before close disc,
+  equal footer buttons, speech clearance, and expanded-pane navigation.

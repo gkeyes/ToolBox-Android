@@ -192,6 +192,23 @@
     display: none;
   }
 
+  /* Compact density steps for the header filter capsule (driven by the
+     header's measure loop). Labels stay visible by tightening padding/type
+     before the capsule falls back to horizontal scrolling. */
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs)[data-fit="tight"] .article-list-tabs .tabs__tab {
+    padding-inline: 6px;
+  }
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs)[data-fit="tight"] .article-list-tabs .tabs__list {
+    padding-inline: 3px;
+  }
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs):is([data-fit="small"], [data-fit="minimal"], [data-fit="bare"]) .article-list-tabs .tabs__tab {
+    padding-inline: 4px;
+    font-size: var(--ds-text-caption);
+  }
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs):is([data-fit="small"], [data-fit="minimal"], [data-fit="bare"]) .article-list-tabs .tabs__list {
+    padding-inline: 2px;
+  }
+
   /* Reduced motion: the indicator snaps. */
   @media (prefers-reduced-motion: reduce) {
     .nf-segmented .tabs__indicator,
