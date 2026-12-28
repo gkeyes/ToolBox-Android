@@ -333,3 +333,10 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   the inset disc); feed pill icon ↔ name and name ↔ chevron are 8px.
 - The packaged reader test and Today group test now assert minimum visible
   gutters instead of only asserting "no overlap"; refreshed reading snapshots.
+
+## 1.63.5 — close disc shadow
+
+- Chrome icon discs (close, toolbar) use a 2 px offset / 8 px shadow in light and
+  2 px / 10 px in dark instead of the 6 px / 18 px capsule shadow; the larger
+  blur bled under the neighbouring feed pill and looked like a grey halo.
+- Refreshed the screen baselines that contain floating chrome discs.
