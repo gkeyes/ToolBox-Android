@@ -326,3 +326,10 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
 - The Today group read action is always the 48px icon button: the text pill
   no longer consumes a full grid column and the card title keeps the full width.
   Only the meta row reserves its right inset, so counts never sit under the icon.
+
+## 1.63.4 — measured reader header gutters
+
+- Reader close disc ↔ feed pill: 48px hit box + 8px gutter (10px visible from
+  the inset disc); feed pill icon ↔ name and name ↔ chevron are 8px.
+- The packaged reader test and Today group test now assert minimum visible
+  gutters instead of only asserting "no overlap"; refreshed reading snapshots.

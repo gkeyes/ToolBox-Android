@@ -244,6 +244,7 @@ div.force-dark-code-theme .shiki span {
 .nextflux-article-feed { min-height: 24px; }
 .nextflux-article-feed-button.nf-action, .nextflux-feed-preview {
   --action-inset: 6px 0;
+  gap: var(--ds-space-xs);
   margin-block: -8px;
   padding-inline: 8px;
   font: 500 var(--ds-text-subhead)/1.35 var(--nf-sans, system-ui);
@@ -264,12 +265,14 @@ div.force-dark-code-theme .shiki span {
 @media (max-width: 799px), (pointer: coarse), (pointer: none) {
   /* Only where the floating close disc shares the first line; split panes
      without the disc keep the feed pill flush with the title and body. */
+  /* 48px hit box + 8px gutter; the disc itself is inset 2px, so the visible
+     gap between the disc and the pill is 10px. */
   .nextflux-article-page[data-reader-close="true"] .nextflux-article-header .nextflux-article-feed {
     min-block-size: 28px;
-    padding-inline-start: 48px;
+    padding-inline-start: calc(var(--ds-touch-min) + var(--ds-space-xs));
   }
   .nextflux-article-page[data-reader-close="true"] .nextflux-article-header .nextflux-article-feed.justify-center {
-    padding-inline: 48px;
+    padding-inline: calc(var(--ds-touch-min) + var(--ds-space-xs));
   }
 }
 .nextflux-article-feed-button > svg:last-child { color: var(--ds-text-secondary); }

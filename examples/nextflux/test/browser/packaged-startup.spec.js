@@ -540,7 +540,19 @@ touchReaderTest("packed touch reader keeps five glass controls in its pane acros
           await expect(feed).toBeVisible();
           const feedBox = await feed.boundingBox();
           expect(feedBox.y).toBeLessThan(closeBox.y + closeBox.height - 6);
-          expect(feedBox.x).toBeGreaterThanOrEqual(closeBox.x + closeBox.width - 2);
+          // The close disc is inset 2px in its 48px hit box and the pill starts
+          // after an 8px gutter: visible disc-to-pill gap is 10px.
+          const visibleDiscRight = closeBox.x + closeBox.width - 2;
+          expect(feedBox.x - visibleDiscRight).toBeGreaterThanOrEqual(8);
+          const feedGaps = await feed.evaluate(el => {
+            const icon = el.querySelector("img, .feed-icon-fallback");
+            const label = el.querySelector("span:not(.feed-icon-fallback)");
+            const iconBox = icon?.getBoundingClientRect();
+            const labelBox = label?.getBoundingClientRect();
+            return iconBox && labelBox ? labelBox.left - iconBox.right : null;
+          });
+          expect(feedGaps).not.toBeNull();
+          expect(feedGaps).toBeGreaterThanOrEqual(7);
         }
       }
       const hitLabels = await buttons.evaluateAll(nodes => nodes.map(el => {

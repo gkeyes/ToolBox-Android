@@ -755,7 +755,9 @@ test("Large text with long group titles and translated controls fits the smalles
     const pill = group.querySelector(".nf-today-read").getBoundingClientRect();
     return { textEnd, pillLeft: pill.left };
   });
-  expect(overlap.textEnd).toBeLessThanOrEqual(overlap.pillLeft - 2);
+  // The icon hit box starts 4px in from the card edge and reserves 60px in the
+  // meta row; the visible gutter to the last meta label is at least 8px.
+  expect(overlap.textEnd).toBeLessThanOrEqual(overlap.pillLeft - 8);
   expect(await group(page).evaluate(toggle => toggle.querySelector(".card-title").getBoundingClientRect().right >
     toggle.parentElement.querySelector(".nf-today-read").getBoundingClientRect().left)).toBe(true);
   expect(await requests(page)).toHaveLength(1);
