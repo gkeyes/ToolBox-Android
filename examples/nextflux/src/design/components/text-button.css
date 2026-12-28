@@ -239,13 +239,9 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 /* The Today group's absolute read pill sits over the header: keep its label
    compact so it never reaches the title below. */
 .nf-today-read {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1;
-  align-self: start;
-  justify-self: end;
-  margin-block-start: 2px;
-  margin-inline-end: 4px;
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-end: 4px;
   --action-inset: 6px;
   padding-inline: 0;
   inline-size: var(--ds-touch-min);
@@ -254,21 +250,13 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
   padding-block: 2px;
 }
 .nf-today-read > span { display: none; }
-[data-today-wide="true"] .nf-today-group { --read-room: 8rem; }
-[data-today-wide="true"] .nf-today-read:has(span) {
-  --action-inset: 6px 0;
-  inline-size: auto;
-  max-inline-size: var(--read-room);
-  padding: 6px 10px;
-  font-size: var(--ds-text-section);
-}
-[data-today-wide="true"] .nf-today-read > span { display: inline; line-height: 1.15; }
 
 /* Wide Today groups show a text read pill at the end of the meta row; the
    meta row takes the 48px target height and keeps clear of the pill so the
    label and "标为已读" can never overlap. */
 .nf-today-group .nf-today-meta {
   min-block-size: var(--ds-touch-min);
+  padding-inline-end: calc(var(--ds-touch-min) + var(--ds-space-xs));
 }
 
 /* Grouped settings rows may carry .nf-action as a hook; the grouped row owns
@@ -281,12 +269,3 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
   content: none;
 }
 
-/* Today group rows: the read action sits in its own auto-sized column, so
-   the count row can never sit under a wide text pill; narrow groups simply
-   use the icon and leave the rest of the title row full width. */
-[data-list-style][data-list-style] .nf-today-group {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  column-gap: var(--ds-space-xs);
-  align-items: start;
-}

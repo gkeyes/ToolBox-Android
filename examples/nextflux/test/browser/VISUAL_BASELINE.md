@@ -320,3 +320,9 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   puts the scope tabs (今日报告 / 历史报告) beside the title on wide screens instead of
   centring them in a separate empty row; narrow screens keep a left-aligned
   second row. This removes the large blank band above the board summary.
+
+## 1.63.3 — Today read action is icon-only
+
+- The Today group read action is always the 48px icon button: the text pill
+  no longer consumes a full grid column and the card title keeps the full width.
+  Only the meta row reserves its right inset, so counts never sit under the icon.

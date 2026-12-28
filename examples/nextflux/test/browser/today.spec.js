@@ -745,14 +745,10 @@ test("Large text with long group titles and translated controls fits the smalles
   // The long Turkish label becomes visible on a wide pane. It must not cover
   // the title, which expands the group rather than marking it as read.
   await page.setViewportSize({ width: 500, height: 900 });
-  await expect(readGroup(page).locator("span")).toBeVisible();
+  // The group read action is icon-only at every width; the title keeps the
+  // full card width while only the meta row reserves the icon slot.
+  await expect(readGroup(page).locator("span")).toBeHidden();
   await expectAction(readGroup(page));
-  expect(await readGroup(page).evaluate(button => {
-    const label = button.querySelector("span").getBoundingClientRect();
-    return label.bottom <= button.parentElement.querySelector(".card-title").getBoundingClientRect().top;
-  })).toBe(true);
-  // The wide text pill reserves its room in the meta row; "3 篇 · 3 未读"
-  // (and longer translations) must end before the pill begins.
   const overlap = await page.locator(".nf-today-group").first().evaluate(group => {
     const meta = group.querySelector(".nf-today-meta");
     const textEnd = Math.max(...[...meta.children].map(child => child.getBoundingClientRect().right));
@@ -760,6 +756,8 @@ test("Large text with long group titles and translated controls fits the smalles
     return { textEnd, pillLeft: pill.left };
   });
   expect(overlap.textEnd).toBeLessThanOrEqual(overlap.pillLeft - 2);
+  expect(await group(page).evaluate(toggle => toggle.querySelector(".card-title").getBoundingClientRect().right >
+    toggle.parentElement.querySelector(".nf-today-read").getBoundingClientRect().left)).toBe(true);
   expect(await requests(page)).toHaveLength(1);
   expect(await writes(page)).toHaveLength(0);
 });
