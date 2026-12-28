@@ -120,10 +120,6 @@ body { font-family: var(--nf-sans); -webkit-tap-highlight-color: transparent; }
      lets taps through beside the button, and the feed line steps right of it. */
   /* The next-article preview copies the real page's header layout, so the
      handoff to the real page doesn't shift it. */
-  .article-scroll-area .nextflux-article-header .nextflux-article-feed,
-  .nextflux-continuous-next-page .nextflux-article-header .nextflux-article-feed { min-block-size: 28px; padding-inline-start: 44px; }
-  .article-scroll-area .nextflux-article-header .nextflux-article-feed.justify-center,
-  .nextflux-continuous-next-page .nextflux-article-header .nextflux-article-feed.justify-center { padding-inline: 44px; }
 }
 /* Size the actions against the reader pane. Keep previous and next together
    on narrow panes and centre a short last row. */

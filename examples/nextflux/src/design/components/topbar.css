@@ -9,7 +9,6 @@
    Right actions are one chrome-glass capsule: 48 high, full radius, padding
    2, holding 48×48 button slots (at most two). */
 
-@layer ds-components {
   .article-list-header-wrap {
     position: sticky;
     inset-block-start: 0;
@@ -162,7 +161,6 @@
       padding-inline: var(--ds-space-md);
     }
   }
-}
 
 /* Reduced transparency / performance: the chrome capsules become solid. */
 @media (prefers-reduced-transparency: reduce) {

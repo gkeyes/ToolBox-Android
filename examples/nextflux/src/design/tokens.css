@@ -58,6 +58,7 @@
   --ds-page: var(--background);
   --ds-card: var(--surface);
   --ds-raised: var(--overlay);
+  --ds-surface-secondary: var(--surface-secondary);
   --ds-reader: var(--background);
   --ds-field: var(--field-background);
   --ds-accent: var(--accent);

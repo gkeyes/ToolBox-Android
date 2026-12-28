@@ -5,7 +5,6 @@
    every rule for it. Only the indicator moves; selection changes the
    indicator alone. */
 
-@layer ds-components {
   /* Local geometry: values that have no --ds-* token yet (report to lead). */
   .nf-segmented,
   .article-list-tabs {
@@ -249,4 +248,3 @@
     transition-duration: var(--ds-dur-none);
     scale: 1;
   }
-}

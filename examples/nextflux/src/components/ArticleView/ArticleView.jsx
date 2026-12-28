@@ -19,6 +19,7 @@ import { settingsState } from "@/stores/settingsStore";
 import { cn } from "@/lib/utils.js";
 import { getArticleById } from "@/db/storage";
 import { useIsSinglePane } from "@/hooks/use-reader-layout.js";
+import { useWindowClass } from "@/hooks/use-window-class.js";
 import { useArticleSwipeBack } from "@/hooks/useArticleSwipeBack.js";
 import {
   NAVIGATION_STATES,
@@ -72,6 +73,7 @@ const ArticleView = () => {
   const scrollAreaRef = useRef(null);
   const articleSurfaceRef = useRef(null);
   const isSinglePane = useIsSinglePane();
+  const windowClass = useWindowClass();
   const displayedArticle = String($activeArticle?.id) === articleId ? $activeArticle : null;
   if (displayedArticle) lastArticleRef.current = displayedArticle;
   const presentedArticle = displayedArticle ??
@@ -419,7 +421,7 @@ const ArticleView = () => {
     <div className="nextflux-transition-effect" aria-hidden="true">
       <div className="nextflux-transition-shadow" />
     </div>
-    <div ref={pageRef} className={cn(
+    <div ref={pageRef} data-reader-close={windowClass === "expanded" ? undefined : "true"} className={cn(
       "nextflux-article-page min-w-0 flex-1 p-0 h-dvh fixed reader:static inset-0 z-20 overflow-hidden",
       !isOpen && !pageShown ? "hidden reader:block" : "",
       floatingSidebar ? "" : "reader:pr-2 reader:py-2",

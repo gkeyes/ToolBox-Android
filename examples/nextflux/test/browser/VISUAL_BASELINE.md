@@ -260,3 +260,22 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   snapshots is the intended migration: list titles use the 17/600 sans topbar
   title, compact rows use 15/600 sans titles, and filter tabs use the 13/600
   sans stack with count-below labels.
+
+## 1.62.1 change log — remove blank header space and compact reading/settings chrome
+
+- **No empty list caption row.** The sync-status row now renders only while it
+  has text; an idle list no longer reserves a 24px blank band (dark mode showed
+  it as a black placeholder) between the top bar and the first card. The status
+  row still appears above the list during sync and updates `--list-header-h`.
+- **Compact reader shares one line.** On phones/touch layouts the floating
+  close disc and the feed pill occupy the article's first line; the article
+  starts immediately below the top bar instead of after a dedicated close row.
+  The feed offset applies only where the close disc exists, so expanded reading
+  aligns the feed, title and body on the same inset.
+- **Sidebar footer rows compacted** (background sync, feed notifications,
+  account) and the **settings rail** now uses the same secondary surface as the
+  sheet in dark mode; the duplicate medium-sheet "设置" heading is removed and
+  the sheet shows a single drag handle.
+- **Top bar/segmented styles are direct ds-components rules** (their nested
+  `@layer ds-components` wrappers were removed), so the action capsule paints
+  one glass surface and icon slots no longer draw nested discs.

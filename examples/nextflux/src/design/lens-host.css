@@ -37,10 +37,6 @@
 
 /* Chrome glass: host keeps the drop shadow, ::before is the glass. The
    element's --ds-lens (set by lens.js) is inherited by its ::before. */
-.article-list-header > [data-sidebar="trigger"],
-.article-list-inline-tabs .tabs__list,
-.article-list-scoped-tabs .tabs__list,
-.article-list-actions,
 .article-list-indicator {
   isolation: isolate;
   background: transparent;
@@ -48,13 +44,6 @@
   backdrop-filter: none;
   box-shadow: var(--nf-glass-drop);
 }
-.article-list-inline-tabs .tabs__list,
-.article-list-scoped-tabs .tabs__list,
-.article-list-actions { position: relative; }
-.article-list-header > [data-sidebar="trigger"]::before,
-.article-list-inline-tabs .tabs__list::before,
-.article-list-scoped-tabs .tabs__list::before,
-.article-list-actions::before,
 .article-list-indicator::before {
   content: "";
   position: absolute;
@@ -128,10 +117,6 @@ html .nextflux-gallery-share-button::before {
   /* Held, they keep the solid surface under the sheen. */
   .article-list-header > [data-sidebar="trigger"],
   .action-buttons .reader-topbar-row .nextflux-close-button { --nf-press-base: var(--surface); }
-  .article-list-header > [data-sidebar="trigger"]::before,
-  .article-list-inline-tabs .tabs__list::before,
-  .article-list-scoped-tabs .tabs__list::before,
-  .article-list-actions::before,
   .article-list-indicator::before,
   .action-buttons .reader-dock::before,
   .action-buttons .reader-speech-slot:has(.nextflux-speech-bar)::before,

@@ -178,7 +178,7 @@ export default function ArticleListHeader({ collapsed = false, today = null }) {
           <ArticleListTabs />
         </div>
       )}
-      {!scoped && <div className="article-list-caption-row">{caption}</div>}
+      {!scoped && caption && <div className="article-list-caption-row">{caption}</div>}
     </div>
   );
 }

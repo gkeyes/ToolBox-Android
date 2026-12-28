@@ -530,7 +530,19 @@ touchReaderTest("packed touch reader keeps five glass controls in its pane acros
       // P3: expanded split panes intentionally drop the close button; the
       // narrower layouts keep it and must keep it below the status bar.
       const close = page.locator(".reader-topbar .nextflux-close-button");
-      if (await close.count()) expect((await close.boundingBox()).y).toBeGreaterThanOrEqual(32);
+      if (await close.count()) {
+        const closeBox = await close.boundingBox();
+        expect(closeBox.y).toBeGreaterThanOrEqual(32);
+        if (width < 800) {
+          // The floating close disc shares the article's first line with the
+          // feed pill on phones instead of spending a separate toolbar row.
+          const feed = page.locator(".nextflux-article-header .nextflux-article-feed > :first-child").first();
+          await expect(feed).toBeVisible();
+          const feedBox = await feed.boundingBox();
+          expect(feedBox.y).toBeLessThan(closeBox.y + closeBox.height - 6);
+          expect(feedBox.x).toBeGreaterThanOrEqual(closeBox.x + closeBox.width - 2);
+        }
+      }
       const hitLabels = await buttons.evaluateAll(nodes => nodes.map(el => {
         const rect = el.getBoundingClientRect();
         const hit = x => document.elementFromPoint(x, rect.top + rect.height / 2)?.closest("button")?.getAttribute("aria-label");

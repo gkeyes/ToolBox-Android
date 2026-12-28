@@ -258,6 +258,20 @@ div.force-dark-code-theme .shiki span {
 @media (max-width: 799px), (pointer: coarse), (pointer: none) {
   .nextflux-article-feed-button.nf-action, .nextflux-feed-preview { margin-block: -12px -4px; }
 }
+
+/* The reader close disc overlaps the first line on touch layouts; keep the
+   feed pill to its right instead of letting it collide with the disc. */
+@media (max-width: 799px), (pointer: coarse), (pointer: none) {
+  /* Only where the floating close disc shares the first line; split panes
+     without the disc keep the feed pill flush with the title and body. */
+  .nextflux-article-page[data-reader-close="true"] .nextflux-article-header .nextflux-article-feed {
+    min-block-size: 28px;
+    padding-inline-start: 48px;
+  }
+  .nextflux-article-page[data-reader-close="true"] .nextflux-article-header .nextflux-article-feed.justify-center {
+    padding-inline: 48px;
+  }
+}
 .nextflux-article-feed-button > svg:last-child { color: var(--ds-text-secondary); }
 .nextflux-article-title-link { display: inline; color: inherit; font-weight: 600; }
 .nextflux-article-date { min-height: 20px; }
@@ -326,7 +340,7 @@ div.force-dark-code-theme .shiki span {
 }
 .nextflux-article-header .article-title {
   /* Use the reading column without balancing every line of a long headline. */
-  text-wrap: pretty;
+  text-wrap: wrap;
   margin-block: var(--ds-space-xs) var(--ds-space-sm);
   line-height: 1.25;
   font-weight: 700;

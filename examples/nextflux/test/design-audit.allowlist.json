@@ -34,7 +34,6 @@
     "article-list-actions": [
       "src/design/components/topbar.css",
       "src/design/ios27.css",
-      "src/design/lens-host.css",
       "src/design/performance.css",
       "src/toolbox/board/board.css"
     ],
@@ -64,14 +63,12 @@
       "src/design/components/segmented.css",
       "src/design/components/topbar.css",
       "src/design/ios27.css",
-      "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "article-list-scoped-tabs": [
       "src/design/components/segmented.css",
       "src/design/components/topbar.css",
       "src/design/ios27.css",
-      "src/design/lens-host.css",
       "src/design/performance.css"
     ],
     "article-list-tabs": [
@@ -90,7 +87,6 @@
     ],
     "article-scroll-area": [
       "src/design/components/dock.css",
-      "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "article-title": [
@@ -322,13 +318,11 @@
     ],
     "nextflux-article-feed": [
       "src/components/ArticleView/ArticleView.css",
-      "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "nextflux-article-header": [
       "src/components/ArticleView/ArticleView.css",
       "src/design/components/dock.css",
-      "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "nextflux-article-header-gap": [
@@ -361,7 +355,6 @@
     ],
     "nextflux-continuous-next-page": [
       "src/components/ArticleView/ArticleView.css",
-      "src/design/ios27.css",
       "src/design/reader.css"
     ],
     "nextflux-floating-sheet": [
@@ -683,7 +676,6 @@
       "src/design/components/segmented.css",
       "src/design/components/topbar.css",
       "src/design/ios27.css",
-      "src/design/lens-host.css",
       "src/design/performance.css",
       "src/design/views.css"
     ],

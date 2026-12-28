@@ -1282,7 +1282,7 @@ for (const scope of ["all", "category"]) {
   });
 }
 
-test("portrait sync status stays above the list without changing its inset", async ({ page }) => {
+test("portrait sync status appears only while syncing and never leaves a blank row", async ({ page }) => {
   await installNativeBoundary(page, {
     auth: { serverUrl: "https://miniflux.xiaochen.win", userId: 7, token: "test", authType: "token" },
     settings: { ...STORED_SETTINGS, syncInterval: "0" },
@@ -1290,17 +1290,18 @@ test("portrait sync status stays above the list without changing its inset", asy
   await page.goto(`${PRODUCTION_URL}#/`);
   const list = page.locator(".nextflux-article-list-page");
   const row = list.locator(".article-list-caption-row");
-  await expect(row).toBeVisible();
+  // The caption row is only a status line; idle lists must not reserve a blank gap.
+  await expect(row).toHaveCount(0);
   const geometry = () => list.evaluate((pane) => {
     const header = pane.querySelector(".article-list-header-wrap").getBoundingClientRect();
-    const status = pane.querySelector(".article-list-caption-row").getBoundingClientRect();
+    const status = pane.querySelector(".article-list-caption-row")?.getBoundingClientRect();
     return {
-      height: header.height, statusBottom: status.bottom, headerBottom: header.bottom,
+      height: header.height, headerBottom: header.bottom,
+      statusBottom: status?.bottom ?? null,
       inset: parseFloat(getComputedStyle(pane).getPropertyValue("--list-header-h")),
     };
   });
   const idle = await geometry();
-  expect(idle.statusBottom).toBeLessThanOrEqual(idle.headerBottom);
   expect(idle.inset).toBeCloseTo(idle.height, 0);
   await page.evaluate(async () => {
     const { isSyncing, syncProgress } = await import("/src/stores/syncStore.js");
@@ -1308,10 +1309,13 @@ test("portrait sync status stays above the list without changing its inset", asy
     isSyncing.set(true);
   });
   await expect(row.getByRole("status")).toHaveText("正在同步已读状态与收藏 · 400");
-  expect(await geometry()).toEqual(idle);
+  await expect.poll(async () => (await geometry()).inset).toBeGreaterThan(idle.inset);
+  const syncing = await geometry();
+  expect(syncing.statusBottom).toBeLessThanOrEqual(syncing.headerBottom);
+  expect(syncing.inset).toBeCloseTo(syncing.height, 0);
   await page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.set(false));
-  await expect(row.getByRole("status")).toHaveCount(0);
-  expect(await geometry()).toEqual(idle);
+  await expect(row).toHaveCount(0);
+  await expect.poll(async () => (await geometry()).inset).toBeCloseTo(idle.inset, 0);
 });
 
 

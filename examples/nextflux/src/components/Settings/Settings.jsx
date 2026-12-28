@@ -269,7 +269,7 @@ export default function SettingsModal() {
       <MobileSheet
         open={isOpen}
         onOpenChange={(open) => settingsModalOpen.set(open)}
-        title={compact ? <span className="nf-collapse-title" data-collapsed={collapsed[currentPage]}>{currentTitle}</span> : currentTitle}
+        title={compact ? <span className="nf-collapse-title" data-collapsed={collapsed[currentPage]}>{currentTitle}</span> : null}
         closeLabel={t("common.close")}
         dialogClassName="nf-settings-sheet h-[85dvh] max-w-[760px]"
         bodyClassName="overflow-hidden"

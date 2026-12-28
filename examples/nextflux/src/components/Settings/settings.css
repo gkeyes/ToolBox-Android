@@ -129,7 +129,7 @@
   .nf-field .description { font-size: var(--ds-text-caption); line-height: 1.45; color: var(--ds-text-secondary); }
   .nf-field .field-error { font-size: var(--ds-text-caption); color: var(--ds-tone-danger-fg); padding-inline: 2px; }
 
-  .nf-set-rail { display: flex; flex-direction: column; inline-size: 15rem; flex: none; background: var(--ds-page); }
+  .nf-set-rail { display: flex; flex-direction: column; inline-size: 15rem; flex: none; background: var(--ds-surface-secondary); }
   .nf-set-rail-title { padding: var(--ds-space-lg) var(--ds-space-md) var(--ds-space-xs) calc(var(--ds-space-md) + var(--ds-space-xs)); font-size: var(--ds-text-title); line-height: 1.3; font-weight: 600; color: var(--ds-text-primary); }
   .nf-set-pane { display: flex; flex: 1 1 auto; flex-direction: column; min-inline-size: 0; background: var(--ds-raised); }
   .nf-set-pane-header { display: flex; align-items: center; padding: var(--ds-space-xs) var(--ds-space-md); }

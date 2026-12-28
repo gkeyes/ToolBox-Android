@@ -82,8 +82,8 @@
     background: var(--ds-card);
   }
   .sidebar-sync-card .sidebar-pref {
-    min-block-size: 54px;
-    padding: 9px var(--ds-space-md);
+    min-block-size: 48px;
+    padding: 4px var(--ds-space-md);
     gap: var(--ds-space-sm);
     border-radius: 0;
     background: transparent !important;

@@ -289,9 +289,7 @@ export default function MobileSheet({
               onPointerUp={(event) => onPointerEnd(event)}
               onPointerCancel={(event) => onPointerEnd(event, true)}
               onLostPointerCapture={(event) => onPointerEnd(event, true)}
-            >
-              <Drawer.Handle className="p-1" />
-            </div>
+            />
             {!headerEnd && <Drawer.CloseTrigger className="nextflux-close-button sr-only" aria-label={closeLabel} />}
             <Drawer.Header
               ref={setHeaderZone}

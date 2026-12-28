@@ -32,6 +32,21 @@
   transform: translate3d(0, calc(-100% - var(--ds-safe-top)), 0);
 }
 
+/* Phones and touch layouts: the floating close disc shares the article's first
+   line with the feed pill instead of reserving a separate toolbar row. The bar
+   stays in the sticky layer but keeps no flow height; its controls still take
+   taps (the rest of the row passes them through). */
+@media (max-width: 799px), (pointer: coarse), (pointer: none) {
+  .action-buttons.reader-topbar {
+    margin-block-end: calc(-1 * (var(--ds-topbar) + 2 * var(--ds-space-xxs)));
+    pointer-events: none;
+  }
+  .action-buttons.reader-topbar > :not(.reader-topbar-row),
+  .action-buttons.reader-topbar .reader-topbar-row > * {
+    pointer-events: auto;
+  }
+}
+
 /* ---- Dock: floating chrome glass, bottom of the reader (§3.7) ---- */
 .action-buttons .reader-dock {
   position: fixed;
