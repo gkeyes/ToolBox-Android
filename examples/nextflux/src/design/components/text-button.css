@@ -225,8 +225,12 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 /* Compact media action bar stays on one row at 320px: no extra gap, and the
    text download action uses tight horizontal padding while keeping 48px hits. */
 .article-video-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 2px 0;
-  padding-inline: var(--ds-space-xxs);
+  padding: 4px var(--ds-space-xxs);
 }
 .article-video-actions > .nf-action {
   padding-inline: var(--ds-space-xs);
@@ -252,4 +256,14 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
    group title. */
 .nf-today-group .nf-today-meta {
   min-block-size: var(--ds-touch-min);
+}
+
+/* Grouped settings rows may carry .nf-action as a hook; the grouped row owns
+   their surface and ink, so the compact tonal face stays for commands only. */
+.nf-set-row.nf-action {
+  background: transparent;
+  color: var(--ds-text-primary);
+}
+.nf-set-row.nf-action::before {
+  content: none;
 }

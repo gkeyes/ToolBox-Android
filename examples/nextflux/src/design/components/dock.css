@@ -231,3 +231,17 @@ html[data-reduce-motion="true"] .action-buttons :is(.reader-dock, .reader-topbar
   font-size: var(--ds-text-footnote);
   color: var(--ds-text-secondary);
 }
+
+/* Reader More sheet items keep the compact vertical action layout. */
+.button.reader-more-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  block-size: auto;
+  min-block-size: 84px;
+  padding: 4px 0;
+  border-radius: var(--ds-radius-md);
+  background: transparent;
+  white-space: normal;
+}

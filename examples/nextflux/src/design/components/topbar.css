@@ -107,6 +107,7 @@
     justify-content: safe center;
     align-items: center;
     min-inline-size: 0;
+    padding-inline-start: 0;
   }
   .article-list-scoped-tabs {
     display: flex;
@@ -205,5 +206,58 @@ html[data-nf-perf-tier="frosted"] .article-list-scoped-tabs .tabs__list {
   }
   .article-list-header .article-list-actions {
     margin-inline-start: auto;
+  }
+}
+
+/* Split pane: the list column keeps the reader at least 350px and adapts to
+   the window; these widths were historically in reader.css and are owned by
+   the list top bar now. */
+@media (min-width: 600px) {
+  .nextflux-reader-list-pane {
+    --nf-list-base: clamp(18rem, 30%, 21rem);
+    width: clamp(224px, var(--nf-list-base) * var(--nf-list-width-scale, 1), 100% - 350px);
+    flex-shrink: 0;
+  }
+}
+@media (600px <= width < 768px) {
+  .nextflux-reader-list-pane {
+    --nf-list-base: clamp(248px, 36%, 276px);
+  }
+  .nextflux-reader-list-pane .article-list-header.ds-topbar {
+    gap: 4px;
+    padding-inline: 8px;
+  }
+}
+@media (600px <= width < 768px) and (orientation: portrait) {
+  .nextflux-reader-list-pane {
+    --nf-list-base: clamp(248px, 100% - 350px, 288px);
+  }
+}
+@media (min-width: 600px) {
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] {
+    container: list-header / inline-size;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-header.ds-topbar {
+    gap: 4px;
+    padding-inline: 5px;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions {
+    gap: 0;
+    padding-inline: 1px;
+  }
+  .nextflux-reader-list-pane .article-list-header-wrap[data-scoped="false"] .article-list-actions .nextflux-toolbar-button {
+    --action-width: var(--ds-touch-min);
+    flex: 0 0 var(--action-width);
+    inline-size: var(--action-width);
+    min-inline-size: var(--action-width);
+    max-inline-size: var(--action-width);
+    block-size: var(--ds-touch-min);
+    min-block-size: var(--ds-touch-min);
+    max-block-size: var(--ds-touch-min);
+  }
+  .nextflux-reader-list-pane .article-list-inline-tabs:is([data-fit="minimal"], [data-fit="bare"]) .article-list-tabs .tabs__tab {
+    padding-inline: 2px;
+    min-inline-size: 34px;
+    block-size: 40px;
   }
 }

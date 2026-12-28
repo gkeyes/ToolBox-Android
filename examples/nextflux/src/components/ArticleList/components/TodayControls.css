@@ -15,12 +15,6 @@
   color: var(--ds-on-surface);
   overflow-wrap: anywhere;
 }
-.vlist-footer[data-today] .button {
-  white-space: normal;
-  overflow-wrap: anywhere;
-  height: auto;
-  padding-block: 8px;
-}
 .nf-today-summary, .nf-today-counts {
   display: flex;
   align-items: center;
@@ -108,7 +102,6 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   html:not([data-reduce-motion="true"]) .nf-merge-flow > span { animation: nf-ticker .18s ease-out; }
   html:not([data-reduce-motion="true"]) .nf-merge-flow > span[data-title] { animation: nf-scroll-title 3s linear infinite; }
 }
-.nf-today-group { --read-room: 34px; }
 .nf-today-toggle {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -121,25 +114,6 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   overflow-wrap: anywhere;
   -webkit-touch-callout: none;
 }
-.nf-today-read {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-end: 4px;
-  --action-inset: 6px;
-  padding-inline: 0;
-  inline-size: 44px;
-}
-.nf-today-read > span { display: none; }
-[data-today-wide="true"] .nf-today-group { --read-room: 8rem; }
-[data-today-wide="true"] .nf-today-read:has(span) {
-  --action-inset: 6px 0;
-  inset-inline-end: 10px;
-  inline-size: auto;
-  max-inline-size: var(--read-room);
-  padding: 6px 10px;
-  font-size: var(--ds-text-section);
-}
-[data-today-wide="true"] .nf-today-read > span { display: inline; line-height: 1.15; }
 .nf-today-meta, .nf-today-sources {
   display: flex;
   flex-wrap: wrap;
@@ -148,7 +122,6 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   color: var(--nf-secondary);
   font-size: calc(.8125rem * var(--nf-list-scale, 1));
 }
-.nf-today-meta { min-block-size: 27px; padding-inline-end: var(--read-room); }
 .nf-today-unread { padding-inline-start: 3px; }
 .nf-today-unread::before { content: "· "; }
 [data-narrow="true"] .nf-today-unread { padding-inline-start: 0; }
@@ -162,15 +135,5 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   outline-offset: 1px;
 }
 .nf-today-toggle[aria-expanded="true"] .nf-today-sources > svg { transform: rotate(90deg); }
-.article-list-item:is([data-today-child="true"], [data-backlog-child="true"]) .article-card::before {
-  content: "";
-  position: absolute;
-  inset-block: 14px;
-  inset-inline-start: 6px;
-  inline-size: 2px;
-  border-radius: 2px;
-  background: color-mix(in srgb, var(--accent) 35%, transparent);
-  pointer-events: none;
-}
 
 }

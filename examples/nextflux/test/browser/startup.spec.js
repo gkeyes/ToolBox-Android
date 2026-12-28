@@ -1730,13 +1730,34 @@ test("mixed read and unread rows keep distinct surfaces in every palette and spl
       expect(result.widths[0]).toBe(result.widths[1]);
       expect(result.motion).toBe(false);
 
+      // Run the one-shot flash with normal motion; this palette test itself
+      // keeps transitions reduced while checking surfaces.
+      await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).updateSettings({ reduceMotion: false }));
       await read.click();
       await expect(read).toHaveClass(/is-active/);
+      // iOS select: no accent bar and no persistent tint. The whole row
+      // flashes bright, then settles back to the normal card surface.
+      const flash = await read.evaluate((element) => {
+        const style = getComputedStyle(element);
+        const animation = element.getAnimations().find((item) => item.animationName === "nf-article-row-flash");
+        return {
+          animationName: style.animationName,
+          borderInlineStartWidth: style.borderInlineStartWidth,
+          boxShadow: style.boxShadow,
+          frames: animation?.effect.getKeyframes().map((frame) => frame.backgroundColor) ?? [],
+        };
+      });
+      expect(flash.borderInlineStartWidth).toBe("0px");
+      expect(flash.boxShadow).toBe("none");
+      expect(flash.animationName).toBe("nf-article-row-flash");
+      expect(flash.frames.length).toBeGreaterThan(1);
+      expect(new Set(flash.frames).size).toBeGreaterThan(1);
+      await read.evaluate((element) => Promise.all(element.getAnimations().map((item) => item.finished)));
+      await page.evaluate(async () => (await import("/src/stores/settingsStore.js")).updateSettings({ reduceMotion: true }));
       const selected = await surfaces();
-      // Selected only adds the inline-start accent bar; no surface tint.
       expect(selected.fill).toEqual(result.fill);
       expect(selected.paper).toEqual(result.paper);
-      expect(selected.shadow).not.toBe("none");
+      expect(selected.shadow).toBe("none");
       expect(selected.contrast, theme).toBeGreaterThanOrEqual(4.5);
       await page.evaluate(() => { window.location.hash = "/"; });
       await expect(read).not.toHaveClass(/is-active/);

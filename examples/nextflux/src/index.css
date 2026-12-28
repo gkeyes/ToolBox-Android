@@ -142,10 +142,6 @@
 }
 
 @layer components {
-  .dropdown__popover {
-    /* Let React Aria shrink the menu above the keyboard. */
-    @apply min-w-40 max-h-80;
-  }
   .close-button,
   .button--icon-only {
     @apply rounded-full;
@@ -317,96 +313,16 @@
 
 /* Sheets and dialogs: solid raised surface separated from the page by colour
    and a top hairline (design system v2), no blur so drags stay at frame rate. */
-.nextflux-modal-backdrop {
-  background: var(--ds-scrim, #0006);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.nextflux-modal-surface {
-  color: var(--overlay-foreground, var(--foreground));
-  background: var(--ds-raised, var(--overlay, var(--background)));
-  box-shadow: inset 0 0.5px 0 var(--ds-hairline, transparent), var(--overlay-shadow, none);
-  max-block-size: calc(var(--visual-viewport-height, 100dvh) - 2rem);
-  overflow: hidden;
-}
-.nextflux-modal-body {
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.nextflux-modal-loading {
-  margin: auto;
-  inline-size: min(320px, calc(100vw - 2rem));
-  padding: 1.5rem;
-  border: 0;
-  border-radius: var(--ds-radius-sheet, 1.5rem);
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-.nextflux-modal-loading::backdrop { background: var(--ds-scrim, #0006); }
-.nextflux-modal-loading button {
-  display: block;
-  width: 100%;
-  min-height: 48px;
-  margin-top: 1rem;
-  border-radius: var(--ds-radius-button, .75rem);
-  color: var(--ds-accent, inherit);
-  background: var(--ds-accent-tonal, var(--default));
-  font-weight: 600;
-}
-.nextflux-modal-loading button:focus-visible {
-  outline: 2px solid var(--focus, var(--accent));
-  outline-offset: 3px;
-}
 /* An alert whose text is taller than the dialog shows a shade at the bottom edge while more
    text is below; the scroll timeline fades it out at the end and leaves it off when nothing
    scrolls. Translucent, so the glass surface still shows through. */
-.nextflux-alert-body::after {
-  content: "";
-  display: block;
-  position: sticky;
-  inset-block-end: 0;
-  block-size: .75rem;
-  margin-block-start: -.75rem;
-  pointer-events: none;
-  /* A dark shade in both themes; the text colour read as a light band in dark mode. */
-  background: linear-gradient(transparent, rgb(0 0 0 / .22));
-  opacity: 0;
-  animation: nextflux-alert-more linear both;
-  animation-timeline: scroll(nearest block);
-}
 @keyframes nextflux-alert-more {
   0%, 92% { opacity: 1; }
   100% { opacity: 0; }
 }
-.nextflux-modal-footer {
-  flex-shrink: 0;
-  gap: var(--ds-space-xs, .5rem);
-  background: transparent;
-  padding-bottom: max(1rem, env(safe-area-inset-bottom));
-}
-.nextflux-modal-footer button {
-  min-block-size: 48px;
-  min-inline-size: 0;
-  flex: 1 1 0;
-  /* A long label at large text sizes wraps inside the pill instead of running past it. */
-  block-size: auto;
-  white-space: normal;
-  text-wrap: balance;
-  line-height: 1.2;
-  padding-block: .5rem;
-}
 /* Alerts only: each button starts at its label's one-line width, so the pair stays side by
    side while both labels fit and stacks, one per row, only when they don't (开启并通知 at
    large text sizes) instead of squeezing a label into single characters. */
-.nextflux-alert-footer {
-  flex-wrap: wrap;
-}
-.nextflux-alert-footer button {
-  flex: 1 1 auto;
-  white-space: nowrap;
-  padding-inline: .75em;
-}
 .nextflux-dialog-error {
   margin-block-start: .75rem;
   padding: .75rem 1rem;
@@ -419,58 +335,12 @@
 
 /* Shared mobile sheet behavior: HeroUI keeps dialog semantics/focus handling;
    the handle adds Vaul-style direct drag and velocity dismissal. */
-.nextflux-mobile-sheet {
-  border-start-start-radius: var(--ds-radius-sheet, 28px);
-  border-start-end-radius: var(--ds-radius-sheet, 28px);
-  translate: 0 0;
-  will-change: auto;
-}
 /* The sheet title row drags the sheet down like the handle; it never scrolls. */
-.nextflux-mobile-sheet > .nextflux-close-header { touch-action: none; }
-.nextflux-sheet-handle-zone {
-  min-block-size: 20px;
-  display: grid;
-  place-items: center;
-  touch-action: none;
-  cursor: grab;
-}
-.nextflux-sheet-handle-zone:active { cursor: grabbing; }
 
 /* Size controls by their component role, never by their accessible name. */
-.nextflux-toolbar-button,
-.nextflux-close-button {
-  box-sizing: border-box;
-  inline-size: 48px;
-  min-inline-size: 48px;
-  max-inline-size: 48px;
-  block-size: 48px;
-  min-block-size: 48px;
-  max-block-size: 48px;
-  flex: 0 0 48px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-.nextflux-close-button { border-radius: 50%; }
 /* Dialog close triggers are absolutely positioned before the content; keep them
    above sticky / tinted pane headers that come later in the DOM. */
 :is(.modal__close-trigger, .drawer__close-trigger, .alert-dialog__close-trigger).nextflux-close-button { z-index: 30; }
-.nextflux-toolbar-button > svg,
-.nextflux-toolbar-button > [data-slot="spinner"],
-.nextflux-close-button > svg {
-  display: block;
-  inline-size: 1rem;
-  block-size: 1rem;
-  flex: none;
-  margin: 0;
-}
-.nextflux-toolbar-button > [data-slot="spinner"] > svg {
-  display: block;
-  inline-size: 100%;
-  block-size: 100%;
-  margin: 0;
-}
 
 /* Reader toolbar semantic groups: AI | native | system. Grouped-toolbar CI marker. */
 .nextflux-toolbar-groups {
@@ -510,14 +380,6 @@
   transform: translateX(-50%);
 }
 /* Reserve the absolute close trigger's space, including when titles wrap. */
-.nextflux-close-header {
-  min-block-size: calc(48px + 1rem);
-  padding-inline-end: calc(48px + 1.5rem);
-}
-.nextflux-close-header > :is(h2, h3, [role="heading"]) {
-  min-inline-size: 0;
-  overflow-wrap: anywhere;
-}
 .nextflux-summary-title {
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -530,12 +392,6 @@
   .action-buttons .nextflux-toolbar-separator {
     inline-size: 6px;
     flex-basis: 6px;
-  }
-  .action-buttons .nextflux-toolbar-button {
-    inline-size: calc((100vw - 76px) / 9);
-    min-inline-size: calc((100vw - 76px) / 9);
-    max-inline-size: calc((100vw - 76px) / 9);
-    flex-basis: calc((100vw - 76px) / 9);
   }
 }
 

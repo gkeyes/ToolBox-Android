@@ -8,7 +8,14 @@ const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url)
 // edge lens first, with a frosted fallback when there is none.
 test("glass chrome uses the edge lens with a frosted fallback", () => {
   const css = source("design/ios27.css");
-  const uses = css.match(/backdrop-filter:[^;]*var\(--nf-glass-filter\)/g);
+  // P4: chrome glass lives in its component owners, not only the iOS layer.
+  const glassCss = [
+    css,
+    source("design/lens-host.css"),
+    source("components/ArticleView/ArticleView.css"),
+    source("components/ArticleView/components/AISummary.css"),
+  ].join("\n");
+  const uses = glassCss.match(/backdrop-filter:[^;]*var\(--nf-glass-filter\)/g);
   assert.ok(uses.length >= 10, `only ${uses.length} glass filter uses`);
   for (const use of uses) assert.match(use, /var\(--ds-lens, blur\(12px\)\) var\(--nf-glass-filter\)/, use);
   assert.match(css, /--nf-glass-filter: blur\(2px\) saturate\(180%\) brightness\(1\.05\);/);
@@ -22,7 +29,10 @@ test("the app installs the lens", () => {
 // Toasts now belong to the toast component (menu glass tokens, no lens).
 test("every sheet, alert and toast floats on glass", () => {
   const css = source("design/ios27.css");
-  assert.match(css, /html \.nextflux-modal-surface \{\n  background: var\(--nf-menu\);\n  -webkit-backdrop-filter: blur\(30px\)/);
+  // P4: modal glass is a single ::before layer owned by sheet.css.
+  const sheet = source("design/components/sheet.css");
+  assert.match(sheet, /html \.nextflux-modal-surface \{\n  isolation: isolate;\n  background: transparent;/);
+  assert.match(sheet, /html \.nextflux-modal-surface::before \{[\s\S]*?background: var\(--nf-menu\);[\s\S]*?backdrop-filter: blur\(16px\) saturate\(150%\);/);
   assert.doesNotMatch(css, /html \.nextflux-modal-surface \{ background: var\(--nf-sheet-bg\); \}/);
   assert.match(css, /html \.toolbox-link-dialog \{\n  background: var\(--nf-menu\);/);
   const toast = source("design/components/toast.css");

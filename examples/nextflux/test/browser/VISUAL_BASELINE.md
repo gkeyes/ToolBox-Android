@@ -236,3 +236,27 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
 - `sheet footers`, `alert footer`, `icon button`, `topbar`, `gallery` and
   packaged reader tests now check the new 48px targets, ::before close disc,
   equal footer buttons, speech clearance, and expanded-pane navigation.
+
+## 1.62.0 change log — iOS row flash and legacy CSS cleanup batch
+
+- **No accent bars.** Selected/active article rows no longer draw the inline-start
+  3px accent bar or legacy active tint. A tap lights the whole row with
+  `--ds-row-flash`; selecting an article plays a one-shot full-row flash and
+  settles back to `--ds-card`. The focus/hover/selected dimensions remain
+  separate. The equivalent accent strips in Today child cards, sidebar
+  notifications, article/summary blockquotes and board digest quotes are
+  removed (blockquotes use a tonal card instead).
+- **Legacy cleanup batch.** Removed superseded component rules from legacy
+  stylesheets (iOS 27, reader, views, inline-actions, lens-host, panel-glass,
+  performance, index, compact-controls, settings, board, title-filter):
+  more than 1.4k lines and the design-audit `duplicateClasses` ledger dropped from
+  193 to 150 (literal entries 421 → 355). The remaining ledger entries are
+  cross-component references and base/vendor shared classes that still need
+  their owning component files; the legacy layer is no longer the source of
+  list/tab/action geometry.
+- Split-pane list widths and narrow-header container rules moved from
+  `reader.css` into `topbar.css`; article/summary/card/source/theme typography
+  now comes from the component files. The visual diff in the reading/settings
+  snapshots is the intended migration: list titles use the 17/600 sans topbar
+  title, compact rows use 15/600 sans titles, and filter tabs use the 13/600
+  sans stack with count-below labels.

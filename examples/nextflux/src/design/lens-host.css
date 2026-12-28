@@ -93,48 +93,6 @@
   }
 }
 
-/* Filled glass buttons, the same way. The press sheen and brightening move
-   onto ::before too: a filter on the button would blank its glass. */
-.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button) {
-  isolation: isolate;
-  background-color: transparent;
-  --button-bg: transparent;
-  --button-bg-hover: transparent;
-  --button-bg-pressed: transparent;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: var(--nf-btn-drop);
-}
-.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button)::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  pointer-events: none;
-  background: var(--nf-btn-sheen, none), var(--nf-btn-glass);
-  box-shadow: var(--nf-btn-inset);
-  -webkit-backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
-  backdrop-filter: var(--ds-lens, blur(6px)) blur(4px) saturate(180%) brightness(1.05);
-  transition: filter 240ms ease-out;
-}
-.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button):is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"]) {
-  filter: none;
-  background-image: none;
-  --nf-btn-sheen: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%);
-}
-.button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button):is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(:disabled, [data-disabled="true"], [aria-disabled="true"])::before {
-  filter: brightness(1.08);
-  transition-duration: 80ms;
-}
-/* Inside a glass bar the bar is the glass: plain fill, no glass of its own. */
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger)::before {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: none;
-}
-:is(.reader-speech-slot, .reader-dock, .article-list-actions) .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger) { box-shadow: none; }
-
 /* Large text passes under the reader dock and the speech bar: blur enough
    there that it can't be read through. */
 .action-buttons :is(.reader-dock, .reader-speech-slot) {
@@ -161,31 +119,6 @@ html .nextflux-gallery-share-button::before {
   -webkit-backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
   backdrop-filter: var(--ds-lens, blur(12px)) var(--nf-glass-filter);
 }
-/* The list's sidebar button and the reader close button paint their glass on
-   ::before as well: their press grows the button and brightens the glass,
-   never with a filter on the button itself. */
-.article-list-header > [data-sidebar="trigger"]:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(#nf-press),
-.action-buttons .reader-topbar-row .nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(#nf-press) {
-  filter: none;
-  background-image: none;
-  scale: var(--nf-press-grow, 1.08);
-  transform: none;
-}
-.article-list-header > [data-sidebar="trigger"]::before,
-.action-buttons .reader-topbar-row .nextflux-close-button::before {
-  transition: filter 240ms ease-out;
-}
-.article-list-header > [data-sidebar="trigger"]:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(#nf-press)::before,
-.action-buttons .reader-topbar-row .nextflux-close-button:is(:active, [data-pressed="true"], [data-nf-pressed="true"]):not(#nf-press)::before {
-  background: radial-gradient(circle at var(--nf-gx, 50%) var(--nf-gy, 50%), rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 62%), var(--nf-press-base, var(--nf-glass));
-  filter: brightness(1.08);
-  transform: none;
-  transition-duration: 80ms;
-}
-.action-buttons .reader-topbar-row .nextflux-close-button {
-  transition: scale var(--nf-press-out, 520ms cubic-bezier(0.34, 1.56, 0.64, 1));
-}
-
 @media (prefers-reduced-transparency: reduce) {
   html .nextflux-gallery-share-button::before {
     background: var(--surface);

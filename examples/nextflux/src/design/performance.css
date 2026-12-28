@@ -25,17 +25,6 @@ html[data-nf-perf-tier="frosted"] .nextflux-gallery-share-button::before {
   backdrop-filter: var(--nf-glass-filter);
 }
 
-html[data-nf-perf-tier="frosted"] .action-buttons .reader-dock::before,
-html[data-nf-perf-tier="frosted"] .action-buttons .reader-speech-slot:has(.nextflux-speech-bar)::before {
-  -webkit-backdrop-filter: blur(12px) saturate(160%) brightness(1.04);
-  backdrop-filter: blur(12px) saturate(160%) brightness(1.04);
-}
-
-html[data-nf-perf-tier="frosted"] .button:is(.button--primary, .button--secondary, .button--tertiary, .button--danger):not(.nf-set-row, .nextflux-close-button)::before {
-  -webkit-backdrop-filter: blur(8px) saturate(160%) brightness(1.04);
-  backdrop-filter: blur(8px) saturate(160%) brightness(1.04);
-}
-
 /* Tier 2 & Tier 3 — Solid high-contrast surfaces, zero real-time blur. */
 html[data-nf-perf="true"] {
   --ds-lens: none;

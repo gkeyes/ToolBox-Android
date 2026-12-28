@@ -536,8 +536,8 @@ test("a sync during the first snapshot read waits for the next manual update", a
   assert.equal(calls.length, before + 1);
   assert.ok(!board.get().ids.includes(9));
   assert.equal(board.get().newAvailableCount, 1);
-  const css = readFileSync(new URL("../src/design/ios27.css", import.meta.url), "utf8");
-  assert.match(css, /\.article-list-title > \.article-list-caption \{ max-inline-size: 100%; \}/);
+  const css = readFileSync(new URL("../src/design/components/topbar.css", import.meta.url), "utf8");
+  assert.match(css, /\.article-list-caption,[\s\S]*?\.article-list-caption-row > \.article-list-caption \{[\s\S]*?text-overflow: ellipsis;/);
 });
 
 function boardFixture(t, count, reply, { contextWindow, previewRepeat = 1 } = {}) {

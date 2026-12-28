@@ -43,8 +43,8 @@
 .article-content [data-semantic-role="semantic-section"] {
   display: block !important;
   margin-block: 1.35em .58em !important;
-  padding-inline-start: .72em;
-  border-inline-start: 3px solid color-mix(in oklch, var(--accent, currentColor) 68%, transparent);
+  padding-inline-start: 0;
+  border-inline-start: 0;
   font-size: 1.04em;
   line-height: 1.4;
   font-weight: 700;
@@ -131,11 +131,11 @@
 /* Quotes should read as a distinct editorial voice, not as ordinary paragraphs. */
 .article-content blockquote {
   margin: 1.3em 0 !important;
-  padding: .18em .2em .18em 1em;
-  border-inline-start: 3px solid color-mix(in oklch, var(--accent, currentColor) 72%, transparent);
+  padding: .55em .8em;
+  border-inline-start: 0;
   color: color-mix(in oklch, var(--foreground, currentColor) 72%, var(--muted, currentColor));
-  background: color-mix(in oklch, var(--foreground, currentColor) 3%, transparent);
-  border-radius: 0 .65em .65em 0;
+  background: color-mix(in oklch, var(--foreground, currentColor) 5%, transparent);
+  border-radius: var(--ds-radius-sm);
 }
 .article-content blockquote > :first-child { margin-block-start: 0 !important; }
 .article-content blockquote > :last-child { margin-block-end: 0 !important; }

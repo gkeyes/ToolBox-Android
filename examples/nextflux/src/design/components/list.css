@@ -71,23 +71,27 @@
   border-radius: var(--ds-radius-lg);
 }
 
-/* Selected / active: only the inline-start accent bar. No tinted surface. */
+/* No persistent selected decoration: iOS lists highlight the whole row while
+   it is pressed, then return to the normal surface. Selecting an article plays
+   the same full-row flash once and settles back to --ds-card. */
 [data-list-style] .article-card.is-active {
   background-color: var(--ds-card);
-  box-shadow: inset 3px 0 0 var(--ds-accent);
+  box-shadow: none;
+  animation: nf-article-row-flash var(--ds-dur-effects) var(--ds-ease-effects);
 }
-
-/* Pressed / hover: state layer only, no scale, no brightness. */
+@keyframes nf-article-row-flash {
+  0% { background-color: var(--ds-row-flash); }
+  100% { background-color: var(--ds-card); }
+}
 [data-list-style] .article-card:is(:active, [data-pressed="true"], [data-nf-pressed="true"]) {
-  background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
+  background-color: var(--ds-row-flash);
+  background-image: none;
+  box-shadow: none;
   filter: none;
 }
 @media (hover: hover) {
   [data-list-style] .article-card:hover {
     background-image: linear-gradient(var(--state-layer-hover, var(--ds-state-layer)), var(--state-layer-hover, var(--ds-state-layer)));
-  }
-  [data-list-style] .article-card:is(:active, [data-pressed="true"]) {
-    background-image: linear-gradient(var(--ds-state-layer), var(--ds-state-layer));
   }
 }
 
@@ -173,6 +177,7 @@
   font-size: calc(var(--ds-text-footnote) * var(--nf-list-scale));
   font-weight: var(--ds-weight-regular);
   line-height: var(--ds-leading-ui);
+  letter-spacing: 0;
   color: var(--ds-text-secondary);
   opacity: 1;
 }
@@ -356,3 +361,29 @@
   padding-block: var(--ds-space-xs);
   line-height: var(--ds-leading-ui);
 }
+
+/* Sidebar unread count is laid over the row's end, so the label stops before
+   it: the count's 0.75rem inset + 8px gap + one tabular digit per character. */
+.nf-count-item[data-count="true"] > .sidebar-row {
+  padding-inline-end: calc(
+    0.75rem + 8px + var(--nf-count-chars, 0) * 0.66 * 0.9375rem * var(--nf-feed-scale, 1)
+  );
+}
+.sidebar-row[data-size="lg"] { min-block-size: var(--ds-row-min); }
+.sidebar-row[data-size="lg"] ~ [data-sidebar="menu-badge"] { block-size: var(--ds-row-min); }
+
+/* Board content scroll column (moved from board.css). The top padding stays
+   with the earlier list rule (16px below the floating header). */
+.nf-board-scroll {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline: 16px;
+  padding-block-end: calc(24px + env(safe-area-inset-bottom, 0px));
+  scroll-padding-block-end: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.nf-board-scroll > * { flex-shrink: 0; }

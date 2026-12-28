@@ -27,22 +27,8 @@
 .nf-board-layout > .nextflux-article-page.hidden { display: none; }
 .nf-board-page .article-list-caption.is-working { color: var(--accent); }
 .nf-board-page .article-list-actions .nf-board-spinner { inline-size: 18px; block-size: 18px; flex-basis: 18px; color: var(--accent); }
-.nf-board-scroll {
-  flex: 1;
-  min-block-size: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  padding: calc(var(--list-header-h, 120px) + 4px) 16px calc(24px + env(safe-area-inset-bottom, 0px));
-  /* Returning from a long disclosure must not put its control behind the
-     floating board header. */
-  scroll-padding-block: calc(var(--list-header-h, 120px) + 8px) 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
 .nf-board-cards { display: flex; flex-direction: column; gap: 10px; }
 /* Stacked flex children keep their full height in the scrolling column. */
-.nf-board-scroll > * { flex-shrink: 0; }
 .nf-board-progress, .nf-board-update {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   border-radius: 16px;
@@ -282,29 +268,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 .nf-board-card-head .nf-board-row-count { margin-inline-start: auto; padding: 0; }
 .nf-board-card h3 { min-inline-size: 0; margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
 .nf-board-card p { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.7; overflow-wrap: anywhere; user-select: text; }
-.nf-board-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
-.nf-board-chip {
-  max-inline-size: 100%;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 14px;
-  font: inherit;
-  font-size: 0.8125rem;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.nf-board-chip.is-more {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-block-size: 28px;
-  color: var(--ds-text-secondary, var(--muted));
-  background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 8%, transparent);
-}
 .nf-board-chips > .nf-board-disclosure-extra {
   flex: 1 1 100%;
   min-inline-size: 0;
@@ -459,29 +422,6 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 .nf-board-stat-dot.is-critical { color: var(--nf-must-ink); }
 .nf-board-stat-dot.is-high { color: var(--accent); }
 .nf-board-stat-dot.is-medium { color: var(--ds-text-secondary, var(--muted)); }
-
-.nf-board-category-bar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-.nf-board-cat-chip {
-  min-block-size: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ds-on-surface, var(--foreground)) 7%, transparent);
-  color: var(--ds-text-secondary, var(--muted));
-  font: inherit;
-  font-size: 0.75rem;
-  font-weight: 500;
-  cursor: pointer;
-}
-.nf-board-cat-chip.is-active {
-  background: color-mix(in srgb, var(--accent) 15%, transparent);
-  color: var(--accent);
-  font-weight: 600;
-}
 
 /* Keep the priority mark in the title flow so long headings can use the full line. */
 .nf-board-heading { min-inline-size: 0; line-height: 1.4; overflow-wrap: anywhere; }
@@ -734,10 +674,10 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 .nf-board-digest-list li { overflow-wrap: anywhere; user-select: text; }
 .nf-board-digest-quote {
   margin: 10px 0 0;
-  padding: 8px 12px;
-  border-inline-start: 3px solid var(--accent);
-  border-radius: 0 12px 12px 0;
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
+  padding: 10px 12px;
+  border-inline-start: 0;
+  border-radius: var(--ds-radius-sm);
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
   font-size: 0.9375rem;
   line-height: 1.65;
   color: var(--foreground);

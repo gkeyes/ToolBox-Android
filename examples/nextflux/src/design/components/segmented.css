@@ -55,6 +55,7 @@
     padding: var(--ds-space-xxs) var(--ds-space-sm);
     border-radius: var(--ds-radius-full);
     background: transparent;
+    font-family: var(--ds-font-sans);
     font-size: var(--ds-text-footnote);
     font-weight: var(--ds-weight-semibold);
     line-height: var(--ds-leading-ui);
@@ -90,7 +91,9 @@
 
   .article-tab-label {
     display: inline-flex;
+    flex-direction: column;
     align-items: center;
+    line-height: 1.1;
   }
 
   /* Count under the label: 11 / 500, line-height 1.1. */
@@ -99,9 +102,9 @@
     font-size: var(--ds-text-caption);
     font-weight: var(--ds-weight-medium);
     line-height: 1.1;
-    margin-block-start: 1px;
+    margin: 1px 0 0;
     font-variant-numeric: tabular-nums;
-    color: inherit;
+    color: var(--ds-text-tertiary);
   }
 
   /* ---------------- indicator (40 high, 4 inset, full, --segment) ---------------- */
@@ -162,6 +165,17 @@
   .article-list-scoped-tabs .article-list-tabs {
     padding-inline: 0;
   }
+  /* The capsule's children must be allowed to shrink inside the header. */
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs) :is(.article-list-tabs, .tabs, .tabs__list-container) {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs) .tabs__list {
+    max-inline-size: 100%;
+  }
+  :is(.article-list-inline-tabs, .article-list-scoped-tabs) .tabs__tab {
+    flex: none;
+  }
   /* The scoped filter capsule fits its tabs and centres under the title; no
      full-width empty capsule next to two labels. HeroUI's tab width:100% is
      reset above. */
@@ -208,6 +222,17 @@
   }
   :is(.article-list-inline-tabs, .article-list-scoped-tabs):is([data-fit="small"], [data-fit="minimal"], [data-fit="bare"]) .article-list-tabs .tabs__list {
     padding-inline: 2px;
+  }
+
+  /* Header filters show the name with its count on a smaller line below
+     (no icons), which leaves room for the buttons beside the capsule.
+     Minimal/bare drop the unselected counts too. */
+  .article-list-tabs .tabs__tab svg {
+    display: none;
+  }
+  .article-list-inline-tabs[data-fit="minimal"] .tabs__tab:not([data-selected="true"]) .article-tab-count,
+  .article-list-inline-tabs[data-fit="bare"] .article-tab-count {
+    display: none;
   }
 
   /* Reduced motion: the indicator snaps. */

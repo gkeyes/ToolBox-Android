@@ -63,33 +63,6 @@
 
 
   /* ---------- Segmented control (sliding indicator on the spatial spring) ---------- */
-  .nf-segmented { flex: none; }
-  .nf-segmented .tabs__list {
-    padding: 3px;
-    gap: 0;
-    border-radius: var(--ds-radius-control);
-    background: var(--ds-field);
-    box-shadow: none;
-  }
-  .ds-group-card .nf-segmented .tabs__list { background: color-mix(in srgb, var(--ds-on-surface) 6%, transparent); }
-  .nf-segmented .tabs__tab {
-    min-block-size: 32px;
-    min-inline-size: 44px;
-    padding-inline: 12px;
-    border-radius: 11px;
-    font-size: var(--ds-text-subhead);
-    color: var(--ds-text-secondary);
-  }
-  .nf-segmented .tabs__tab[data-selected="true"] { color: var(--ds-text-primary); }
-  .nf-segmented .tabs__tab svg { inline-size: 16px; block-size: 16px; }
-  .nf-segmented .tabs__indicator {
-    border-radius: 11px;
-    background: var(--segment, #FFFFFF);
-    box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 0 0 0.5px var(--ds-hairline);
-  }
-  .nf-segmented.is-block,
-  .nf-segmented.is-block .tabs__list { inline-size: 100%; }
-  .nf-segmented.is-block .tabs__tab { flex: 1 1 0; min-block-size: 36px; }
 
   /* ---------- Slider row ---------- */
   .nf-slider-row { align-items: flex-start; padding-block: var(--ds-space-sm); }
@@ -407,7 +380,6 @@ html[data-reduce-motion="true"] :is(.t-settings-slide .t-page, .nf-collapse-titl
 
 /* Give portalled pickers their final width before React Aria measures them.
    Keep the anchor still while pressed; the row's state layer gives feedback. */
-html .nf-set-row[aria-haspopup="menu"] { transform: none; scale: none; }
 html .dropdown__popover.nf-set-menu {
   inline-size: min(26rem, calc(100vw - 32px), max(16rem, var(--trigger-width, 21rem)));
   max-inline-size: none;
@@ -455,7 +427,6 @@ html .dropdown__popover.nf-set-menu {
   }
   .settings-content .nf-set-row-value > span { white-space: normal; overflow-wrap: anywhere; text-align: start; }
   .settings-content .nf-ai-profiles .nf-set-row-value > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-  .nf-set-row .nf-segmented .tabs__tab { flex: 1; min-block-size: 44px; }
 }
 
 }

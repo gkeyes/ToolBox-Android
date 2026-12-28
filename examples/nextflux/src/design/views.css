@@ -10,43 +10,6 @@
      (aligned with the text, not the edge) instead of floating cards. */
   .article-list-body .v-list,
   .article-list-body [data-virtuoso-scroller] { background: var(--ds-reader); }
-  .article-card {
-    padding: 10px var(--ds-space-md) 11px;
-    border-radius: 0;
-    background: transparent;
-    color: var(--ds-text-primary);
-    transition:
-      transform var(--ds-dur-press-release) var(--ds-ease-press-release),
-      background-color var(--ds-dur-effects) var(--ds-ease-effects);
-  }
-  .article-card::after {
-    content: "";
-    position: absolute;
-    inset-inline: var(--ds-space-md) 0;
-    inset-block-end: 0;
-    block-size: 1px;
-    background: var(--ds-hairline);
-    transform: scaleY(0.5);
-    transform-origin: bottom;
-    pointer-events: none;
-  }
-  .article-card.is-active { background: var(--ds-accent-tonal); }
-  .article-card.is-active::after,
-  .article-list-item:has(+ .article-list-item .article-card.is-active) .article-card::after { opacity: 0; }
-  .article-card .card-title {
-    font-size: calc(var(--ds-text-headline) * var(--nf-list-scale));
-    line-height: 1.35;
-    letter-spacing: -0.005em;
-  }
-  .article-card .card-preview { font-size: var(--ds-text-subhead); line-height: 1.45; color: var(--ds-text-secondary); }
-  .article-card .card-source-title { color: var(--ds-text-secondary); }
-  .article-card .card-source-content > :is(img, span):not(.card-source-title) { inline-size: 16px; block-size: 16px; }
-  .article-card .card-content.is-read { opacity: 0.55; }
-  .article-card .card-title.is-read { color: var(--ds-text-secondary); font-weight: 500; }
-  .article-card .card-image { margin-block-start: 2px; }
-
-  .article-list-header-wrap,
-  .article-list-header.ds-topbar { background: var(--ds-reader); }
   .article-list-empty { min-block-size: 50vh; }
 
   /* Floating filter: segmented control on a raised pill, indicator springs. */
@@ -77,11 +40,6 @@
     .article-list-footer .tabs__list { background: var(--ds-raised); backdrop-filter: none; }
   }
 
-  .article-list-indicator {
-    color: var(--ds-text-secondary);
-    background: var(--ds-raised);
-    box-shadow: var(--overlay-shadow);
-  }
 
   /* ---------- Feed / category sidebar ---------- */
   .sidebar-panel,
@@ -110,27 +68,12 @@
     background: var(--ds-card);
   }
   [data-sidebar="group-label"] { padding-inline: var(--ds-space-md); min-block-size: 28px; font-size: var(--ds-text-section); }
-  .sidebar-row {
-    color: var(--ds-text-primary);
-    transition:
-      transform var(--ds-dur-press-release) var(--ds-ease-press-release),
-      background-color var(--ds-dur-effects) var(--ds-ease-effects),
-      color var(--ds-dur-effects) var(--ds-ease-effects);
-  }
-  .sidebar-row[data-active="true"] {
-    background: var(--ds-accent-tonal);
-    color: var(--ds-accent);
-  }
   .sidebar-row .sidebar-row-icon { inline-size: 24px; block-size: 24px; margin-inline-start: -2px; }
   .sidebar-row .sidebar-row-icon > svg { inline-size: 16px; block-size: 16px; }
   .sidebar-badge { color: var(--ds-text-secondary); font-variant-numeric: tabular-nums; }
   .sidebar-row[data-active="true"] .sidebar-badge,
   .sidebar-row[data-active="true"] ~ .sidebar-badge,
   [data-active="true"] + [data-sidebar="menu-action"] + [data-sidebar="menu-badge"] { color: var(--ds-accent); }
-  .sidebar-disclosure > svg {
-    transition: transform var(--ds-dur-spatial) var(--ds-ease-spatial);
-  }
-  .sidebar-disclosure[data-state="open"] > svg { transform: rotate(90deg); }
 
   /* Background sync and per-feed notifications share a compact control group. */
   .sidebar-sync-card {
@@ -211,8 +154,8 @@
     list-style: none;
   }
   .sidebar-sync-card .sidebar-notify-list li {
-    padding-inline-start: 10px;
-    border-inline-start: 2px solid var(--ds-accent);
+    padding-inline-start: 0;
+    border-inline-start: 0;
     color: var(--ds-text-primary);
     font-size: var(--ds-text-section);
     overflow-wrap: anywhere;
@@ -254,13 +197,6 @@
   .search-scope { background: var(--ds-field); }
 
   /* ---------- Context menu (long-press / right click) ---------- */
-  .nextflux-context-menu {
-    border-radius: var(--ds-radius-row);
-    background: var(--ds-raised);
-    box-shadow: var(--overlay-shadow);
-    transform-origin: top left;
-    animation: ds-menu-in var(--ds-dur-dialog) var(--ds-ease-dialog) backwards;
-  }
 }
 
 @layer legacy {

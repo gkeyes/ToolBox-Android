@@ -140,6 +140,7 @@
     0 0 0 0.5px rgb(0 0 0 / 0.04);
   --ds-disabled-opacity: 0.38;
   --ds-reader-dock-clearance: calc(84px + env(safe-area-inset-bottom, 0px));
+  --ds-row-flash: color-mix(in srgb, var(--ds-accent) 14%, var(--ds-card));
   --ds-safe-top: max(env(safe-area-inset-top, 0px), var(--toolbox-safe-area-top, 0px));
 
   --ds-shadow-flat: none;

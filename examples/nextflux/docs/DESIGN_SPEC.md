@@ -182,7 +182,8 @@
 规则：
 
 - 已读 / 选中 / 收藏不再使用独立的灰色、蓝色或 `--nf-read-surface` 背景色；状态用单维度规则表达（§3.10）。
-- 删除 `--nf-read-title`、`--nf-read-meta`、`--nf-selected-meta`、`--nf-read-surface`、`--nf-secondary`、`--nf-tertiary` 等文字色变量：已读标题用 `--ds-text-secondary`，其余元信息用 `--ds-text-secondary` / `--ds-text-tertiary`，选中用 accent 左侧色条。
+- 新增 `--ds-row-flash`（`accent 14% + ds-card`）只用于列表整行点击闪亮，不是持久选中底色。
+- 删除 `--nf-read-title`、`--nf-read-meta`、`--nf-selected-meta`、`--nf-read-surface`、`--nf-secondary`、`--nf-tertiary` 等文字色变量：已读标题用 `--ds-text-secondary`，其余元信息用 `--ds-text-secondary` / `--ds-text-tertiary`。选中不再使用强调条（用户确认：iOS 没有强调条）；点击后整行用 `--ds-row-flash` 提亮，再恢复 `--ds-card`。
 - 对比度由 P4 用真实背景（含玻璃上的实心卡片）校验，文本 ≥ 4.5:1；深色下若 `--danger-foreground` 与宿主 `onDanger`（`#3B0A08`）不一致，以对比度测试结论为准调整 tokens，不在组件里写死。
 
 ### 2.6 材质、阴影与两级玻璃
@@ -354,7 +355,7 @@
 | hover（仅 `(hover: hover)`） | state layer 不透明度（背景叠加） | 只用于指针设备；触屏不应出现 hover |
 | pressed — 控件 | `scale`（`--ds-press-scale` 或 `--ds-press-scale-row`） | 图标按钮、文字按钮、Chip、分段项、开关滑块、Dock 项；用 press 弹簧；**不改色、不变亮、不加高光** |
 | pressed — 行/卡片/菜单项 | state layer（背景叠加） | 列表行、卡片、分组行、菜单项；只亮起叠加层，不缩放 |
-| selected / active | 见各组件：底色、accent 色条、指示器或图标颜色，四选一 | 不得同时叠加字重、边框、阴影等 |
+| selected / active | 见各组件：底色、指示器或图标颜色，三选一；列表行用整行闪亮后恢复 | 不得同时叠加字重、边框、阴影、强调条等 |
 | read | 仅标题颜色（`--ds-text-primary` → `--ds-text-secondary`） | 不改背景、不改字重、不改预览行 |
 | unread | 仅未读点（8px accent 圆点） | 点只表示未读；没有点就是已读 |
 | disabled | 仅 `opacity: var(--ds-disabled-opacity)`（0.38） | 不改前景色、不加灰度滤镜、不改变背景 |
@@ -489,7 +490,7 @@
 |---|---|---|
 | default（未读） | — | accent 未读点；标题 primary；卡片底色始终 `--ds-card` |
 | read | **仅标题颜色** | 标题 primary → `--ds-text-secondary`；字重仍 600；预览/元信息不变；卡片底色不变 |
-| selected / active | **仅 inline-start 3px accent 色条** | `box-shadow: inset 3px 0 0 var(--ds-accent)` 或 border-inline-start；不改底色/字重/描边未选中项；不与未读点冲突 |
+| selected / active | **无持久选中装饰** | 取消 accent 强调条/描边/底色；点击后整行以 `--ds-row-flash` 短暂提亮，并恢复 `--ds-card`；不改字重、未选中项或未读点 |
 | pressed | **仅 state layer** | 触按整行时叠加 `--ds-state-layer`；不缩放 |
 | hover（fine） | state layer | 同上，60% 层 |
 | disabled | opacity .38 | 无其他改动 |
@@ -508,7 +509,7 @@
 | 预览 | `--ds-text-body` 15 / 400，行高 `--ds-leading-copy`，最多 `textPreviewLines` 行 |
 | 元信息 | 同上：13px 单行结构，未读点在左，时间不截断 |
 | 缩略图 | `small`：56×56（`--ds-radius-sm` 10），只与标题/预览区并排；`large`：全宽封面，圆角 `--ds-radius-md`（14），只在卡片样式显示 |
-| 状态 | 与紧凑行相同（read 只改标题颜色；selected 3px accent 色条；pressed 只加 state layer）；底色始终 `--ds-card` |
+| 状态 | 与紧凑行相同（read 只改标题颜色；selected 整行闪亮后恢复；pressed 只加 state layer）；底色始终 `--ds-card` |
 
 **顶部滚动指示条**
 
@@ -715,7 +716,7 @@
 | `--nf-seg-pill` | `var(--segment)` | 分段指示器 |
 | `--nf-star` | `--ds-star` | |
 | `--nf-btn-glass` / `--nf-btn-rim` / `--nf-btn-inset` / `--nf-btn-drop` / `--nf-btn-sheen` | 删除 | 内容按钮改 flat；chrome 图标按钮用 chrome tier |
-| `--nf-read-title` / `--nf-read-meta` / `--nf-read-surface` / `--nf-selected-meta` | 删除 | 已读只改标题颜色，选中只用色条 |
+| `--nf-read-title` / `--nf-read-meta` / `--nf-read-surface` / `--nf-selected-meta` | 删除 | 已读只改标题颜色，选中用整行闪亮动画 |
 
 ### 4.2 排版
 
@@ -756,7 +757,7 @@
 | 下一首朗读条 z 44、inset 12；Dock 上方 | → dock 层 20；使用 chrome 玻璃；位置按 Dock 上方留白 |
 | 列表行 padding 13/16/14（lines）；行间 day-end 12px | 10/16；行间 0 gap + 发丝线；day 头 12/16/8 |
 | 列表行/卡片 read 灰蓝底 + 标题 500 + 元信息变灰 | read 只改标题颜色；weight 保持 600；底色始终 `--ds-card` |
-| 列表 selected 混 accent 底色 + 标题变色 | 仅 inline-start 3px accent 色条 |
+| 列表 selected 混 accent 底色 + 标题变色 | 无持久选中装饰；点击整行闪亮后恢复 |
 | 列表卡片 22px 圆角、padding 14/16/15、gap 10 | 20 圆角、padding 12/16、gap 8 |
 | 列表 meta 行被缩略图挤压，时间掉第二行；无缩略图又单行 | 元信息固定整行，thumbnail 只在标题区，时间不截断、窄时整行换行 |
 | 缩略图 56/??、圆角 16/14 | 56×56、圆角 10（`--ds-radius-sm`） |
@@ -776,7 +777,7 @@
 | 主/次/危险按钮玻璃 + 折射 + rim + 阴影 | **flat**：主 50 高 accent 填充；次 48 高 tonal；危险用 danger；无 blur/lens |
 | 顶栏/阅读关闭圆按钮视觉 44，保留 | 48 命中 / 44 视觉；chrome 玻璃圆（rim 统一） |
 | 侧栏行最小 44（`sidebar-row`） | 48（命中）；设置/菜单行同理 |
-| 订阅/分类列表卡片 read 整行灰蓝 | 同列表统一：只改标题颜色 + 选中色条 |
+| 订阅/分类列表卡片 read 整行灰蓝 | 同列表统一：只改标题颜色；点击整行闪亮后恢复，无持久选中装饰 |
 | 登录卡 `.nf-auth-card` 34px 圆角 | 内容卡用 `--ds-radius-lg`（20）；Sheet / Dialog 才用 34（登录卡不是面板） |
 | AI 摘要浮动面板 24px 圆角 | 归 Sheet 类：`--ds-radius-sheet`（34）+ menu 玻璃；内部文字按玻璃对比度校验（浮动结果面板是 Sheet 类框架，不是 chrome 控件） |
 
@@ -796,8 +797,8 @@
 | 行高 | UI 1.3 / 正文 1.75 / 标题 1.25 | UI 1.3、标题 1.25、多行 UI 1.45、阅读正文 1.8、阅读标题 1.35 | 多行文案、阅读正文、阅读标题各自需要明确值。 |
 | 按下反馈 | 未指定维度，仅要求一个维度 | 控件 = scale 0.965；行/卡片/菜单项 = state layer | 分别沿用现有 `--ds-press-scale` 与 `.ds-state` / 行高亮语义，避免玻璃按钮三重按压反馈；见 §3.10。 |
 | 已读 | 审核文本建议“颜色和字重” | **只改颜色**，不改字重、不改底色 | 遵守“每个状态只改一个视觉维度”。 |
-| 选中 | 审核建议“accent 描边或左侧色条” | **只加左侧 3px accent 色条**，不改底色/字重 | 同上。 |
-| 菜单/分段选中 | 现有实现常把文字改 accent | 选中只改指示器/选中项背景；不叠加文字色 | 同上。 |
+| 选中 | 用户否决 accent 描边/色条 | **无持久选中装饰**；点击整行以 `--ds-row-flash` 提亮后恢复 | 用户确认 iOS 没有强调条。 |
+| 菜单/分段选中 | 现有实现常把文字改 accent | 选中只改指示器/选中项背景；不叠加文字色或强调条 | 同上。 |
 | 玻璃 | 仅浮动框架 | 白名单见 §2.6；内容按钮改 flat | 审核第六节确认决策。 |
 | 玻璃 tint / blur | 未给精确值 | chrome 沿用 NextFlux 现有值；menu blur 统一为 24px/180%，Sheet 30px/190% → 24px/180% | 两级收敛；宿主 `glassTint`/`menuFill` 没有现有 CSS 桥，不能直接绑 `--tbx-*`（§2.1）。如需与宿主调色板完全一致，P1 可增加 `var(--tbx-overlay)` 等生成 key 并重新生成，但会改变 tint（0.66 vs 0.84），需评审；v1 不采用。 |
 | 列表 cards 标题 17、紧凑行 15 | 骨架未写 | compact cards 用 headline 17；lines 紧凑行用 body 15 / 600 | 审核紧凑行规格明确写 15/600；卡片保留 17 的信息层级。 |

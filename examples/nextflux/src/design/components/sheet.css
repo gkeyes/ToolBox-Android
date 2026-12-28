@@ -291,3 +291,32 @@ html[data-reduce-motion="true"] :is(.nextflux-modal-backdrop, .nextflux-modal-su
     );
   }
 }
+
+/* Frosted single-layer glass for modal surfaces (moved from panel-glass.css):
+   the host stays transparent and the ::before carries the menu glass. */
+html .nextflux-modal-surface {
+  isolation: isolate;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: var(--nf-menu-drop);
+}
+html .nextflux-modal-surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: var(--nf-menu);
+  box-shadow: var(--nf-menu-inset);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+}
+@media (prefers-reduced-transparency: reduce) {
+  html .nextflux-modal-surface::before {
+    background: var(--nf-sheet-bg);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
