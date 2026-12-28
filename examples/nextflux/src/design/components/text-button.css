@@ -242,20 +242,31 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
   position: absolute;
   inset-block-start: 2px;
   inset-inline-end: 4px;
+  --action-inset: 6px;
+  padding-inline: 0;
+  inline-size: 44px;
   font-size: var(--ds-text-caption);
   line-height: 1;
   padding-block: 2px;
-  padding-inline: var(--ds-space-xs);
 }
+.nf-today-read > span { display: none; }
+[data-today-wide="true"] .nf-today-group { --read-room: 8rem; }
 [data-today-wide="true"] .nf-today-read:has(span) {
+  --action-inset: 6px 0;
   inset-inline-end: 10px;
+  inline-size: auto;
+  max-inline-size: var(--read-room);
+  padding: 6px 10px;
+  font-size: var(--ds-text-section);
 }
+[data-today-wide="true"] .nf-today-read > span { display: inline; line-height: 1.15; }
 
 /* Wide Today groups show a text read pill at the end of the meta row; the
-   meta row takes the 48px target height so the wrapped pill cannot reach the
-   group title. */
+   meta row takes the 48px target height and keeps clear of the pill so the
+   label and "标为已读" can never overlap. */
 .nf-today-group .nf-today-meta {
   min-block-size: var(--ds-touch-min);
+  padding-inline-end: var(--read-room, 0px);
 }
 
 /* Grouped settings rows may carry .nf-action as a hook; the grouped row owns

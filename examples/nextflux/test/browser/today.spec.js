@@ -751,6 +751,15 @@ test("Large text with long group titles and translated controls fits the smalles
     const label = button.querySelector("span").getBoundingClientRect();
     return label.bottom <= button.parentElement.querySelector(".card-title").getBoundingClientRect().top;
   })).toBe(true);
+  // The wide text pill reserves its room in the meta row; "3 篇 · 3 未读"
+  // (and longer translations) must end before the pill begins.
+  const overlap = await page.locator(".nf-today-group").first().evaluate(group => {
+    const meta = group.querySelector(".nf-today-meta");
+    const textEnd = Math.max(...[...meta.children].map(child => child.getBoundingClientRect().right));
+    const pill = group.querySelector(".nf-today-read").getBoundingClientRect();
+    return { textEnd, pillLeft: pill.left };
+  });
+  expect(overlap.textEnd).toBeLessThanOrEqual(overlap.pillLeft - 2);
   expect(await requests(page)).toHaveLength(1);
   expect(await writes(page)).toHaveLength(0);
 });

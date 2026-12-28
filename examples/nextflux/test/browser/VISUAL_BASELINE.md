@@ -279,3 +279,6 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
 - **Top bar/segmented styles are direct ds-components rules** (their nested
   `@layer ds-components` wrappers were removed), so the action capsule paints
   one glass surface and icon slots no longer draw nested discs.
+- **Today group read action no longer overlaps the count.** The narrow group
+  uses its 44px icon action; wide groups reserve `--read-room` for the text
+  pill in the meta row, covered by a browser geometry assertion.
