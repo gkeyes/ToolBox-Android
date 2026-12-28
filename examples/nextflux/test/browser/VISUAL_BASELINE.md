@@ -296,3 +296,15 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   short opacity/slide settle as the other view changes.
 - `article-navigation.spec.js` gets a 60s file timeout so CI's cold fixture boot
   can use the existing 40s title wait without hitting Playwright's 30s default.
+
+## 1.63.0 — global motion and stable sync status
+
+- Sync status now floats under the list bar and is rendered only with text; it
+  no longer changes header height or list scroll inset (the 10s CI viewport
+  restore test was seeing a timing-sensitive shift).
+- Global motion coverage: reader push/swipe, split-reader fade, settings compact
+  slide + medium pane slide + rail transition, filter content fade, Today group
+  chevron/member unfold, board view change, list/board route entry, plus the
+  existing menu/sheet/dialog/toast/tab-indicator/button-press motion. JS view
+  fades now derive duration/easing from `src/design/spring.mjs`.
+- Bumped to 1.63.0 (versionCode 269).

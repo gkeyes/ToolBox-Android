@@ -337,6 +337,7 @@
 - **禁止写死毫秒数、贝塞尔曲线**。所有 CSS 动效使用 `var(--ds-dur-*)` / `var(--ds-ease-*)`；JS 动效使用 `spring.mjs` 导出的 `spring.*` / `pressProps` / `pageVariants` / `staggerItem`，禁止在组件里新写时长。
 - 优先对 `transform` / `opacity` / `color` / 背景色动画；除分段指示器外，几何属性（width/height/top/left）不参与过渡。分段指示器现有位移统一使用 spatial 弹簧，不得引入额外写死的时长；若必须保留其位移方式，在 P2 记录为该组件的已知例外。
 - 按下反馈取 `tokens.css` 的 v2 语义：控件 `scale(var(--ds-press-scale))`，行/卡片 `state layer`（见 §3.10）。`glass-buttons.css` 现有的 `--nf-press-grow: 1.045` + `brightness` + 径向高光三重反馈由 P4 移除（与审核“每种状态只改一个维度”冲突，见 §5 偏差记录）。
+- 全局落地：阅读页 push/pop（单栏）与分栏淡入、设置栏内容滑入与导航行过渡、收藏/未读/全部筛选淡入、Today 分组箭头与成员展开、看板视图切换、列表/看板页面进入过渡、菜单/气泡/Sheet/Dialog/Toast 均使用同一套 token；JS 驱动的分栏/筛选淡入使用 `spring.mjs` 的 `SPRINGS.page` / `SPRINGS.effects`，不写临时时长。
 - 各组件动效归属：
   - 菜单/气泡：入场 `--ds-dur-effects` / `--ds-ease-effects`，退出 `--ds-dur-exit` / `--ds-ease-exit`；缩放 0.975→1。
   - Sheet：入场 sheet 弹簧；退出 exit tween；拖拽关闭时跟手，松手后按速度选择 spring 或 exit。
@@ -549,6 +550,7 @@
 | 筛选 | 分段控件（§3.11）单独一行时为 48 高；与标题同行时不得压缩到 48 以下；chrome 玻璃胶囊变体允许 |
 | 材质 | 顶栏本身无玻璃、无整条底色；用透明背景 + 顶部到底部的页面色渐隐（可保留现有 `::before` 渐变）。只有按钮/胶囊是玻璃 |
 | 吸顶 | `position: sticky; z-index: var(--ds-z-sticky)`；滚动收起时底部 0.5px 发丝线出现（只做 opacity 过渡） |
+| 同步状态 | 浮在顶栏下方；只有存在文字时渲染，空闲不占位，也不改变 `--list-header-h` 与列表 inset |
 
 **阅读页顶栏**
 

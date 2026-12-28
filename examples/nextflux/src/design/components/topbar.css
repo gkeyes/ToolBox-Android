@@ -143,16 +143,20 @@
     background-color: var(--ds-state-layer);
   }
 
-  /* Caption row when the header is not scoped (its own row under the tabs).
-     An empty row collapses so the bar stays 56 high between syncs. */
+  /* Sync status floats just under the bar. It is present only while it has
+     text, so idle lists reserve no blank row, and showing it never changes
+     the header height or the list's scroll inset. */
   .article-list-caption-row {
+    position: absolute;
+    inset-inline: 0;
+    inset-block-start: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
     block-size: calc(1.25rem + var(--ds-space-xxs));
-    min-block-size: 0;
     padding-inline: var(--ds-space-md);
     padding-block-end: 0;
+    pointer-events: none;
   }
 
   /* Phone widths: the bar keeps one row; the filter drops to its own row. */

@@ -1309,13 +1309,15 @@ test("portrait sync status appears only while syncing and never leaves a blank r
     isSyncing.set(true);
   });
   await expect(row.getByRole("status")).toHaveText("正在同步已读状态与收藏 · 400");
-  await expect.poll(async () => (await geometry()).inset).toBeGreaterThan(idle.inset);
   const syncing = await geometry();
-  expect(syncing.statusBottom).toBeLessThanOrEqual(syncing.headerBottom);
-  expect(syncing.inset).toBeCloseTo(syncing.height, 0);
+  expect(syncing.statusBottom).toBeGreaterThan(syncing.headerBottom);
+  // The status overlays below the bar; it never changes the header height or
+  // the list's reserved inset.
+  expect(syncing.inset).toBeCloseTo(idle.inset, 0);
+  expect(syncing.height).toBeCloseTo(idle.height, 0);
   await page.evaluate(async () => (await import("/src/stores/syncStore.js")).isSyncing.set(false));
   await expect(row).toHaveCount(0);
-  await expect.poll(async () => (await geometry()).inset).toBeCloseTo(idle.inset, 0);
+  expect((await geometry()).inset).toBeCloseTo(idle.inset, 0);
 });
 
 

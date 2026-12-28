@@ -3,6 +3,7 @@ import { resolveArticleListStyle } from "@/lib/articleListStyle.mjs";
 import { useWindowClass } from "@/hooks/use-window-class.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useStore } from "@nanostores/react";
+import { SPRINGS, springDuration, springLinearEasing } from "@/design/spring.mjs";
 import {
   filter,
   filteredArticles,
@@ -64,7 +65,10 @@ function StandardList() {
     if (!content?.animate) return undefined;
     const animation = content.animate(
       [{ opacity: 0.35 }, { opacity: 1 }],
-      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+      {
+        duration: springDuration(SPRINGS.effects, 0.01),
+        easing: springLinearEasing(SPRINGS.effects),
+      },
     );
     return () => animation.cancel();
   }, [$filter]);

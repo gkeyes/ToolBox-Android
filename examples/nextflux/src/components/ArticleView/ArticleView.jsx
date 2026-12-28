@@ -4,6 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { flushSync } from "react-dom";
 import { useLocation, useNavigate, useParams } from "react-router";
 import { useStore } from "@nanostores/react";
+import { SPRINGS, springDuration, springLinearEasing } from "@/design/spring.mjs";
 import "react-photo-view/dist/react-photo-view.css";
 import "./ArticleView.css";
 import "@/reading/reading.css";
@@ -111,7 +112,10 @@ const ArticleView = () => {
     if (!surface?.animate || isSinglePane || reduceMotion || !isOpen || !displayedArticle) return undefined;
     const animation = surface.animate(
       [{ opacity: 0.25 }, { opacity: 1 }],
-      { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+      {
+        duration: springDuration(SPRINGS.page, 0.01),
+        easing: springLinearEasing(SPRINGS.page),
+      },
     );
     return () => animation.cancel();
   }, [displayedArticle?.id, isSinglePane, reduceMotion, isOpen]);
