@@ -289,3 +289,10 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   animation, list filter crossfade, and route/list/board entry fades. All new
   motion is compositor-only (opacity/transform), uses the ds duration/easing
   tokens, and is disabled for reduced-motion settings/hosts.
+
+## 1.62.2 — board view transition and CI timeout
+
+- The board editorial/brief/timeline presentation switches animate with the same
+  short opacity/slide settle as the other view changes.
+- `article-navigation.spec.js` gets a 60s file timeout so CI's cold fixture boot
+  can use the existing 40s title wait without hitting Playwright's 30s default.

@@ -1019,11 +1019,13 @@ export default function BoardPage() {
                 selectedCategory={selectedCategory}
                 onSelectCategory={setSelectedCategory}
               />
-              {viewMode === "brief"
-                ? <BriefTopics state={state} topics={rankedTopics} onOpen={openArticle} />
-                : viewMode === "timeline"
-                  ? <TimelineTopics state={state} topics={rankedTopics} onOpen={openArticle} />
-                  : <Topics state={state} topics={rankedTopics} onOpen={openArticle} />}
+              <div className="nf-board-view-content" key={viewMode}>
+                {viewMode === "brief"
+                  ? <BriefTopics state={state} topics={rankedTopics} onOpen={openArticle} />
+                  : viewMode === "timeline"
+                    ? <TimelineTopics state={state} topics={rankedTopics} onOpen={openArticle} />
+                    : <Topics state={state} topics={rankedTopics} onOpen={openArticle} />}
+              </div>
               <CompleteReport key={state.reportId || state.at} state={state} onOpen={openArticle} />
             </div>
             {isHistory && <p className="nf-board-period ds-tnum">

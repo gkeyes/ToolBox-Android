@@ -1,5 +1,9 @@
 import { test, expect } from "@playwright/test";
 
+// The first fixture boot can take longer on cold CI runners; openArticle already
+// waits 40s for the title, so give the test itself room beyond the default 30s.
+test.describe.configure({ timeout: 60_000 });
+
 async function touch(page, type, x, y, selector = ".article-scroll-area") {
   return page.locator(selector).evaluate((target, { type, x, y }) => {
     const point = new Touch({ identifier: 1, target, clientX: x, clientY: y });

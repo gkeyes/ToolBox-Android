@@ -698,3 +698,19 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
   .nf-board-page { animation: none; }
 }
 html[data-reduce-motion="true"] .nf-board-page { animation: none; }
+
+/* Presentation mode switches settle in instead of snapping. */
+@keyframes nf-board-view-in {
+  from { opacity: 0.35; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.nf-board-view-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  animation: nf-board-view-in var(--ds-dur-press-in) var(--ds-ease-page) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-board-view-content { animation: none; }
+}
+html[data-reduce-motion="true"] .nf-board-view-content { animation: none; }
