@@ -430,3 +430,17 @@ html .dropdown__popover.nf-set-menu {
 }
 
 }
+
+/* Medium/wide settings: a new pane settles in like an iOS navigation column
+   instead of cutting. Compact uses the t-settings-slide pages above. */
+@keyframes nf-settings-pane-in {
+  from { opacity: 0; transform: translate3d(10px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.nf-set-pane > div {
+  animation: nf-settings-pane-in var(--ds-dur-effects) var(--ds-ease-page) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-set-pane > div { animation: none; }
+}
+html[data-reduce-motion="true"] .nf-set-pane > div { animation: none; }

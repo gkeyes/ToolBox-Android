@@ -387,3 +387,29 @@
   gap: 10px;
 }
 .nf-board-scroll > * { flex-shrink: 0; }
+
+/* Today group members unfold into the list when a group opens. */
+@keyframes nf-today-member-in {
+  from { opacity: 0; transform: translate3d(0, -6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.article-list-item[data-today-child] {
+  animation: nf-today-member-in var(--ds-dur-press-in) var(--ds-ease-page) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .article-list-item[data-today-child] { animation: none; }
+}
+html[data-reduce-motion="true"] .article-list-item[data-today-child] { animation: none; }
+
+/* Route-level crossfade for a freshly mounted list page. */
+@keyframes nf-page-enter {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.nextflux-article-list-page {
+  animation: nf-page-enter var(--ds-dur-press-in) var(--ds-ease-page) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nextflux-article-list-page { animation: none; }
+}
+html[data-reduce-motion="true"] .nextflux-article-list-page { animation: none; }

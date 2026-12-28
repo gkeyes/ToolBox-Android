@@ -239,12 +239,16 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 /* The Today group's absolute read pill sits over the header: keep its label
    compact so it never reaches the title below. */
 .nf-today-read {
-  position: absolute;
-  inset-block-start: 2px;
-  inset-inline-end: 4px;
+  position: relative;
+  grid-column: 2;
+  grid-row: 1;
+  align-self: start;
+  justify-self: end;
+  margin-block-start: 2px;
+  margin-inline-end: 4px;
   --action-inset: 6px;
   padding-inline: 0;
-  inline-size: 44px;
+  inline-size: var(--ds-touch-min);
   font-size: var(--ds-text-caption);
   line-height: 1;
   padding-block: 2px;
@@ -253,7 +257,6 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 [data-today-wide="true"] .nf-today-group { --read-room: 8rem; }
 [data-today-wide="true"] .nf-today-read:has(span) {
   --action-inset: 6px 0;
-  inset-inline-end: 10px;
   inline-size: auto;
   max-inline-size: var(--read-room);
   padding: 6px 10px;
@@ -266,7 +269,6 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
    label and "标为已读" can never overlap. */
 .nf-today-group .nf-today-meta {
   min-block-size: var(--ds-touch-min);
-  padding-inline-end: var(--read-room, 0px);
 }
 
 /* Grouped settings rows may carry .nf-action as a hook; the grouped row owns
@@ -277,4 +279,14 @@ html[data-reduce-motion="true"] .button:not(.button--icon-only):not(.nextflux-cl
 }
 .nf-set-row.nf-action::before {
   content: none;
+}
+
+/* Today group rows: the read action sits in its own auto-sized column, so
+   the count row can never sit under a wide text pill; narrow groups simply
+   use the icon and leave the rest of the title row full width. */
+[data-list-style][data-list-style] .nf-today-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--ds-space-xs);
+  align-items: start;
 }

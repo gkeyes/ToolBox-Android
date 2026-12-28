@@ -51,6 +51,23 @@ function StandardList() {
 
   const lastSyncTime = useRef(null);
   const lastQuery = useRef(null);
+  const previousFilter = useRef($filter);
+
+  // Switching 收藏/未读/全部 is a same-page filter change; let the list
+  // settle in with a short iOS-style fade instead of snapping.
+  useEffect(() => {
+    if (previousFilter.current === $filter) return undefined;
+    previousFilter.current = $filter;
+    if (typeof document === "undefined" || document.documentElement.dataset.reduceMotion === "true") return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const content = document.querySelector(".nextflux-article-list-page .article-list-content");
+    if (!content?.animate) return undefined;
+    const animation = content.animate(
+      [{ opacity: 0.35 }, { opacity: 1 }],
+      { duration: 220, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+    );
+    return () => animation.cancel();
+  }, [$filter]);
 
   useEffect(() => {
     const query = JSON.stringify([feedId, categoryId, $filter, sortDirection, sortField, showHiddenFeeds, hideDuplicateArticles, duplicateMatch]);

@@ -685,3 +685,16 @@ html[data-reduce-motion="true"] .nf-board-progress .nf-board-spinner { animation
 }
 
 }
+
+/* Route-level crossfade for the board page. */
+@keyframes nf-board-page-enter {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.nf-board-page {
+  animation: nf-board-page-enter var(--ds-dur-press-in) var(--ds-ease-page) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .nf-board-page { animation: none; }
+}
+html[data-reduce-motion="true"] .nf-board-page { animation: none; }

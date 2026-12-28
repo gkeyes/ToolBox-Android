@@ -279,6 +279,13 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
 - **Top bar/segmented styles are direct ds-components rules** (their nested
   `@layer ds-components` wrappers were removed), so the action capsule paints
   one glass surface and icon slots no longer draw nested discs.
-- **Today group read action no longer overlaps the count.** The narrow group
-  uses its 44px icon action; wide groups reserve `--read-room` for the text
-  pill in the meta row, covered by a browser geometry assertion.
+- **Today group read action no longer overlaps the count.** The action sits
+  in its own auto-sized grid column: narrow groups show the icon only, wide
+  groups show the text pill without covering the meta row. Expanding a group
+  rotates its chevron and unfolds member rows instead of snapping.
+- **Motion pass (Stringers motion track reference).** Kept the iOS-style reader
+  push/swipe transitions and added: settings column pane slide + rail selection
+  transition, split-reader article crossfade, Today group member/chevron
+  animation, list filter crossfade, and route/list/board entry fades. All new
+  motion is compositor-only (opacity/transform), uses the ds duration/easing
+  tokens, and is disabled for reduced-motion settings/hosts.

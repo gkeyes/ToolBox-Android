@@ -134,6 +134,13 @@ body:has([data-backlog-phase="running"]) .nf-backlog-live[data-in-list] { visibi
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+.nf-today-sources > svg {
+  transition: transform var(--ds-dur-press-in) var(--ds-ease-page);
+}
 .nf-today-toggle[aria-expanded="true"] .nf-today-sources > svg { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) {
+  .nf-today-sources > svg { transition: none; }
+}
+html[data-reduce-motion="true"] .nf-today-sources > svg { transition: none; }
 
 }

@@ -104,6 +104,18 @@ const ArticleView = () => {
     resetScroll(scrollAreaRef.current, displayedArticle?.id ?? null);
   }, [displayedArticle?.id, resetScroll]);
 
+  // Split panes have no push transition (the list stays in place), so a new
+  // article settles in with a short fade instead of swapping instantly.
+  useEffect(() => {
+    const surface = scrollAreaRef.current;
+    if (!surface?.animate || isSinglePane || reduceMotion || !isOpen || !displayedArticle) return undefined;
+    const animation = surface.animate(
+      [{ opacity: 0.25 }, { opacity: 1 }],
+      { duration: 280, easing: "cubic-bezier(0.32, 0.72, 0, 1)" },
+    );
+    return () => animation.cancel();
+  }, [displayedArticle?.id, isSinglePane, reduceMotion, isOpen]);
+
   useLayoutEffect(() => {
     if (!displayedArticle || displayedArticle.shownOriginal || !isArticleVisible || rememberReading === false) return;
     const root = articleSurfaceRef.current?.querySelector("[data-font-reading-root]");
