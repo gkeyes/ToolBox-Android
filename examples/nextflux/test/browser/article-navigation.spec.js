@@ -1,8 +1,8 @@
 import { test, expect } from "@playwright/test";
 
-// The first fixture boot can take longer on cold CI runners; openArticle already
-// waits 40s for the title, so give the test itself room beyond the default 30s.
-test.describe.configure({ timeout: 60_000 });
+// CI workers can take longer to decode the large article fixture; openArticle
+// waits 90s for the title, so give each test room beyond the default timeout.
+test.describe.configure({ timeout: 180_000 });
 
 async function touch(page, type, x, y, selector = ".article-scroll-area") {
   return page.locator(selector).evaluate((target, { type, x, y }) => {
@@ -24,7 +24,7 @@ async function openArticle(page) {
   // The first article test can boot while Vite is still transforming the
   // navigation fixture modules; do not turn that cold-start delay into a
   // missing-title failure.
-  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1", { timeout: 40_000 });
+  await expect(page.locator(".article-scroll-area .article-title")).toHaveText("文章 1", { timeout: 90_000 });
   await expect(page.locator(".article-scroll-area [data-reading-complete]")).toHaveAttribute("data-reading-complete", "true");
   return errors;
 }

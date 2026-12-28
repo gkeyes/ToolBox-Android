@@ -308,3 +308,8 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
   existing menu/sheet/dialog/toast/tab-indicator/button-press motion. JS view
   fades now derive duration/easing from `src/design/spring.mjs`.
 - Bumped to 1.63.0 (versionCode 269).
+
+## 1.63.1 — CI fixture timeout margin
+
+- `article-navigation` waits 90s for the large fixture title and each test has a
+  180s budget; CI workers had intermittently exceeded the previous 40s wait.
