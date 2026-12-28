@@ -313,3 +313,10 @@ PNGs were regenerated with `visual.spec.js --update-snapshots`; 10 tests pass.
 
 - `article-navigation` waits 90s for the large fixture title and each test has a
   180s budget; CI workers had intermittently exceeded the previous 40s wait.
+
+## 1.63.2 — baseline refresh and compact board header
+
+- Refreshed the About version label and board baseline. The board header now
+  puts the scope tabs (今日报告 / 历史报告) beside the title on wide screens instead of
+  centring them in a separate empty row; narrow screens keep a left-aligned
+  second row. This removes the large blank band above the board summary.

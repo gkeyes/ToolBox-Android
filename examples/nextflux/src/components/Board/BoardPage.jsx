@@ -927,6 +927,7 @@ export default function BoardPage() {
           articleId && "nextflux-reader-list-pane",
         )}
         data-list-style={resolveArticleListStyle(articleListStyle, windowClass)}
+        data-board-page="true"
       >
         <div ref={headRef} className="article-list-header-wrap z-10 standalone:pt-safe" data-scoped="true">
           <div className="article-list-header ds-topbar w-full">
@@ -950,7 +951,7 @@ export default function BoardPage() {
               </Button>
             </div>}
           </div>
-          <div className="article-list-scoped-tabs nf-board-navigation" data-fit="full">
+          <div className="article-list-scoped-tabs nf-board-navigation" data-fit="full" data-board-nav="true">
             <div className="article-list-tabs px-3">
               <Tabs selectedKey={scope} onSelectionChange={(key) => chooseScope(String(key))} aria-label="看板范围" variant="primary">
                 <Tabs.ListContainer>

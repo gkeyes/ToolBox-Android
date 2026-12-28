@@ -714,3 +714,9 @@ html[data-reduce-motion="true"] .nf-board-page { animation: none; }
   .nf-board-view-content { animation: none; }
 }
 html[data-reduce-motion="true"] .nf-board-view-content { animation: none; }
+
+
+[data-board-page] .nf-board-navigation {
+  justify-content: flex-start;
+  padding-inline: var(--ds-space-md);
+}

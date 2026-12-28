@@ -263,3 +263,35 @@ html[data-nf-perf-tier="frosted"] .article-list-scoped-tabs .tabs__list {
     block-size: 40px;
   }
 }
+
+/* Board page header: on wide screens the scope tabs sit beside the title in
+   one 56-high row; narrow screens keep the second row left-aligned. */
+[data-board-page] .article-list-header-wrap {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--ds-space-xs);
+  min-block-size: var(--ds-topbar);
+  padding-block-start: calc(var(--ds-safe-top) + var(--ds-space-xxs));
+  padding-block-end: var(--ds-space-xxs);
+  padding-inline: var(--ds-space-md);
+}
+[data-board-page] .article-list-header.ds-topbar { display: contents; }
+[data-board-page] .article-list-header > [data-sidebar="trigger"] { grid-column: 1; grid-row: 1; }
+[data-board-page] .article-list-header .article-list-title { grid-column: 2; grid-row: 1; min-inline-size: 0; }
+[data-board-page] [data-board-nav] {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: start;
+  min-inline-size: 0;
+  padding-inline: 0;
+}
+[data-board-page] .article-list-header .article-list-actions { grid-column: 4; grid-row: 1; }
+@media (max-width: 839.98px) {
+  [data-board-page] .article-list-header-wrap {
+    display: block;
+    min-block-size: 0;
+  }
+  [data-board-page] .article-list-header.ds-topbar { display: flex; }
+  [data-board-page] [data-board-nav] { padding-inline: 0; }
+}
