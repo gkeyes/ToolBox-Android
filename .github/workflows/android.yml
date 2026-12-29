@@ -175,7 +175,7 @@ jobs:
         with:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
-      - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
+      - uses: gradle/actions/setup-gradle@c381562cae49c5de3d32504e16118add09c3caa8
         if: ${{ (github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only') }}
       - name: Lint, build APKs and run affected JVM tests
         if: ${{ github.event_name != 'pull_request' || steps.pr.outputs.gradle != 'false' || steps.scope.outputs.checks != 'build_and_unit_only' }}
@@ -390,7 +390,7 @@ jobs:
         with:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
-      - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
+      - uses: gradle/actions/setup-gradle@c381562cae49c5de3d32504e16118add09c3caa8
         if: ${{ steps.pr.outputs.screenshots != 'false' }}
       - name: Render screens and check text layout
         if: ${{ steps.pr.outputs.screenshots != 'false' }}

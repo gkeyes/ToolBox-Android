@@ -69,7 +69,7 @@ jobs:
         with:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools platforms;android-37.2 build-tools;37.0.0
-      - uses: gradle/actions/setup-gradle@c0152e9a6b68fc2b5c1f256331f2e8f82b68ad62
+      - uses: gradle/actions/setup-gradle@c381562cae49c5de3d32504e16118add09c3caa8
       - name: Compile the selected APK signed only for testing
         run: bash scripts/ci/gradle-with-retry.sh --no-daemon :app:assemble${{ matrix.task-suffix }} :app:compile${{ matrix.task-suffix }}AndroidTestKotlin ${{ matrix.arguments }}
       - name: Enable accelerated emulator
