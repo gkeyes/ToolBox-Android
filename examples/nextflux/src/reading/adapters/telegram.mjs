@@ -112,3 +112,121 @@ export function adaptTelegramArticle({ html, title }) {
     changed: true,
   };
 }
+
+// A Telegram post URL (t.me/<channel>/<id>) has a server-rendered embed view
+// that carries the message text and a freshly signed media URL. The normal
+// public page only exposes a JavaScript widget, so full-text retries must ask
+// for the embed document instead.
+export function telegramPostEmbedUrl(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { return null; }
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
+  if (!telegramHost(parsed.href)) return null;
+  const parts = parsed.pathname.split("/").filter(Boolean);
+  if (parts.length !== 2) return null;
+  const [channel, post] = parts;
+  if (!/^[A-Za-z][A-Za-z0-9_]{1,31}$/.test(channel)) return null;
+  if (!/^[1-9]\d{0,11}$/.test(post)) return null;
+  return `https://t.me/${channel}/${post}?embed=1&mode=tme`;
+}
+
+const TELEGRAM_MESSAGE_TAGS = new Set(["b", "strong", "i", "em", "u", "s", "del", "ins", "code", "a"]);
+const TELEGRAM_DROPPED_TAGS = new Set(["script", "style", "template", "iframe", "object", "embed", "noscript"]);
+
+const escapeHtml = (value) => String(value ?? "")
+  .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function safeTelegramHttps(value, base = "https://t.me/") {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || Array.from(trimmed).some((char) => char.codePointAt(0) <= 32 || char.codePointAt(0) === 127)) return null;
+  try {
+    const url = new URL(trimmed, base);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+function serializeTelegramMessage(node) {
+  if (!node) return "";
+  if (node.type === "text") return escapeHtml(node.data || "");
+  if (node.type !== "tag") return "";
+  const tag = String(node.name || "").toLowerCase();
+  if (tag === "br") return "<br>";
+  if (TELEGRAM_DROPPED_TAGS.has(tag)) return "";
+  const children = (node.children || []).map(serializeTelegramMessage).join("");
+  if (tag === "a") {
+    const href = safeTelegramHttps(node.attribs?.href);
+    return href ? `<a href="${escapeHtml(href)}">${children}</a>` : children;
+  }
+  if (TELEGRAM_MESSAGE_TAGS.has(tag)) {
+    // Telegram renders emoji as an <i> with a background image; keep only its text.
+    if (tag === "i" && /(?:^|\s)emoji(?:\s|$)/i.test(node.attribs?.class || "")) return children;
+    return `<${tag}>${children}</${tag}>`;
+  }
+  return children;
+}
+
+function hasClassToken(node, token) {
+  return String(node?.attribs?.class || "").split(/\s+/).includes(token);
+}
+
+function telegramVideoSources(video, base = "https://t.me/") {
+  const sources = [];
+  const add = (value) => {
+    const url = safeTelegramHttps(value, base);
+    if (url && !sources.includes(url)) sources.push(url);
+  };
+  add(video?.attribs?.src);
+  for (const child of video?.children || []) {
+    if (child?.type === "tag" && String(child.name || "").toLowerCase() === "source") add(child.attribs?.src);
+  }
+  return sources;
+}
+
+export function extractTelegramEmbed({ html, embedUrl } = {}) {
+  const source = String(html || "");
+  if (!source) return null;
+  const document = parseDocument(source, { decodeEntities: true });
+  const nodes = document.children || [];
+  const textNode = DomUtils.findAll(
+    (node) => node?.type === "tag" && hasClassToken(node, "tgme_widget_message_text"),
+    nodes, true,
+  )[0] || null;
+  const textHtml = textNode ? (textNode.children || []).map(serializeTelegramMessage).join("").trim() : "";
+  const hasText = Boolean(textOf(textHtml));
+
+  const videos = [];
+  for (const node of DomUtils.findAll(
+    (child) => child?.type === "tag" && String(child.name || "").toLowerCase() === "video",
+    nodes, true,
+  )) {
+    const sources = telegramVideoSources(node);
+    if (!sources.length) continue;
+    videos.push({
+      sources,
+      poster: safeTelegramHttps(node.attribs?.poster),
+    });
+  }
+  if (!hasText && !videos.length) return null;
+
+  const blocks = [];
+  if (hasText) blocks.push(`<p>${textHtml}</p>`);
+  for (const video of videos) {
+    const [primary, ...alternates] = video.sources;
+    const poster = video.poster ? ` poster="${escapeHtml(video.poster)}"` : "";
+    const alternateSources = alternates.map((url) => `<source src="${escapeHtml(url)}">`).join("");
+    blocks.push(`<video src="${escapeHtml(primary)}"${poster}>${alternateSources}</video>`);
+  }
+
+  const baseUrl = typeof embedUrl === "string" && /^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{1,31}\/\d{1,12}(?:\?|$)/.test(embedUrl)
+    ? embedUrl
+    : "https://t.me/";
+  return {
+    source: "telegram-embed",
+    content: blocks.join(""),
+    metadata: { url: baseUrl, baseUrl },
+  };
+}

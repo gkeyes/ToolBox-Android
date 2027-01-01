@@ -265,10 +265,79 @@ export function evaluateArticleCandidate(candidate) {
   return {...candidate,analysis,score:scoreArticle(analysis)};
 }
 
+const CANDIDATE_EMBED_SIGNAL = /(?:telegram-widget(?:\.js)?|data-telegram-(?:post|discussion|channel|widget)|tgme_widget_message|ContextEmbedView|enable\s+javascript|javascript\s+is\s+(?:disabled|required))/i;
+const CANDIDATE_CODE_TAG = /(?:<|&lt;|&#0*60;|&#x0*3c;)\s*\/?\s*(?:script|iframe|embed|object|frameset)\b/i;
+const CANDIDATE_BLOCK_TAGS = new Set(["script", "style", "template", "noscript"]);
+
+function inspectCandidateBody(source) {
+  let visible = "", script = "";
+  let blockedDepth = 0, media = 0;
+  const stack = [];
+  const parser = new Parser({
+    onopentag(tag) {
+      if (["video", "audio", "img"].includes(tag)) media += 1;
+      const blocked = CANDIDATE_BLOCK_TAGS.has(tag);
+      if (blocked) blockedDepth += 1;
+      stack.push({ tag, blocked });
+    },
+    ontext(text) {
+      const top = stack.at(-1);
+      if (top?.tag === "script") script += text;
+      else if (!blockedDepth) visible += text;
+    },
+    onclosetag(tag) {
+      const top = stack.at(-1);
+      if (top?.tag === tag) {
+        stack.pop();
+        if (top.blocked) blockedDepth -= 1;
+        return;
+      }
+      const index = stack.map((entry) => entry.tag).lastIndexOf(tag);
+      if (index < 0) return;
+      for (const entry of stack.splice(index)) if (entry.blocked) blockedDepth -= 1;
+    },
+  }, { decodeEntities: true, lowerCaseTags: true, lowerCaseAttributeNames: true });
+  parser.end(source);
+  return { visible: visible.replace(/\s+/g, " ").trim(), script: script.replace(/\s+/g, " ").trim(), media };
+}
+
+// Reject embed/script debris before it can out-score a readable extraction:
+// Telegram widget code, "enable JavaScript" placeholders and pages whose
+// visible body is only markup source text.
+export function articleCandidateQuality(content) {
+  const source = String(content ?? "");
+  if (!source.trim()) return { rejected: true, reason: "empty" };
+  const embedSignal = CANDIDATE_EMBED_SIGNAL.test(source);
+  const codeTag = CANDIDATE_CODE_TAG.test(source);
+  if (!embedSignal && !codeTag) return { rejected: false, reason: null };
+
+  const { visible, script, media } = inspectCandidateBody(source);
+  if (!visible && !script && media === 0) return { rejected: true, reason: "code-only" };
+  const markup = (visible.match(/<\s*\/?\s*[a-z][^>]*>/gi) || []).join("");
+  const markupRatio = visible.length ? markup.length / visible.length : 0;
+  const prose = visible.replace(/<\s*\/?\s*[a-z][^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+
+  if (embedSignal && media === 0) {
+    const stripped = prose.replace(CANDIDATE_EMBED_SIGNAL, " ").replace(/\s+/g, " ").trim();
+    if (!visible || markupRatio >= 0.3 || stripped.length < 40) {
+      return { rejected: true, reason: "embed-code" };
+    }
+  }
+  if (codeTag && media === 0) {
+    const stripped = prose.replace(CANDIDATE_EMBED_SIGNAL, " ").replace(/\s+/g, " ").trim();
+    if (!stripped || markupRatio >= 0.5 || (script && (markupRatio >= 0.3 && stripped.length < 25 || stripped.length < 15))) {
+      return { rejected: true, reason: "script-code" };
+    }
+  }
+  return { rejected: false, reason: null };
+}
+
 export function chooseBestArticleCandidate(candidates) {
   const valid=candidates.filter(c=>typeof c?.content==="string"&&c.content.trim());
   if(!valid.length)throw new Error("没有可用的全文候选。");
-  const evaluated=valid.map(evaluateArticleCandidate);
+  const clean=valid.filter(c=>c.source==="telegram-embed"||!articleCandidateQuality(c.content).rejected);
+  if(!clean.length)throw new Error("未提取到可用正文，已保留原内容。");
+  const evaluated=clean.map(evaluateArticleCandidate);
   const maxChars=Math.max(...evaluated.map(c=>c.analysis.textChars));
   for(const item of evaluated){
     const coverage=maxChars?item.analysis.textChars/maxChars:1;

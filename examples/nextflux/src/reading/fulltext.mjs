@@ -1,6 +1,7 @@
 import { chooseBestArticleCandidate } from "./analyze.mjs";
 import { fetchWebDocument } from "./extractors/source.mjs";
 import { extractWithMiniflux } from "./extractors/miniflux.mjs";
+import { extractTelegramEmbed, telegramPostEmbedUrl } from "./adapters/telegram.mjs";
 
 // Defuddle is large and only needed when a reader asks for full text; keep it
 // out of the startup chunk and load it alongside the page request.
@@ -11,19 +12,32 @@ export async function loadBestFullText({
   fetchSource = (url, options) => fetchWebDocument(url, undefined, options),
 }){
   signal?.throwIfAborted();
+  const embedUrl = telegramPostEmbedUrl(article?.url);
   const miniflux=extractWithMiniflux({entryId:article.id,api,signal});
   const defuddle=(async()=>{
-    const [source,{extractWithDefuddle}]=await Promise.all([fetchSource(article.url,{signal}),loadDefuddle()]);
+    // Telegram's public post page only returns a JavaScript widget; the embed
+    // document carries the message text and a fresh signed video source.
+    const [source,{extractWithDefuddle}]=await Promise.all([
+      fetchSource(embedUrl || article.url,{signal}),
+      loadDefuddle(),
+    ]);
+    if (embedUrl) {
+      const telegram = extractTelegramEmbed({ html: source?.html, embedUrl });
+      if (telegram) return telegram;
+    }
     return extractWithDefuddle({...source,signal});
   })();
   const results=await Promise.allSettled([miniflux,defuddle]);
   signal?.throwIfAborted();
-  const candidates=results.filter(r=>r.status==="fulfilled").map(r=>r.value);
-  if(!candidates.length){
+  const fulfilled=results.filter(r=>r.status==="fulfilled"&&r.value).map(r=>r.value);
+  if(!fulfilled.length){
     const failure=results.find(r=>r.status==="rejected");
     throw failure?.reason||new Error("全文抓取失败。");
   }
-  const selection=chooseBestArticleCandidate(candidates);
+  // A successful Telegram embed extraction is authoritative: it is the only
+  // candidate guaranteed to carry fresh signed media URLs for the post.
+  const telegram=fulfilled.find(c=>c.source==="telegram-embed");
+  const selection=chooseBestArticleCandidate(telegram?[telegram]:fulfilled);
   return {
     content:selection.selected.content,
     baseUrl:selection.selected.metadata?.baseUrl||article.url,
