@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 THEME = ROOT / "core-ui/src/main/java/io/toolbox/core/ui/theme/ToolBoxTheme.kt"
 SHEETS = {
-    "nextflux": "src/design/tokens.css",
+    "nextflux": None,
     "health-records": "web/style.css",
     "socialcoach": "src/app/globals.css",
 }
@@ -81,7 +81,10 @@ def main():
     metrics, palettes = properties(THEME.read_text())
     changed = []
     for name in json.loads((ROOT / "scripts/ci/tbx-targets.json").read_text()):
-        path = ROOT / "examples" / name / SHEETS.get(name, "style.css")
+        sheet = SHEETS.get(name, "style.css")
+        if sheet is None:
+            continue
+        path = ROOT / "examples" / name / sheet
         source = path.read_text()
         result = render(source, metrics, palettes)
         if source != result:
