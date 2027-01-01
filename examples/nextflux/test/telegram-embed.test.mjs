@@ -128,9 +128,17 @@ test("quality guard rejects script and pure embed garbage but keeps real prose",
     '<script async src="https://telegram.org/js/telegram-widget.js?24" data-telegram-post="aigc1024/28910" data-width="100%"></script>',
     GARBAGE_ESCAPED,
     "<p>ContextEmbedView In Channel</p>",
+    "<img><p>ContextEmbedView In Channel</p>",
+    '<img src=""><p>ContextEmbedView In Channel</p>',
+    '<img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><p>ContextEmbedView In Channel</p>',
     "<p>&lt;script src=&quot;https://example.test/a.js&quot;&gt;&lt;/script&gt;</p>",
     "<p>Please enable JavaScript to view this article.</p>",
     "<script>document.write('hello')</script>",
+    "<p><br></p>",
+    "<p><br/><br/></p>",
+    "<p>&nbsp;</p>",
+    "<img>",
+    '<img src="   ">',
   ];
   for (const content of samples) {
     assert.equal(articleCandidateQuality(content).rejected, true, content);
@@ -138,8 +146,12 @@ test("quality guard rejects script and pure embed garbage but keeps real prose",
 
   const allowed = [
     "<p>Miniflux 正文</p>",
+    "<p>短正文</p>",
+    "<p>用 &lt;script&gt; 标签引入脚本的教程，包含示例和说明。</p>",
     "<p>文章介绍了 telegram-widget.js 的配置方式，并给出完整示例、权限说明与常见问题排查步骤，适用于频道运营和站点嵌入场景。</p>",
     '<video src="https://cdn4.telesco.pe/file/x.mp4"></video>',
+    '<video><source src="https://cdn4.telesco.pe/file/x.mp4"><source src="https://cdn4.telesco.pe/file/y.mp4"></video>',
+    '<audio src="https://example.test/only.mp3"></audio>',
     '<p>正文段落</p><iframe src="https://www.youtube.com/embed/c2w8iDQNxLs"></iframe>',
   ];
   for (const content of allowed) {
@@ -156,6 +168,33 @@ test("candidate selection filters embed garbage and fails instead of returning i
   assert.equal(chooseBestArticleCandidate([garbage, good]).selected.source, "defuddle");
   assert.throws(() => chooseBestArticleCandidate([garbage]), /未提取到可用正文/);
   assert.throws(() => chooseBestArticleCandidate([]), /没有可用的全文候选/);
+});
+
+test("Telegram embed success returns without waiting for Miniflux", async () => {
+  let minifluxCalls = 0;
+  const result = await loadBestFullText({
+    article: { id: 9, url: "https://t.me/aigc1024/28910" },
+    api: { fetchEntryContent: () => { minifluxCalls += 1; return new Promise(() => {}); } },
+    fetchSource: async (url) => ({ url, baseUrl: url, html: EMBED_HTML }),
+  });
+  assert.equal(minifluxCalls, 0);
+  assert.equal(result.source, "telegram-embed");
+  assert.match(result.content, /fresh-video\.mp4/);
+});
+
+test("Telegram embed without a message falls back to Miniflux prose", async () => {
+  const requested = [];
+  const result = await loadBestFullText({
+    article: { id: 10, url: "https://t.me/aigc1024/28910" },
+    api: { fetchEntryContent: async () => "<p>这是一篇可以正常阅读的正文，包含足够的说明文字和上下文，供回退路径使用。</p>" },
+    fetchSource: async (url) => {
+      requested.push(url);
+      return { url, baseUrl: url, html: "<html><body><div>ContextEmbedView In Channel</div></body></html>" };
+    },
+  });
+  assert.deepEqual(requested, [EMBED_URL]);
+  assert.equal(result.source, "miniflux");
+  assert.match(result.content, /可以正常阅读的正文/);
 });
 
 test("video refresh selects only the requested Telegram post and decodes its URL once", () => {

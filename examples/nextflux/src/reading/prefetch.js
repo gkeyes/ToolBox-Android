@@ -42,6 +42,20 @@ export function contentDigest(text) {
   return `${value.length}:${(hash >>> 0).toString(16)}`;
 }
 
+// Idle list prefetch takes the first unread article rows in display order.
+// Folders group several articles and are skipped so one merged card cannot
+// occupy both slots; scanning stops as soon as the limit is reached.
+export function selectPrefetchTargets(items, limit = 2) {
+  const targets = [];
+  if (!Array.isArray(items) || limit <= 0) return targets;
+  for (const item of items) {
+    if (!item || item.members || item.status === "read") continue;
+    targets.push(item);
+    if (targets.length >= limit) break;
+  }
+  return targets;
+}
+
 function valueBytes(value, depth = 0) {
   if (typeof value === "string") return value.length * 2;
   if (typeof value === "number" || typeof value === "boolean") return 8;

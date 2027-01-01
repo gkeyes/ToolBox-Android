@@ -113,7 +113,7 @@ import {
   Sheet,
 } from "./shared.jsx";
 import { lightHaptic } from "@/toolbox/haptics.js";
-import { prefetchArticleReading } from "@/reading/prefetch.js";
+import { prefetchArticleReading, selectPrefetchTargets } from "@/reading/prefetch.js";
 
 const LONG_PRESS_MS = 460;
 const MOVE_CANCEL_PX = 10;
@@ -1113,7 +1113,7 @@ export default function ListView({ route, nav, onArticlesChange }) {
   // articles from local storage so tapping them skips DB + parsing latency.
   useEffect(() => {
     if (!isToday || !displayItems.length) return undefined;
-    const targets = displayItems.filter((item) => item && !item.members && item.status !== "read").slice(0, 2);
+    const targets = selectPrefetchTargets(displayItems);
     if (!targets.length) return undefined;
     const run = () => {
       for (const target of targets) void prefetchArticleReading(target);

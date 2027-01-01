@@ -77,6 +77,15 @@ class TbxScopeTest(unittest.TestCase):
 
         media = tbx.selected_tests("nextflux", ["examples/nextflux/src/reading/media/proxy.js"], "", False)
         self.assertEqual("test/browser/media-compat.spec.js", media["browser_test_filter"])
+        handlers = tbx.selected_tests("nextflux", ["examples/nextflux/src/handlers/articleHandlers.js"], "", False)
+        self.assertFalse(handlers["full_tests"])
+        self.assertTrue(handlers["unit_test_filter"])
+        self.assertEqual(
+            "test/browser/new-ui-gestures.spec.js,test/browser/new-ui-hig.spec.js,test/browser/new-ui-icons.spec.js,"
+            "test/browser/new-ui-smoke.spec.js,test/browser/new-ui-sync.spec.js",
+            handlers["browser_test_filter"],
+        )
+
 
     def test_nextflux_docs_do_not_select_legacy_browser_suite(self):
         result = tbx.selected_tests("nextflux", ["examples/nextflux/docs/hig-acceptance.md"], "", False)

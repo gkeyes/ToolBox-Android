@@ -179,7 +179,7 @@ NEXTFLUX_SHARED_BROWSER_TESTS = {"test/browser/new-ui-smoke.spec.js"}
 # (for JS/JSX changes); unmapped core files (e.g. src/App.jsx, src/main.jsx, src/unknown.js) fall back to all specs.
 NEXTFLUX_SOURCE_BROWSER_RULES = (
     (("src/reading/media", "src/reading/hls", "src/reading/youtube"), {"test/browser/media-compat.spec.js"}),
-    (("src/ui/", "src/reading/", "src/App.jsx", "src/main.jsx", "src/render.jsx"),
+    (("src/ui/", "src/reading/", "src/handlers/", "src/lib/", "src/App.jsx", "src/main.jsx", "src/render.jsx"),
      {"test/browser/new-ui-smoke.spec.js", "test/browser/new-ui-sync.spec.js", "test/browser/new-ui-hig.spec.js", "test/browser/new-ui-icons.spec.js", "test/browser/new-ui-gestures.spec.js"}),
     (("src/toolbox/board/", "src/components/Board/"), {"test/browser/board.spec.js", "test/browser/interval-board.spec.js"}),
     (("src/toolbox/today/", "src/stores/today", "src/components/ArticleList/useTodayList.jsx"), {"test/browser/today.spec.js", "test/browser/startup.spec.js"}),

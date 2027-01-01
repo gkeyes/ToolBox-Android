@@ -269,16 +269,38 @@ const CANDIDATE_EMBED_SIGNAL = /(?:telegram-widget(?:\.js)?|data-telegram-(?:pos
 const CANDIDATE_CODE_TAG = /(?:<|&lt;|&#0*60;|&#x0*3c;)\s*\/?\s*(?:script|iframe|embed|object|frameset)\b/i;
 const CANDIDATE_BLOCK_TAGS = new Set(["script", "style", "template", "noscript"]);
 
+// Empty src attributes and tiny transparent data URIs are placeholders, not
+// renderable media. A real image or a video/audio element with a source keeps
+// its candidate alive even when the post has little or no text.
+function renderableMediaSrc(value) {
+  const src = String(value ?? "").trim();
+  if (!src || src.startsWith("#")) return false;
+  if (/^(?:javascript|about|blob):/i.test(src)) return false;
+  if (/^data:/i.test(src)) return src.length > 256;
+  return true;
+}
+
 function inspectCandidateBody(source) {
   let visible = "", script = "";
   let blockedDepth = 0, media = 0;
   const stack = [];
   const parser = new Parser({
-    onopentag(tag) {
-      if (["video", "audio", "img"].includes(tag)) media += 1;
+    onopentag(tag, attrs) {
       const blocked = CANDIDATE_BLOCK_TAGS.has(tag);
       if (blocked) blockedDepth += 1;
-      stack.push({ tag, blocked });
+      const entry = { tag, blocked, mediaRoot: false, mediaCounted: false };
+      if (!blockedDepth && (tag === "img" || tag === "video" || tag === "audio")) {
+        entry.mediaRoot = tag !== "img";
+        entry.mediaCounted = renderableMediaSrc(attrs.src);
+        if (entry.mediaCounted) media += 1;
+      } else if (!blockedDepth && tag === "source") {
+        const owner = stack.at(-1);
+        if (owner?.mediaRoot && !owner.mediaCounted && renderableMediaSrc(attrs.src)) {
+          owner.mediaCounted = true;
+          media += 1;
+        }
+      }
+      stack.push(entry);
     },
     ontext(text) {
       const top = stack.at(-1);
@@ -303,19 +325,24 @@ function inspectCandidateBody(source) {
 
 // Reject embed/script debris before it can out-score a readable extraction:
 // Telegram widget code, "enable JavaScript" placeholders and pages whose
-// visible body is only markup source text.
+// visible body is only markup source text. Blank placeholders (empty images,
+// bare <br> paragraphs, whitespace) are rejected even without an embed signal.
 export function articleCandidateQuality(content) {
   const source = String(content ?? "");
   if (!source.trim()) return { rejected: true, reason: "empty" };
   const embedSignal = CANDIDATE_EMBED_SIGNAL.test(source);
   const codeTag = CANDIDATE_CODE_TAG.test(source);
-  if (!embedSignal && !codeTag) return { rejected: false, reason: null };
-
   const { visible, script, media } = inspectCandidateBody(source);
-  if (!visible && !script && media === 0) return { rejected: true, reason: "code-only" };
   const markup = (visible.match(/<\s*\/?\s*[a-z][^>]*>/gi) || []).join("");
   const markupRatio = visible.length ? markup.length / visible.length : 0;
   const prose = visible.replace(/<\s*\/?\s*[a-z][^>]*>/gi, " ").replace(/\s+/g, " ").trim();
+  if (!prose && media === 0) {
+    if (embedSignal) return { rejected: true, reason: "embed-code" };
+    if (codeTag || script) return { rejected: true, reason: "script-code" };
+    return { rejected: true, reason: "blank" };
+  }
+  if (!embedSignal && !codeTag) return { rejected: false, reason: null };
+  if (!visible && !script && media === 0) return { rejected: true, reason: "code-only" };
 
   if (embedSignal && media === 0) {
     const stripped = prose.replace(CANDIDATE_EMBED_SIGNAL, " ").replace(/\s+/g, " ").trim();

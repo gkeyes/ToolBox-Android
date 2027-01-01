@@ -46,6 +46,32 @@ activeArticle.listen((article, previous) => {
 });
 onAccountInvalidated(stopWaitingForFullText);
 
+// Shared extraction lifecycle. A request that is no longer the active one
+// (aborted by a switch/retry) must leave the newer request and its state alone.
+async function extractFullText({ article, check, request, fallbackMessage }) {
+  try {
+    check();
+    const result = await loadBestFullText({
+      article, api: minifluxAPI, signal: request.controller.signal,
+    });
+    if (fullTextRequest !== request) return;
+    check(false);
+    activeArticle.set({
+      ...activeArticle.get(), content: result.content, shownOriginal: true,
+      fullTextSource: result.source, fullTextBaseUrl: result.baseUrl, fullTextCandidates: result.candidates,
+    });
+  } catch (error) {
+    if (fullTextRequest === request && error.code !== "ACCOUNT_CHANGED") {
+      toast.error(error.message || fallbackMessage);
+    }
+  } finally {
+    if (fullTextRequest === request) {
+      fullTextRequest = null;
+      fullTextLoadingId.set(null);
+    }
+  }
+}
+
 export const handleToggleContent = async (article) => {
   const current = activeArticle.get();
   if (!article || !current || current.id !== article.id) return;
@@ -75,27 +101,9 @@ export const handleToggleContent = async (article) => {
   const request = { controller: new AbortController() };
   fullTextRequest = request;
   fullTextLoadingId.set(current.id);
-  try {
-    check();
-    const result = await loadBestFullText({
-      article: current, api: minifluxAPI, signal: request.controller.signal,
-    });
-    if (fullTextRequest !== request) return;
-    check(false);
-    activeArticle.set({
-      ...activeArticle.get(), content: result.content, shownOriginal: true,
-      fullTextSource: result.source, fullTextBaseUrl: result.baseUrl, fullTextCandidates: result.candidates,
-    });
-  } catch (error) {
-    if (fullTextRequest === request && error.code !== "ACCOUNT_CHANGED") {
-      toast.error(error.message || "操作失败，请检查网络后重试。");
-    }
-  } finally {
-    if (fullTextRequest === request) {
-      fullTextRequest = null;
-      fullTextLoadingId.set(null);
-    }
-  }
+  await extractFullText({
+    article: current, check, request, fallbackMessage: "操作失败，请检查网络后重试。",
+  });
 };
 
 // Re-extract from the original URL regardless of the current mode. Media
@@ -110,25 +118,7 @@ export const handleReloadFullText = async (article) => {
   const request = { controller: new AbortController() };
   fullTextRequest = request;
   fullTextLoadingId.set(current.id);
-  try {
-    check();
-    const result = await loadBestFullText({
-      article: current, api: minifluxAPI, signal: request.controller.signal,
-    });
-    if (fullTextRequest !== request) return;
-    check(false);
-    activeArticle.set({
-      ...activeArticle.get(), content: result.content, shownOriginal: true,
-      fullTextSource: result.source, fullTextBaseUrl: result.baseUrl, fullTextCandidates: result.candidates,
-    });
-  } catch (error) {
-    if (fullTextRequest === request && error.code !== "ACCOUNT_CHANGED") {
-      toast.error(error.message || "重新提取失败，请重试。");
-    }
-  } finally {
-    if (fullTextRequest === request) {
-      fullTextRequest = null;
-      fullTextLoadingId.set(null);
-    }
-  }
+  await extractFullText({
+    article: current, check, request, fallbackMessage: "重新提取失败，请重试。",
+  });
 };
