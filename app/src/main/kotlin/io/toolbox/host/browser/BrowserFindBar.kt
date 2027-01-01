@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.toolbox.core.ui.component.ToolBoxIconKey
 import io.toolbox.core.ui.component.ToolBoxText
-import io.toolbox.core.ui.component.toolBoxClearGlass
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -107,10 +106,10 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
     ) {
         BoxWithConstraints(
             Modifier.weight(1f).heightIn(min = 52.dp)
-                .toolBoxClearGlass(
+                .browserChromeGlass(
                     RoundedCornerShape(26.dp),
-                    tint = ToolBoxThemeTokens.materials.overlayFallback.copy(alpha = 0.92f),
-                    solidEdge = colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
+                    tint = browserChromeTint(),
+                    edge = colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
                 ).padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -126,7 +125,7 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
                         modifier = Modifier.weight(1f).heightIn(min = 44.dp)
                             .onSizeChanged { inputReady = it.width > 0 && it.height > 0 }
                             .focusRequester(focus).semantics { contentDescription = "在页面中查找" },
-                        textStyle = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary),
+                        textStyle = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary, shadow = browserChromeTextShadow()),
                         cursorBrush = SolidColor(colors.primary),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -135,7 +134,7 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
                         decorationBox = { field ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (query.isEmpty()) ToolBoxText("查找文字", maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                    style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textSecondary))
+                                    style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textSecondary, shadow = browserChromeTextShadow()))
                                 field()
                             }
                         },
@@ -157,6 +156,7 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
 private fun FindCounter(result: String, modifier: Modifier) {
     ToolBoxText(
         result, modifier = modifier.testTag("browser_match_count").semantics { liveRegion = LiveRegionMode.Polite },
-        maxLines = 1, overflow = TextOverflow.Ellipsis, style = ToolBoxThemeTokens.textStyles.metadata,
+        maxLines = 1, overflow = TextOverflow.Ellipsis,
+        style = ToolBoxThemeTokens.textStyles.metadata.copy(shadow = browserChromeTextShadow()),
     )
 }

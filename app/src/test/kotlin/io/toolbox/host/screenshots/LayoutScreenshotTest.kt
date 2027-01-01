@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Spacer
@@ -16,6 +17,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -115,6 +118,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.ui.Alignment
 import io.toolbox.core.ui.component.ToolBoxPrimaryButton
 import io.toolbox.core.ui.component.ToolBoxSecondaryButton
+import io.toolbox.core.ui.component.ToolBoxText
 import io.toolbox.core.ui.component.ToolBoxTextButton
 import io.toolbox.core.ui.component.ToolBoxDestructiveButton
 import io.toolbox.core.ui.component.ToolBoxGlassIconButton
@@ -590,6 +594,10 @@ class LayoutScreenshotTest(private val fontScale: Float) {
 
     @Test fun browserBars() = render("browser", interact = ::assertWholeDomainShown) { BrowserBars() }
 
+    @Test fun browserGlassLight() = render("browser_glass_light") { BrowserGlassMatrix(dark = false) }
+
+    @Test fun browserGlassDark() = render("browser_glass_dark") { BrowserGlassMatrix(dark = true) }
+
     /**
      * Without live glass, over a page the colour of the controls' fill (the hard case): the solid
      * controls and the close button's hairline.
@@ -604,6 +612,53 @@ class LayoutScreenshotTest(private val fontScale: Float) {
 
     @Composable private fun OpaqueBrowserBars() {
         Box(Modifier.fillMaxSize().background(ToolBoxThemeTokens.colors.surface)) { BrowserBars() }
+    }
+
+    /** The clear-glass toolbar over white, black and coloured pages in both themes. */
+    @Composable private fun BrowserGlassMatrix(dark: Boolean) {
+        ToolBoxTheme(mode = if (dark) ToolBoxThemeMode.Dark else ToolBoxThemeMode.Light) {
+            val context = LocalContext.current
+            val scope = rememberCoroutineScope()
+            val state = androidx.compose.runtime.remember {
+                BrowserUiState().apply {
+                    address = "https://www.heiliao.com/article/2026/10/13/liquid-glass"
+                    title = "Liquid Glass"
+                    canBack = true
+                }
+            }
+            val filters = androidx.compose.runtime.remember { BrowserFilterController(context, scope) }
+            Column(Modifier.fillMaxSize()) {
+                GlassPagePanel("白底页面", Color(0xFF1C1C1E), Modifier.background(Color.White), state, filters)
+                GlassPagePanel("黑底页面", Color.White, Modifier.background(Color(0xFF0B0B0F)), state, filters)
+                GlassPagePanel(
+                    "彩色页面",
+                    Color.White,
+                    Modifier.background(Brush.linearGradient(listOf(Color(0xFF0F766E), Color(0xFF2563EB), Color(0xFFDB2777)))),
+                    state,
+                    filters,
+                )
+            }
+        }
+    }
+
+    @Composable
+    private fun ColumnScope.GlassPagePanel(
+        label: String,
+        labelColor: Color,
+        background: Modifier,
+        state: BrowserUiState,
+        filters: BrowserFilterController,
+    ) {
+        Box(Modifier.fillMaxWidth().weight(1f).then(background)) {
+            ToolBoxText(
+                label,
+                Modifier.padding(16.dp),
+                style = ToolBoxThemeTokens.textStyles.title.copy(color = labelColor),
+            )
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding()) {
+                BrowserBottomBar(state, filters, NoBrowserActions)
+            }
+        }
     }
 
     @Composable private fun BrowserBars() {

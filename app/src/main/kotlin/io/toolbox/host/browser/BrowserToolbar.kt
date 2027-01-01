@@ -3,6 +3,7 @@ package io.toolbox.host.browser
 import android.net.Uri
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.text.BasicText
@@ -14,8 +15,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -24,6 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.toolbox.core.ui.component.ToolBoxIcon
@@ -31,20 +38,100 @@ import io.toolbox.core.ui.component.ToolBoxIconKey
 import io.toolbox.core.ui.component.ToolBoxMotion
 import io.toolbox.core.ui.component.ToolBoxText
 import io.toolbox.core.ui.theme.ToolBoxThemeTokens
-import io.toolbox.core.ui.component.toolBoxClearGlass
 import io.toolbox.core.ui.component.toolBoxGlassPress
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.getValue
 
 /**
- * Without live glass (reduced transparency) the browser's controls float over the page as
- * solid fills, so a hairline in textPrimary at this alpha is their edge: at least 3:1 (a control
- * boundary) against a page the colour of their fill, in both themes.
+ * The browser's controls float over the page with or without live glass, so a hairline in
+ * textPrimary at this alpha is their edge: at least 3:1 (a control boundary) against a page the
+ * colour of the opaque reduced-transparency fill, in both themes.
  */
 internal const val BrowserControlEdgeAlpha = 0.5f
 
 @Composable
 private fun browserControlEdge(): Color = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha)
+
+/**
+ * The browser controls float over a live WebView in their own process, so there is no page
+ * backdrop to blur. Instead of an opaque pill, draw the floating glass tint straight over the
+ * page: dark chrome is roughly 0.36 opaque, light chrome 0.24, while reduced transparency keeps
+ * the opaque surface token. The hairline rim, soft shadow and opposite-tone text/icon shadow
+ * carry the contrast on white, black and coloured pages.
+ */
+internal const val BrowserChromeDarkAlpha = 0.36f
+internal const val BrowserChromeLightAlpha = 0.24f
+
+internal fun browserChromeTint(glassTint: Color, realBlurEnabled: Boolean, dark: Boolean): Color =
+    if (!realBlurEnabled) glassTint
+    else glassTint.copy(alpha = if (dark) BrowserChromeDarkAlpha else BrowserChromeLightAlpha)
+
+@Composable
+internal fun browserChromeTint(): Color {
+    val materials = ToolBoxThemeTokens.materials
+    return browserChromeTint(
+        glassTint = materials.glassTint,
+        realBlurEnabled = materials.realBlurEnabled,
+        dark = ToolBoxThemeTokens.colors.surface.luminance() < 0.5f,
+    )
+}
+
+@Composable
+internal fun browserChromeTextShadow(): Shadow {
+    val dark = ToolBoxThemeTokens.colors.surface.luminance() < 0.5f
+    return remember(dark) {
+        Shadow(
+            color = if (dark) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
+            offset = Offset(0f, 1f),
+            blurRadius = 3f,
+        )
+    }
+}
+
+/**
+ * Browser controls draw their own clear glass instead of `toolBoxClearGlass`:
+ * the browser process has no page backdrop (`LocalToolBoxButtonBackdrop`
+ * is null), so there is nothing to refract or blur. Plain tint, rim and a soft shadow over the live
+ * page avoid an empty backdrop draw (and any black fallback), and work even without hardware layers.
+ */
+@Composable
+internal fun Modifier.browserChromeGlass(
+    shape: Shape,
+    tint: Color = browserChromeTint(),
+    edge: Color = browserControlEdge(),
+): Modifier {
+    val materials = ToolBoxThemeTokens.materials
+    val glass = if (materials.realBlurEnabled && materials.shadowsEnabled) {
+        Modifier.shadow(
+            elevation = 8.dp,
+            shape = shape,
+            clip = false,
+            ambientColor = Color.Black.copy(alpha = 0.22f),
+            spotColor = Color.Black.copy(alpha = 0.30f),
+        )
+    } else {
+        Modifier
+    }
+    return glass.clip(shape).background(tint, shape).border(1.dp, edge, shape)
+}
+
+/** Glyph with a one-pixel opposite-tone shadow, matching the address text on arbitrary pages. */
+@Composable
+internal fun BrowserChromeIcon(icon: ToolBoxIconKey, tint: Color, size: Dp) {
+    val shadow = browserChromeTextShadow()
+    Box(Modifier.size(size), contentAlignment = Alignment.Center) {
+        ToolBoxIcon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(size).graphicsLayer {
+                translationX = 1f
+                translationY = 2f
+            },
+            tint = shadow.color,
+        )
+        ToolBoxIcon(icon, contentDescription = null, modifier = Modifier.size(size), tint = tint)
+    }
+}
 
 /** Round glass close button placed beside the back button in [BrowserBottomBar]. */
 @Composable
@@ -82,11 +169,10 @@ private fun BrowserRefreshButton(
         contentAlignment = Alignment.Center,
     ) {
         Crossfade(loading, animationSpec = ToolBoxMotion.effects(), label = "browser load action") { stopping ->
-            ToolBoxIcon(
+            BrowserChromeIcon(
                 if (stopping) ToolBoxIconKey.Stop else ToolBoxIconKey.Refresh,
-                contentDescription = null,
-                modifier = Modifier.size(if (narrow) 18.dp else 20.dp),
                 tint = tint,
+                size = if (narrow) 18.dp else 20.dp,
             )
         }
     }
@@ -168,14 +254,14 @@ private fun BrowserAddressCapsule(
     val blocked = filters.blockedCount
     val hostColor = if (state.interaction.unresponsive) colors.danger else colors.textPrimary
     Row(
-        // Glass rim and soft shadow; the fill stays nearly opaque because the bar can't blur the
-        // live web page under it, and the address must stay readable over any page.
+        // Clear glass rim and soft shadow over the page; there is no backdrop to blur here, so
+        // the low-opacity glass tint lets the page show through under the text shadow and edge.
         modifier.fillMaxHeight()
             .testTag("browser_address")
-            .toolBoxClearGlass(
+            .browserChromeGlass(
                 RoundedCornerShape(26.dp),
-                tint = ToolBoxThemeTokens.materials.overlayFallback.copy(alpha = 0.88f),
-                solidEdge = browserControlEdge(),
+                tint = browserChromeTint(),
+                edge = browserControlEdge(),
             )
             .padding(horizontal = if (narrow) 2.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -196,15 +282,14 @@ private fun BrowserAddressCapsule(
                     .semantics { contentDescription = if (blocked > 0) "屏蔽 $blocked" else "屏蔽" },
                 contentAlignment = Alignment.Center,
             ) {
-                ToolBoxIcon(
+                BrowserChromeIcon(
                     ToolBoxIconKey.Shield,
-                    contentDescription = null,
-                    modifier = Modifier.size(if (narrow) 18.dp else 20.dp),
                     tint = when {
                         !canInteract -> ToolBoxThemeTokens.disabledContent
                         filtering -> colors.primary
                         else -> colors.textSecondary
                     },
+                    size = if (narrow) 18.dp else 20.dp,
                 )
             }
             if (blocked > 0) {
@@ -237,12 +322,15 @@ private fun BrowserAddressCapsule(
         ) {
             // On narrow phones the lock gives its room to the domain; plain HTTP keeps its globe.
             if (unencrypted || !narrow) {
-                ToolBoxIcon(
-                    if (unencrypted) ToolBoxIconKey.Globe else ToolBoxIconKey.Lock,
-                    if (unencrypted) "HTTP 页面" else "HTTPS 页面",
-                    modifier = Modifier.size(14.dp),
-                    tint = colors.textSecondary,
-                )
+                Box(Modifier.size(14.dp).semantics {
+                    contentDescription = if (unencrypted) "HTTP 页面" else "HTTPS 页面"
+                }) {
+                    BrowserChromeIcon(
+                        if (unencrypted) ToolBoxIconKey.Globe else ToolBoxIconKey.Lock,
+                        tint = colors.textSecondary,
+                        size = 14.dp,
+                    )
+                }
                 Spacer(Modifier.width(4.dp))
             }
             // The domain shrinks to fit rather than being cut, down to a floor that ignores the system
@@ -252,6 +340,7 @@ private fun BrowserAddressCapsule(
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = hostColor,
+                shadow = browserChromeTextShadow(),
             )
             // Below a 0.67 font scale the 10dp floor would exceed the 15sp maximum, which StepBased rejects.
             val minHostSize = with(LocalDensity.current) { 10.dp.toSp() }.let { if (it.value > 15f) 15.sp else it }
@@ -306,15 +395,15 @@ internal fun BrowserGlassCircle(
     Box(
         modifier.size(size)
             .toolBoxGlassPress(interaction, enabled = enabled)
-            .toolBoxClearGlass(
+            .browserChromeGlass(
                 CircleShape,
-                tint = ToolBoxThemeTokens.materials.overlayFallback.copy(alpha = 0.88f),
-                solidEdge = browserControlEdge(),
+                tint = browserChromeTint(),
+                edge = browserControlEdge(),
             )
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        ToolBoxIcon(icon, contentDescription = null, modifier = Modifier.size(22.dp), tint = tint)
+        BrowserChromeIcon(icon, tint = tint, size = 22.dp)
     }
 }
