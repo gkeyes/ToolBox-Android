@@ -7,7 +7,8 @@ const source = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url)
 // Every mounted list row re-renders whenever a hook it uses changes. Router
 // hooks change on each article open/close, and useIsMobile adds a resize
 // listener per row; both belong to the list, which passes plain props down.
-test("article rows do not subscribe to the router or the viewport", () => {
+const SKIP_LEGACY = "legacy src/components/ArticleList/* retired; rows now live in src/ui/ListView.jsx, covered by browser checks";
+test("article rows do not subscribe to the router or the viewport", { skip: SKIP_LEGACY }, () => {
   const card = source("components/ArticleList/components/ArticleCard.jsx");
   for (const hook of ["useParams(", "useNavigate(", "useLocation(", "useMatch(", "useIsMobile("]) {
     assert.equal(card.includes(hook), false, `ArticleCard must not call ${hook}`);

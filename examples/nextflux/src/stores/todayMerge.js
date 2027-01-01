@@ -119,6 +119,12 @@ export async function runMerge(manual) {
       }
     } else if (aiInput.length >= 2) await checkpoint({});
     if (!live()) return;
+    // Several title pages can stream concurrently. A delayed preview should
+    // never replace a newer request or outlive its own stream.
+    const inFlight = new Map();
+    const showProgress = () => {
+      if (live() && inFlight.size) mergeProgress.set({ ...Array.from(inFlight.values()).at(-1) });
+    };
     const rawGroups = aiInput.length < 2 ? [] : await progressiveMerge(aiInput, {
       language, policy, signal: controller.signal, resume: resume?.stage, concurrency: 3,
       async saveStage(stage) {
@@ -128,7 +134,8 @@ export async function runMerge(manual) {
       stream: async (messages, { onChunk, phase, retry, size, previewTitle }) => {
         if (!live()) throw new DOMException("Cancelled", "AbortError");
         const progress = { request: ++batch, phase, retry, size, thought: 0, output: 0, title: "", started: performance.now() };
-        mergeProgress.set({ ...progress });
+        inFlight.set(progress.request, progress);
+        showProgress();
         let reqTick = null, reqDeadline = null;
         const stopReq = () => { clearTimeout(reqDeadline); clearTimeout(reqTick); reqTick = null; };
         controller.signal.addEventListener("abort", stopReq, { once: true });
@@ -150,7 +157,7 @@ export async function runMerge(manual) {
             reqTick = null;
             if (!live()) return;
             progress.title = previewTitle();
-            mergeProgress.set({ ...progress });
+            if (mergeProgress.get()?.request === progress.request) showProgress();
           }, 90);
         };
         resetIdle();
@@ -164,6 +171,8 @@ export async function runMerge(manual) {
           return reply;
         } finally {
           stopReq();
+          inFlight.delete(progress.request);
+          showProgress();
           controller.signal.removeEventListener("abort", stopReq);
         }
       },

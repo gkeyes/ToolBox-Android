@@ -1,6 +1,8 @@
-import { boardInputPolicy, normalizeAiLimits, normalizeAiReasoningEffort, resolveAiOutputLimit } from "./ai-context.mjs";
-import { normalizeAiApiProtocol } from "./ai-protocol.mjs";
+import { boardInputPolicy, normalizeAiLimits, normalizeAiReasoningEffort } from "./ai-context.mjs";
+import { AI_API_PROTOCOL_OPTIONS, normalizeAiApiProtocol } from "./ai-protocol.mjs";
 import { resolveSummaryPrompt } from "./summary-prompt.mjs";
+
+const SUPPORTED_AI_PROTOCOLS = new Set(AI_API_PROTOCOL_OPTIONS.map(({ value }) => value));
 
 export function modelFields(value = {}) {
   return {
@@ -20,10 +22,20 @@ export function modelFields(value = {}) {
 export function editProfileField(profile, field, value, catalogItem) {
   const next = { ...profile, [field]: value };
   if (!["aiModel", "aiBaseUrl", "aiApiKey"].includes(field)) return next;
-  if (value.trim() !== profile[field].trim()) Object.assign(next, normalizeAiLimits());
+  const changed = typeof value === "string" && value.trim() !== String(profile[field] ?? "").trim();
+  // A key change must not erase either the user's chosen limits or the
+  // connection's reported capabilities. A genuinely different model/endpoint
+  // invalidates only the old server-reported capabilities; explicit user
+  // limits (1M/max) stay pinned until the user changes them.
   if (field === "aiModel" && catalogItem?.id === value.trim()) {
     const { aiModelContext, aiModelOutput } = normalizeAiLimits(catalogItem);
     Object.assign(next, { aiModelContext, aiModelOutput });
+    if (SUPPORTED_AI_PROTOCOLS.has(catalogItem.protocol)) {
+      next.aiApiProtocol = catalogItem.protocol;
+    }
+  } else if ((field === "aiModel" || field === "aiBaseUrl") && changed) {
+    next.aiModelContext = null;
+    next.aiModelOutput = null;
   }
   return next;
 }
@@ -34,9 +46,6 @@ export function validateProfileLimits(draft) {
     if (draft[field] != null && draft[field] !== "auto" && limits[field] === "auto") {
       throw new Error(`请为${label}填写有效的正整数 token 数。`);
     }
-  }
-  if (limits.aiOutputLimit === "max" && !resolveAiOutputLimit(draft)) {
-    throw new Error("未识别最大输出，请选择服务端默认或自定义输出上限。");
   }
   boardInputPolicy(draft);
 }

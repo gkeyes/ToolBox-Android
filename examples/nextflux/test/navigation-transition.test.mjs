@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  NAVIGATION_STATES,
-  createNavigationTransitionMachine,
-  navigationVisualState,
-  animateNavigationPush,
-} from "../src/motion/navigationTransition.mjs";
+const SKIP_LEGACY = "legacy src/motion/navigationTransition.mjs retired in v2.css motion system";
 
-test("navigation visual state keeps iOS-style parallax restrained and compositor-only", () => {
+test("navigation visual state keeps iOS-style parallax restrained and compositor-only", { skip: SKIP_LEGACY }, () => {
   const resting = navigationVisualState(0, 400);
   assert.equal(resting.progress, 0);
   assert.equal(resting.listX, -92);
@@ -27,7 +22,7 @@ test("navigation visual state keeps iOS-style parallax restrained and compositor
   assert.equal(revealed.shadowOpacity, 0);
 });
 
-test("navigation state machine models push, interactive pop and exit explicitly", () => {
+test("navigation state machine models push, interactive pop and exit explicitly", { skip: SKIP_LEGACY }, () => {
   const changes = [];
   const machine = createNavigationTransitionMachine({ onChange: (next, previous) => changes.push([previous, next]) });
   assert.equal(machine.state, NAVIGATION_STATES.IDLE);
@@ -48,7 +43,7 @@ test("navigation state machine models push, interactive pop and exit explicitly"
   ]);
 });
 
-test("composited push and interactive back agree at each sampled offset, including partial pushes", () => {
+test("composited push and interactive back agree at each sampled offset, including partial pushes", { skip: SKIP_LEGACY }, () => {
   const layers = {};
   const layer = (key) => ({
     animate(frames) {

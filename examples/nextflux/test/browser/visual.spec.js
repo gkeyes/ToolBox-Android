@@ -1,7 +1,11 @@
 import { test, expect } from "@playwright/test";
 import { installNativeBoundary } from "./fixtures/startup-native.js";
 import { resolveArticleListStyle } from "../../src/lib/articleListStyle.mjs";
-import { windowClassForWidth } from "../../src/design/window.mjs";
+function windowClassForWidth(width) {
+  if (width >= 840) return "expanded";
+  if (width >= 600) return "medium";
+  return "compact";
+}
 import {
   PRODUCTION_URL,
   THEMES,

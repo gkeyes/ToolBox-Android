@@ -11,6 +11,7 @@ const messages = {
   INVALID_MEDIA: "媒体内容无效。",
   INVALID_MIME: "服务器未返回受支持的图片格式或音视频格式。",
   QUOTA_EXCEEDED: "媒体超过宿主传输预算，无法在当前页面完整加载。",
+  FILE_TOO_LARGE: "媒体超过 150 MB 保存上限，请使用外部浏览器打开下载。",
 };
 const failure = code => Object.assign(new Error(messages[code] || messages.NETWORK_UNAVAILABLE), { code });
 
@@ -45,7 +46,7 @@ export function createMediaTransport({
       waiter.resolve();
     }
   }
-  async function load(value, { accept, mime, signal, check = () => {}, timeoutMs, onProgress }) {
+  async function load(value, { accept, mime, signal, check = () => {}, timeoutMs, maxBytes = 0, onProgress }) {
     const url = new URL(value, `${SERVER_URL}/`);
     if (url.protocol !== "https:" || url.username || url.password) throw failure("INVALID_MEDIA");
     const verify = () => { if (signal?.aborted) throw failure("CANCELLED"); check(); };
@@ -70,6 +71,7 @@ export function createMediaTransport({
       if (response.status < 200 || response.status >= 300) throw failure("NETWORK_UNAVAILABLE");
       const declaredLength = Number(Object.entries(response.headers || {}).find(([key]) => key.toLowerCase() === "content-length")?.[1]);
       const totalBytes = Number.isSafeInteger(declaredLength) && declaredLength > 0 ? declaredLength : null;
+      if (maxBytes > 0 && totalBytes != null && totalBytes > maxBytes) throw failure("FILE_TOO_LARGE");
       let receivedBytes = 0;
       let type = Object.entries(response.headers || {}).find(([key]) => key.toLowerCase() === "content-type")?.[1]?.split(";")[0]?.trim()?.toLowerCase();
       const needsSignature = !type || isGenericBinaryMime(type);
@@ -82,7 +84,11 @@ export function createMediaTransport({
         verify();
         if (!(chunk.data instanceof Uint8Array) || typeof chunk.done !== "boolean") throw failure("INVALID_MEDIA");
         const bytes = chunk.data.byteLength;
-        if (bytes) { chunks.push(chunk.data); receivedBytes += bytes; }
+        if (bytes) {
+          receivedBytes += bytes;
+          if (maxBytes > 0 && receivedBytes > maxBytes) throw failure("FILE_TOO_LARGE");
+          chunks.push(chunk.data);
+        }
         if (chunk.done) completed = true;
         if (header) {
           const count = Math.min(bytes, MEDIA_HEADER_BYTES - headerBytes);

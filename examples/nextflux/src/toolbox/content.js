@@ -97,7 +97,7 @@ export function imageSourceCandidates(attributes = {}, baseUrl, pictureSources =
   add(safeImageSource(attributes.src, baseUrl));
   srcsets(attributes, ["srcset"]);
   const remote = candidates.filter((url) => !url.startsWith("data:"));
-  const embedded = candidates.filter((url) => url.startsWith("data:") && (!remote.length || !embeddedPlaceholder(url)));
+  const embedded = candidates.filter((url) => url.startsWith("data:") && !embeddedPlaceholder(url));
   // Preserve server cache/proxy admission. The server itself handles cache
   // misses; direct origins are alternatives after every server candidate.
   const archived = (url) => url.startsWith(`${SERVER_BASE}proxy/`) || url.startsWith(`${SERVER_BASE}media/v1/`);

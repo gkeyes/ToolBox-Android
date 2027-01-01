@@ -4,7 +4,8 @@ import { smallImage, smallSource } from "../reading/inlineImage.mjs";
 
 // 2: the cover skips tracking pixels, icons and other tiny images.
 // 3: those rules look at whole folder and file names and every source.
-export const ARTICLE_METADATA_VERSION = 3;
+// 4: exclude SVG/icon enclosures and tiny enclosure/body sources.
+export const ARTICLE_METADATA_VERSION = 4;
 export const currentArticleMetadata = (row) => row?.metadataVersion === ARTICLE_METADATA_VERSION && Array.isArray(row.coverSources);
 
 // Keep the list's cleanTitle/extractTextFromHtml semantics without creating DOM nodes.
@@ -96,11 +97,12 @@ export function deriveArticleMetadata(article) {
   const { text: titleText } = parseMetadata(article?.title, Infinity);
   const content = article?.content;
   const enclosure = content && Array.isArray(article?.enclosures)
-    ? article.enclosures.find((item) => typeof item?.mime_type === "string" && item.mime_type.startsWith("image/"))
+    ? article.enclosures.find((item) => typeof item?.mime_type === "string" && /^image\/(?!svg\+xml|x-icon|vnd\.microsoft\.icon)/i.test(item.mime_type))
     : null;
   const { text: previewText, imageSources } = parseMetadata(content, PREVIEW_LENGTH, true, article?.url);
+  const candidates = [enclosure?.url, ...imageSources].filter((source) => typeof source === "string" && source && !smallSource(source));
   const coverSources = content ? imageSourceCandidates({
-    "data-image-candidates": JSON.stringify([enclosure?.url, ...imageSources].filter(Boolean)),
+    "data-image-candidates": JSON.stringify(candidates),
   }, article?.url) : [];
 
   return {

@@ -102,16 +102,13 @@ export async function readGroups({ items, request }, stream, signal, review, ret
   check(signal);
   let text = "";
   const n = items.length;
-  // Guard against garbage, not a model token limit: each ordinal at most once,
-  // delimiters and an optional uncertainty marker per pair, plus whitespace.
-  const maxChars = 68 + 2 * n * (String(n).length + 3);
   const preview = livePreview(items);
   const ids = items.map(item => item.id);
   const result = await stream(request, { signal, review, retry, phase, size: n, ids,
     previewOutput: preview.previewOutput, previewTitle: preview.previewTitle,
     onChunk(chunk) {
       check(signal);
-      if (typeof chunk !== "string" || text.length + chunk.length > maxChars) throw new MergeError("分组输出过长或格式异常，请更换模型。");
+      if (typeof chunk !== "string") throw new MergeError("分组输出格式异常，请更换模型。");
       text += chunk;
       preview.add(chunk);
     },

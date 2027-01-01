@@ -4,6 +4,7 @@ import minifluxAPI from "../api/miniflux.js";
 import {
   getLastSyncTime, prepareArticleSync, stageArticleSync, prepareArticleSyncCommit, commitArticleSync,
   abortArticleSync, invalidateArticleReads, addCategory, updateCategory,
+  deleteCategory as removeStoredCategory,
   deleteFeedWithArticles, getFeedIcon, setFeedIcon, addFeeds,
 } from "../db/storage.js";
 import { settingsState } from "./settingsStore.js";
@@ -169,6 +170,35 @@ export function renameCachedCategory(categoryId, title) {
     const { categories } = await import("./feedsStore.js");
     check(false);
     categories.set(categories.get().map((value) => value.id === Number(categoryId) ? { ...value, title } : value));
+  });
+}
+
+// Server-side category deletion cascades to its feeds and entries; purge the
+// same feeds from the local cache and counts so nothing stale remains.
+export function removeCachedCategory(categoryId) {
+  return runAccountScopeOperation(async (check) => {
+    const id = Number(categoryId);
+    await minifluxAPI.deleteCategory(categoryId);
+    check(false);
+    const { feeds, categories, unreadCounts, starredCounts } = await import("./feedsStore.js");
+    check(false);
+    const doomed = feeds.get().filter((feed) => Number(feed.categoryId ?? feed.category_id) === id);
+    for (const feed of doomed) {
+      await deleteFeedWithArticles(feed.id).catch(() => {});
+      check(false);
+    }
+    await removeStoredCategory(id);
+    check(false);
+    feeds.set(feeds.get().filter((feed) => !doomed.some((doomedFeed) => doomedFeed.id === feed.id)));
+    categories.set(categories.get().filter((category) => Number(category.id) !== id));
+    const unread = { ...unreadCounts.get() };
+    const starred = { ...starredCounts.get() };
+    for (const feed of doomed) {
+      delete unread[feed.id];
+      delete starred[feed.id];
+    }
+    unreadCounts.set(unread);
+    starredCounts.set(starred);
   });
 }
 

@@ -22,6 +22,27 @@ test("speech splitter hard-splits oversized sentences", () => {
   assert.ok(chunks.every((item) => item.length <= 160));
 });
 
+test("speech splitter preserves UTF-16 surrogate pairs, numeric commas, closing quotes, and decimals", () => {
+  const emojiText = "a".repeat(119) + "🌊" + "b".repeat(100);
+  const emojiChunks = splitSpeechText(emojiText, { targetChars: 120, maxChars: 120 });
+  assert.ok(emojiChunks.length >= 2);
+  assert.ok(emojiChunks.every((chunk) => chunk.length <= 120 && chunk.isWellFormed()));
+  assert.equal(emojiChunks.join(""), emojiText);
+
+  const numeric = "x".repeat(90) + "1,234,567" + "y".repeat(60);
+  const numChunks = splitSpeechText(numeric, { targetChars: 120, maxChars: 120 });
+  assert.ok(numChunks.some((chunk) => chunk.includes("1,234,567")), `numeric comma split: ${JSON.stringify(numChunks)}`);
+
+  const quoted = "他说：“太好了！”然后继续往前走。".repeat(8);
+  const quoteChunks = splitSpeechText(quoted, { targetChars: 120, maxChars: 140 });
+  assert.ok(quoteChunks.every((chunk) => !/^[”’」』）)\]]/.test(chunk)), `orphan closing quote: ${JSON.stringify(quoteChunks)}`);
+
+  const s1 = "Read v2.3.6 at 3.5x speed today with clean layout and crisp typography rules.";
+  const s2 = "Second sentence confirms decimals stay intact across paragraph boundaries.";
+  const enChunks = splitSpeechText(`${s1} ${s2}`, { targetChars: 120, maxChars: 120 });
+  assert.deepEqual(enChunks, [s1, s2]);
+});
+
 test("MiniMax speech endpoints only accept official AI hosts for key reuse", () => {
   assert.equal(isOfficialMiniMaxBase("https://api.minimax.io/v1"), true);
   assert.equal(isOfficialMiniMaxBase("https://api.minimaxi.com/v1"), true);

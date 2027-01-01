@@ -1,12 +1,19 @@
 import { persistentAtom } from "@nanostores/persistent";
 import { atom, computed } from "nanostores";
 import { deferPreferenceWrites, flushPreferences, persistAiProfiles, TODAY_MERGE_CHARS } from "../toolbox/preferences.js";
-import { hostPerformanceMode, hostPerformanceTier } from "../toolbox/foreground.js";
+import { batteryPerformanceTier, hostPerformanceMode, hostPerformanceTier } from "../toolbox/foreground.js";
 import { DEFAULT_RECENT_CACHE_LIMIT, normalizeRecentCacheLimit } from "../toolbox/recent-cache.mjs";
 import { normalizeAiApiProtocol } from "../toolbox/ai-protocol.mjs";
 import { normalizeAiLimits, normalizeAiReasoningEffort } from "../toolbox/ai-context.mjs";
 import { projectAiProfiles, profilesFromSettings } from "../toolbox/ai-profiles.mjs";
 import { DEFAULT_SUMMARY_PROMPT } from "../toolbox/summary-prompt.mjs";
+import {
+  GESTURE_DEFAULTS,
+  normalizeGestureAdaptive,
+  normalizeGestureEdgeZone,
+  normalizeGestureSensitivity,
+} from "../toolbox/gesture-tuning.mjs";
+import { normalizeGestureStats } from "../toolbox/gesture-adaptive.mjs";
 
 export const SIDEBAR_WIDTH_MIN = 12;
 export const SIDEBAR_WIDTH_MAX = 24;
@@ -23,6 +30,9 @@ const defaultValue = {
   fontSize: 16,
   maxWidth: 65, // 单位为ch
   alignJustify: false,
+  cjkSpacing: true, // 中英文与数字混排微距（text-autospace + text-spacing-trim）
+  paragraphIndent: false, // 可选段首缩进 2em（仅作用于普通叙述段）
+  dimImagesInDark: false, // 深色模式轻度柔和正文图片亮度与饱和度
   rememberReading: true,
   fontFamily: "system-ui",
   titleFontSize: 1.6, // 标题相对于正文大小的倍数
@@ -33,6 +43,11 @@ const defaultValue = {
   sortDirection: "desc", // asc, desc
   sortField: "published_at", // published_at, created_at
   showHiddenFeeds: false,
+  feedAutoFullText: {}, // per-feed 进入自动全文开关: { [feedId]: true }
+  gestureSensitivity: GESTURE_DEFAULTS.gestureSensitivity,
+  gestureEdgeZone: GESTURE_DEFAULTS.gestureEdgeZone,
+  gestureAdaptive: GESTURE_DEFAULTS.gestureAdaptive,
+  gestureStats: {}, // 本地学习样本: { [surface]: [{ ratio, velocity }] }
   hideDuplicateArticles: true, // 标题完全相同或原文链接相同的文章只显示第一条
   duplicateMatch: "either", // 查重方式：either 标题或链接任一相同，title 只看标题，url 只看原文链接
   markAsReadOnScroll: false,
@@ -96,6 +111,23 @@ export function sidebarWidthRem(value) {
   return Math.min(SIDEBAR_WIDTH_MAX, Math.max(SIDEBAR_WIDTH_MIN, value));
 }
 
+// Only explicit `true` entries survive; anything else (damaged storage, a
+// feed the user switched off, foreign shapes) reads as off.
+export function normalizeFeedAutoFullText(value) {
+  const map = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [key, enabled] of Object.entries(value)) {
+      if (key && enabled === true) map[key] = true;
+    }
+  }
+  return map;
+}
+
+export function feedAutoFullTextEnabled(settings, feedId) {
+  if (feedId == null) return false;
+  return normalizeFeedAutoFullText(settings?.feedAutoFullText)[String(feedId)] === true;
+}
+
 // A damaged stored value must not stop the app from starting: fall back to the
 // defaults for anything that is not a plain JSON object.
 export function decodeSettings(str) {
@@ -115,6 +147,9 @@ export function decodeSettings(str) {
     aiReasoningEffort: normalizeAiReasoningEffort(storedValue.aiReasoningEffort),
     ...normalizeAiLimits(storedValue),
     rememberReading: storedValue.rememberReading !== false,
+    cjkSpacing: storedValue.cjkSpacing !== false,
+    paragraphIndent: storedValue.paragraphIndent === true,
+    dimImagesInDark: storedValue.dimImagesInDark === true,
     performanceTier: normalizePerformanceTier(storedValue.performanceTier, storedValue.performanceMode === true),
     performanceMode: (() => {
       const tier = normalizePerformanceTier(storedValue.performanceTier, storedValue.performanceMode === true);
@@ -124,6 +159,11 @@ export function decodeSettings(str) {
     aiBackground: storedValue.aiBackground === true,
     aiCompletionAlerts: storedValue.aiCompletionAlerts === true,
     autoTodayMerge: storedValue.autoTodayMerge === true && autoTodayMergeChars === TODAY_MERGE_CHARS,
+    feedAutoFullText: normalizeFeedAutoFullText(storedValue.feedAutoFullText),
+    gestureSensitivity: normalizeGestureSensitivity(storedValue.gestureSensitivity),
+    gestureEdgeZone: normalizeGestureEdgeZone(storedValue.gestureEdgeZone),
+    gestureAdaptive: normalizeGestureAdaptive(storedValue.gestureAdaptive),
+    gestureStats: normalizeGestureStats(storedValue.gestureStats),
   };
 }
 
@@ -136,6 +176,9 @@ export const settingsState = persistentAtom("settings", defaultValue, {
         if ((key === "listWidthScale" || key === "sidebarWidth") && value[key] === defaultValue[key]) return acc;
         if (key === "summaryFontSize" && value[key] === defaultValue.summaryFontSize) return acc;
         if (key === "rememberReading" && value[key] === true) return acc;
+        if (key === "cjkSpacing" && value[key] === true) return acc;
+        if (key === "paragraphIndent" && value[key] !== true) return acc;
+        if (key === "dimImagesInDark" && value[key] !== true) return acc;
         if (key === "performanceTier" && value[key] === "follow") return acc;
         if (key === "performanceMode") {
           const lowPower = value.performanceTier === "light" || value.performanceTier === "extreme"
@@ -145,6 +188,16 @@ export const settingsState = persistentAtom("settings", defaultValue, {
           return acc;
         }
         if ((key === "aiBackground" || key === "aiCompletionAlerts") && value[key] !== true) return acc;
+        if (key === "feedAutoFullText" && !Object.keys(normalizeFeedAutoFullText(value[key])).length) return acc;
+        if (key === "gestureSensitivity" && value[key] === GESTURE_DEFAULTS.gestureSensitivity) return acc;
+        if (key === "gestureEdgeZone" && value[key] === GESTURE_DEFAULTS.gestureEdgeZone) return acc;
+        if (key === "gestureAdaptive" && value[key] !== false) return acc;
+        if (key === "gestureStats") {
+          const stats = normalizeGestureStats(value[key]);
+          if (!Object.values(stats).some((list) => list.length)) return acc;
+          acc[key] = stats;
+          return acc;
+        }
         if (key === "autoTodayMerge") {
           if (value[key] !== true) return acc;
           acc.autoTodayMergeChars = TODAY_MERGE_CHARS;
@@ -174,6 +227,9 @@ export const updateSettings = (settingsChanges, { immediate = true } = {}) => {
   apply();
   return flushPreferences();
 };
+
+export const updateGestureStats = (stats) =>
+  updateSettings({ gestureStats: normalizeGestureStats(stats) }, { immediate: false });
 
 // A global lock spans settings-page remounts, and a compare-before-write
 // rejects drafts constructed against a superseded profile collection.
@@ -205,6 +261,9 @@ export const resetSettings = () => {
     "fontSize",
     "maxWidth",
     "alignJustify",
+    "cjkSpacing",
+    "paragraphIndent",
+    "dimImagesInDark",
     "fontFamily",
     "titleFontSize",
     "titleAlignType",
@@ -226,16 +285,18 @@ export const resetSettings = () => {
 
 // Effective performance tier: local explicit choice overrides host; "follow" tracks ToolBox host.
 export const effectivePerformanceTier = computed(
-  [settingsState, hostPerformanceTier, hostPerformanceMode],
-  (settings, hostTier, hostMode) => {
+  [settingsState, hostPerformanceTier, hostPerformanceMode, batteryPerformanceTier],
+  (settings, hostTier, hostMode, batteryTier) => {
     const localTier = settings.performanceTier;
     if (localTier && localTier !== "follow" && RESOLVED_PERFORMANCE_TIERS.includes(localTier)) {
       return localTier;
     }
     if (settings.performanceMode === true) return "light";
-    if (RESOLVED_PERFORMANCE_TIERS.includes(hostTier) && hostTier !== "full") return hostTier;
-    if (hostMode) return "light";
-    return "full";
+    const host = RESOLVED_PERFORMANCE_TIERS.includes(hostTier) && hostTier !== "full"
+      ? hostTier
+      : (hostMode ? "light" : "full");
+    const rank = { full: 0, frosted: 1, light: 2, extreme: 3 };
+    return (rank[batteryTier] ?? 0) > (rank[host] ?? 0) ? batteryTier : host;
   },
 );
 

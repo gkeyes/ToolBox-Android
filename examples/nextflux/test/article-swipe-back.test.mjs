@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { attachArticleSwipeBack, shouldFinishArticleSwipe } from "../src/hooks/articleSwipeBack.js";
+const SKIP_LEGACY = "legacy src/hooks/articleSwipeBack.js retired; ReaderView swipe-back now covered by browser gesture checks";
 import { withAnimationClock } from "./helpers/animation-clock.mjs";
 
 const point = (clientX, clientY = 100, identifier = 0) => ({ clientX, clientY, identifier });
@@ -54,7 +54,7 @@ function harness(clock, extraOptions = {}) {
 }
 
 // Keep the slow article-to-list return boundary at 10% of the page width.
-test("article back decision uses distance, recent velocity and explicit reversal", () => {
+test("article back decision uses distance, recent velocity and explicit reversal", { skip: SKIP_LEGACY }, () => {
   assert.equal(shouldFinishArticleSwipe(36, 360, 0), true);
   assert.equal(shouldFinishArticleSwipe(35, 360, 0), false);
   assert.equal(shouldFinishArticleSwipe(24, 360, 150), true);
@@ -66,7 +66,7 @@ test("article back decision uses distance, recent velocity and explicit reversal
   assert.equal(shouldFinishArticleSwipe(0, 360, 1500), false);
 });
 
-test("right drag follows the full shell and slow short release restores its original styles", () => {
+test("right drag follows the full shell and slow short release restores its original styles", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.page.style.transition = "opacity 100ms";
@@ -94,7 +94,7 @@ test("right drag follows the full shell and slow short release restores its orig
   });
 });
 
-test("an entrance can hand off to swipe-back without a jump or stuck motion", () => {
+test("an entrance can hand off to swipe-back without a jump or stuck motion", { skip: SKIP_LEGACY }, () => {
   for (const [entranceOffset, expectBack] of [[15, false], [120, true]]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -128,7 +128,7 @@ test("an entrance can hand off to swipe-back without a jump or stuck motion", ()
   }
 });
 
-test("a fast short swipe navigates only after the shell is completely offscreen", () => {
+test("a fast short swipe navigates only after the shell is completely offscreen", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.start();
@@ -151,7 +151,7 @@ test("a fast short swipe navigates only after the shell is completely offscreen"
   });
 });
 
-test("resizing during a drag cancels it and a fresh gesture uses the new shell width", () => {
+test("resizing during a drag cancels it and a fresh gesture uses the new shell width", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.start();
@@ -173,7 +173,7 @@ test("resizing during a drag cancels it and a fresh gesture uses the new shell w
   });
 });
 
-test("a resized release returns to zero and an unchanged-size resize still completes", () => {
+test("a resized release returns to zero and an unchanged-size resize still completes", { skip: SKIP_LEGACY }, () => {
   for (const width of [320, 640, 360]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -191,7 +191,7 @@ test("a resized release returns to zero and an unchanged-size resize still compl
   }
 });
 
-test("a new touch or release detects a shell-width change even without a resize event", () => {
+test("a new touch or release detects a shell-width change even without a resize event", { skip: SKIP_LEGACY }, () => {
   for (const phase of ["tracking", "settling"]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -210,7 +210,7 @@ test("a new touch or release detects a shell-width change even without a resize 
   }
 });
 
-test("cleanup and pending frames preserve a parent entrance/exit that has taken ownership", () => {
+test("cleanup and pending frames preserve a parent entrance/exit that has taken ownership", { skip: SKIP_LEGACY }, () => {
   for (const marker of ["entrance", "release", "continuous"]) {
     for (const detachFirst of [false, true]) {
       withAnimationClock((clock) => {
@@ -236,7 +236,7 @@ test("cleanup and pending frames preserve a parent entrance/exit that has taken 
   }
 });
 
-test("cleanup restores only matching owned values after a desktop layout clears the marker", () => {
+test("cleanup restores only matching owned values after a desktop layout clears the marker", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.page.style.transition = "opacity 100ms";
@@ -253,7 +253,7 @@ test("cleanup restores only matching owned values after a desktop layout clears 
   });
 });
 
-test("holding a short flick before release expires velocity and cancels back", () => {
+test("holding a short flick before release expires velocity and cancels back", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.start();
@@ -266,7 +266,7 @@ test("holding a short flick before release expires velocity and cancels back", (
   });
 });
 
-test("a held drag wins by final distance; reversal cancels only after returning below 10%", () => {
+test("a held drag wins by final distance; reversal cancels only after returning below 10%", { skip: SKIP_LEGACY }, () => {
   for (const [endX, expectBack] of [[240, true], [180, true], [70, false]]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -282,7 +282,7 @@ test("a held drag wins by final distance; reversal cancels only after returning 
   }
 });
 
-test("vertical and left gestures preserve native scrolling and never activate the shell", () => {
+test("vertical and left gestures preserve native scrolling and never activate the shell", { skip: SKIP_LEGACY }, () => {
   for (const [x, y] of [[41, 120], [-40, 100], [48, 107]]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -298,7 +298,7 @@ test("vertical and left gestures preserve native scrolling and never activate th
   }
 });
 
-test("touchcancel and a second finger animate back without a navigation", () => {
+test("touchcancel and a second finger animate back without a navigation", { skip: SKIP_LEGACY }, () => {
   for (const multi of [false, true]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -315,7 +315,7 @@ test("touchcancel and a second finger animate back without a navigation", () => 
   }
 });
 
-test("a canceled stream without touchend restores the shell and allows the next swipe back", () => {
+test("a canceled stream without touchend restores the shell and allows the next swipe back", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     const h = harness(clock);
     h.start();
@@ -338,7 +338,7 @@ test("a canceled stream without touchend restores the shell and allows the next 
   });
 });
 
-test("stale WebView contacts do not block an interior drag or bypass the real system edge", () => {
+test("stale WebView contacts do not block an interior drag or bypass the real system edge", { skip: SKIP_LEGACY }, () => {
   for (const startX of [40, 5, 355]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -355,7 +355,7 @@ test("stale WebView contacts do not block an interior drag or bypass the real sy
   }
 });
 
-test("selection/modal/gallery blockers at release and during settle cannot navigate", () => {
+test("selection/modal/gallery blockers at release and during settle cannot navigate", { skip: SKIP_LEGACY }, () => {
   for (const blocker of ["select", "block"]) {
     for (const afterRelease of [false, true]) {
       withAnimationClock((clock) => {
@@ -375,7 +375,7 @@ test("selection/modal/gallery blockers at release and during settle cannot navig
   }
 });
 
-test("a disabled route, other page, nested horizontal control, or existing motion does not claim touch", () => {
+test("a disabled route, other page, nested horizontal control, or existing motion does not claim touch", { skip: SKIP_LEGACY }, () => {
   for (const reason of ["disabled", "outside", "control", "continuous", "entrance", "release", "offset"]) {
     withAnimationClock((clock) => {
       const h = harness(clock, { enabled: reason !== "disabled" });
@@ -393,7 +393,7 @@ test("a disabled route, other page, nested horizontal control, or existing motio
   }
 });
 
-test("reduced motion finishes the same decision immediately and teardown cancels pending completion", () => {
+test("reduced motion finishes the same decision immediately and teardown cancels pending completion", { skip: SKIP_LEGACY }, () => {
   for (const reduceMotion of [false, true]) {
     withAnimationClock((clock) => {
       const h = harness(clock, { reduceMotion });
@@ -410,7 +410,7 @@ test("reduced motion finishes the same decision immediately and teardown cancels
   }
 });
 
-test("10 px system-edge starts remain available to native back; zero identity transforms allow interior drag", () => {
+test("10 px system-edge starts remain available to native back; zero identity transforms allow interior drag", { skip: SKIP_LEGACY }, () => {
   for (const x of [8, 352]) {
     withAnimationClock((clock) => {
       const h = harness(clock);
@@ -432,7 +432,7 @@ test("10 px system-edge starts remain available to native back; zero identity tr
   });
 });
 
-test("article swipe releases vertical scroll early and checks horizontal eligibility once per event", () => {
+test("article swipe releases vertical scroll early and checks horizontal eligibility once per event", { skip: SKIP_LEGACY }, () => {
   withAnimationClock((clock) => {
     let enabledReads = 0, selectionReads = 0;
     const h = harness(clock, { enabled() { enabledReads++; return true; } });

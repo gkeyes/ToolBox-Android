@@ -6,7 +6,7 @@ import { createMediaTransport } from "./mediaTransport.js";
 import { imageDimensions } from "./imageDimensions.js";
 
 const RASTER_MIME = /^image\//i;
-const transport = createMediaTransport();
+const transport = createMediaTransport({ maxConcurrent: 4 });
 const downloadTransport = createMediaTransport({ maxConcurrent: 1 });
 const images = createImageCache({
   foreground: runtimeForeground,
@@ -80,7 +80,7 @@ let visibilityObserver = null;
 function observeVisibility(element, onChange) {
   visibilityObserver ??= new IntersectionObserver((entries) => {
     for (const entry of entries) visibilityListeners.get(entry.target)?.(entry.isIntersecting);
-  }, { rootMargin: "400px" });
+  }, { rootMargin: "800px" });
   visibilityListeners.set(element, onChange);
   visibilityObserver.observe(element);
   return () => {
@@ -112,23 +112,28 @@ export function acquireImage(value, allowLocal = false) {
   return images.acquire(approved.url);
 }
 
-export function useSafeImage(src, allowLocal = false, keepAlive = false) {
+export function useSafeImage(src, allowLocal = false, keepAlive = false, eager = false) {
   // Compare the candidate identities, rather than the array allocated by a
   // portal render. The cache still shares each actual URL across all viewers.
   const sourceKey = JSON.stringify([...new Set((Array.isArray(src) ? src : [src]).filter((value) => typeof value === "string" && value))].slice(0, 32));
   const containerRef = useRef(null);
   const leaseRef = useRef(null);
   const decodeErrorRef = useRef(null);
-  const [visible, setVisible] = useState(false);
+  const [visible, setVisible] = useState(eager);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState({ key: null, source: null, url: null, error: null });
+  // Article images load eagerly; list thumbnails still activate only near the viewport.
   // Opening a gallery retains mounted images, without fetching unseen images.
-  const active = visible || (keepAlive && leaseRef.current?.key === sourceKey);
+  const active = eager || visible || (keepAlive && leaseRef.current?.key === sourceKey);
   useEffect(() => {
+    if (eager) {
+      setVisible(true);
+      return undefined;
+    }
     const element = containerRef.current;
-    if (!element || typeof IntersectionObserver === "undefined") { setVisible(true); return; }
+    if (!element || typeof IntersectionObserver === "undefined") { setVisible(true); return undefined; }
     return observeVisibility(element, setVisible);
-  }, []);
+  }, [eager]);
   useEffect(() => {
     const sources = JSON.parse(sourceKey);
     if (!active || !sources.length) return;
@@ -195,12 +200,21 @@ export function useSafeImage(src, allowLocal = false, keepAlive = false) {
 }
 
 const activeMedia = new Set();
+const mediaClearListeners = new Set();
 let mediaEpoch = 0;
+
+export function onMediaCacheCleared(listener) {
+  mediaClearListeners.add(listener);
+  return () => mediaClearListeners.delete(listener);
+}
 
 export function clearMediaCache() {
   imageDimensions.clear();
   images.clear();
   mediaEpoch += 1;
+  for (const listener of mediaClearListeners) {
+    try { listener(); } catch { /* listeners must not break teardown */ }
+  }
   for (const media of activeMedia) media.release();
 }
 
@@ -310,6 +324,8 @@ export async function loadProxyMedia(value, kind, { signal, onProgress } = {}) {
 // Save uses a separate, bounded stream so a long download never occupies the
 // image cache's slots. The response type is verified by the same media policy
 // as playback before any bytes reach the document picker.
+const MAX_DOWNLOAD_BYTES = 150 * 1024 * 1024;
+
 export async function downloadProxyMedia(value, kind, { signal, onProgress } = {}) {
   const approved = approvedImageSource(value);
   if (approved?.kind !== "proxy" || !["audio", "video"].includes(kind)) {
@@ -320,6 +336,7 @@ export async function downloadProxyMedia(value, kind, { signal, onProgress } = {
     mime: kind === "audio" ? /^audio\// : /^video\//,
     signal,
     timeoutMs: 120000,
+    maxBytes: MAX_DOWNLOAD_BYTES,
     onProgress,
   });
 }

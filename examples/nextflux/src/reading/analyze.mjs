@@ -12,22 +12,40 @@ const MEDIA_TAGS = new Set(["img", "iframe", "audio", "video"]);
 const WORD_BREAK_TAGS = new Set([...BLOCK_TAGS, "br", "hr", ...MEDIA_TAGS]);
 
 // Keep word boundaries across inline markup and decoded entity callbacks.
-function addWords(counter, text) {
-  for (const character of text) {
-    if (CHARACTER_SCRIPTS.test(character)) {
-      counter.count++;
-      counter.inWord = false;
-    } else if (WORD_CHAR.test(character)) {
-      if (!counter.inWord) counter.count++;
-      counter.inWord = true;
-    } else if (!COMBINING_MARK.test(character)) {
-      counter.inWord = false;
-    }
+const NON_ASCII_CLASS = new Map();
+function charClass(character) {
+  let kind = NON_ASCII_CLASS.get(character);
+  if (kind === undefined) {
+    kind = CHARACTER_SCRIPTS.test(character) ? 1 : WORD_CHAR.test(character) ? 2 : COMBINING_MARK.test(character) ? 3 : 0;
+    NON_ASCII_CLASS.set(character, kind);
   }
+  return kind;
+}
+function addWords(counter, text) {
+  let count = counter.count, inWord = counter.inWord;
+  for (const character of text) {
+    const code = character.codePointAt(0);
+    if (code < 0x80) {
+      if ((code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
+        if (!inWord) count++;
+        inWord = true;
+      } else inWord = false;
+      continue;
+    }
+    const kind = charClass(character);
+    if (kind === 1) { count++; inWord = false; }
+    else if (kind === 2) { if (!inWord) count++; inWord = true; }
+    else if (kind !== 3) inWord = false;
+  }
+  counter.count = count; counter.inWord = inWord;
 }
 
 const compact = (value) => String(value || "").replace(/\s+/g, " ").trim();
-const meaningfulBreaks = (value) => Math.max(0, String(value || "").split(/\r?\n/).map(v=>v.trim()).filter(Boolean).length - 1);
+const meaningfulBreaks = (value) => {
+  const text = String(value || "");
+  if (!text.includes("\n")) return 0;
+  return Math.max(0, text.split(/\r?\n/).map(v=>v.trim()).filter(Boolean).length - 1);
+};
 
 function joinNormalizedText(before, after) {
   return before + (before.endsWith(" ") && after.startsWith(" ") ? after.slice(1) : after);

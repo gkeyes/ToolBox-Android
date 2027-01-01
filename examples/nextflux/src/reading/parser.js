@@ -10,6 +10,10 @@ import { lazyYoutubeEmbed, youtubeEmbedSource } from "./embedded-video.mjs";
 const INPUT_CHUNK = 2048;
 const BATCH_NODES = 96;
 const BATCH_TEXT = 16 * 1024;
+const SMALL_SOURCE_BYTES = 16 * 1024;
+const SMALL_BATCH_NODES = 512;
+const SMALL_BATCH_TEXT = 64 * 1024;
+const SMALL_BATCH_MS = 24;
 const mediaUrl = (source, base) => safeContentUrl(source, /^\/(?:proxy\/|media\/v1\/)/.test(source || "") ? SERVER_BASE : base);
 const hasSentencePunctuation = (text) => /[。！？!?]|\.(?=\s|$|["'”’」』】）])/u.test(text);
 
@@ -28,7 +32,10 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
   const analysis = analyzeArticle(source, { countWords: true, title, telegram });
   const normalization = createNormalizationPlan(analysis);
   let offset = 0, nextId = 1, ended = false;
+  let linkDepth = 0;
+  const openParagraphs = [];
   const pending = [];
+  const smallSource = source.length <= SMALL_SOURCE_BYTES;
   const stack = [{ id: 0, tag: null, parentTag: null, blocked: false, depth: 0, layoutProtected: false, textLength: 0, linkTextLength: 0, textPreview: "", hasMedia: false, childElements: [], hasBlockChild: false }];
   let queuedText = 0;
   const emit = (operation) => { pending.push(operation); queuedText += operation.text?.length || 0; };
@@ -36,7 +43,7 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
   const emitDisplayText = (parent, text, preserveBreaks = false) => {
     // Older WebViews only recognize keycaps with VS16 before the enclosing mark.
     // This is a display stream; stored HTML, attributes and literal code stay raw.
-    const display = text.replace(/([0-9#*])\ufe0f?\u20e3\ufe0f?/gu, "$1\ufe0f\u20e3");
+    const display = text.includes("\u20e3") ? text.replace(/([0-9#*])\ufe0f?\u20e3\ufe0f?/gu, "$1\ufe0f\u20e3") : text;
     for (let index = 0; index < display.length; index += INPUT_CHUNK) {
       emit({ type: "text", parent, text: display.slice(index, index + INPUT_CHUNK), preserveBreaks });
     }
@@ -139,12 +146,14 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
       if (!ALLOWED_TAGS.has(tag)) return;
       entry.id = nextId++;
       entry.depth += 1;
+      if (tag === "a") { entry.countsLink = true; linkDepth += 1; }
+      if (tag === "p") openParagraphs.push(entry);
       const attrs = cleanAttributes(tag, attributes, baseUrl, entry.picture);
       entry.attrs = attrs;
       recordChild(parent, entry);
       if (tag === "img") {
         for (const ancestor of stack) ancestor.hasMedia = true;
-        const paragraph = stack.findLast((item) => item.tag === "p" && !item.blocked);
+        const paragraph = openParagraphs.at(-1) || null;
         if (paragraph) emit({ type: "blockify", id: paragraph.id });
         if (parent.tag === "a" && parent.attrs?.href) {
           if (!parent.linkWithImage) emit({ type: "blockify", id: parent.id });
@@ -166,7 +175,7 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
     ontext(text) {
       const parent = stack.at(-1);
       if (parent.blocked || !text) return;
-      const paragraph = stack.findLast((entry) => entry.tag === "p" && !entry.blocked);
+      const paragraph = openParagraphs.at(-1) || null;
       let displayText = text;
       if (paragraph) {
         displayText = normalizeParagraphLeadingText(displayText, {
@@ -174,19 +183,19 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
           protectedText: paragraph.layoutProtected,
         });
         if (displayText) paragraph.displayStarted = true;
-        if (!paragraph.layoutProtected && hasSentenceTerminal(displayText)) paragraph.hasSentenceTerminal = true;
+        if (!paragraph.layoutProtected && !paragraph.hasSentenceTerminal && hasSentenceTerminal(displayText)) paragraph.hasSentenceTerminal = true;
       }
       const normalized = displayText.replace(/\s+/g, " ").trim();
       if (normalized) {
-        const insideLink = stack.some((entry) => entry.tag === "a");
+        const insideLink = linkDepth > 0;
         for (let index = 1; index < stack.length; index += 1) {
           const entry = stack[index];
           if (entry.blocked) continue;
           entry.textLength += normalized.length;
           if (insideLink) entry.linkTextLength += normalized.length;
           if (entry.textPreview.length < 192) {
-            entry.textPreview = (entry.textPreview ? entry.textPreview + " " + normalized : normalized)
-              .replace(/\s+/g, " ").trim().slice(0, 192);
+            const joined = entry.textPreview ? `${entry.textPreview} ${normalized}` : normalized;
+            entry.textPreview = joined.length > 192 ? joined.slice(0, 192) : joined;
           }
         }
       }
@@ -196,7 +205,11 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
         const preserveBreaks = shouldPreserveTextBreaks(combined, parent.layoutProtected, normalization);
         // Hold at most three code units across entities and tokenizer chunks.
         // Flush at markup boundaries so differently styled text is not rewritten.
-        textTail = combined.match(/[0-9#*](?:\ufe0f\u20e3?|\u20e3\ufe0f?)?$/u)?.[0] || "";
+        const tailCode = combined.charCodeAt(combined.length - 1);
+        textTail = tailCode === 0x20e3 || tailCode === 0xfe0f || (tailCode >= 0x30 && tailCode <= 0x39) ||
+          tailCode === 0x23 || tailCode === 0x2a
+          ? combined.match(/[0-9#*](?:\ufe0f\u20e3?|\u20e3\ufe0f?)?$/u)?.[0] || ""
+          : "";
         textParent = parent.id;
         textPreserveBreaks = preserveBreaks;
         emitDisplayText(parent.id, combined.slice(0, combined.length - textTail.length), preserveBreaks);
@@ -211,6 +224,8 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
     onclosetag() {
       flushText();
       const entry = stack.pop();
+      if (openParagraphs.at(-1) === entry) openParagraphs.pop();
+      if (entry.countsLink) linkDepth -= 1;
       finishChildRecord(entry);
       semanticizeChildren(entry);
       if (entry.code && !entry.ownsCode && /^(p|div|h[1-6])$/.test(entry.tag) && !entry.blocked) appendCode(entry.code, "\n");
@@ -249,14 +264,17 @@ export function createReadingParser(html, baseUrl, title, { telegram = false } =
     normalization,
     next() {
       const start = performance.now();
-      while (!ended && pending.length < BATCH_NODES && queuedText < BATCH_TEXT && performance.now() - start < 8) {
+      const nodeLimit = smallSource ? SMALL_BATCH_NODES : BATCH_NODES;
+      const textLimit = smallSource ? SMALL_BATCH_TEXT : BATCH_TEXT;
+      const timeLimit = smallSource ? SMALL_BATCH_MS : 8;
+      while (!ended && pending.length < nodeLimit && queuedText < textLimit && performance.now() - start < timeLimit) {
         if (offset < source.length) {
-          const end = Math.min(source.length, offset + INPUT_CHUNK);
+          const end = smallSource ? source.length : Math.min(source.length, offset + INPUT_CHUNK);
           parser.write(source.slice(offset, end));
           offset = end;
         } else { parser.end(); ended = true; }
       }
-      const operations = pending.splice(0, BATCH_NODES);
+      const operations = pending.splice(0, nodeLimit);
       for (const operation of operations) queuedText -= operation.text?.length || 0;
       return { operations, done: ended && pending.length === 0 };
     },

@@ -43,7 +43,7 @@ test("rejects hallucinated, overlapping, repeated, hostile and truncated replies
   const rows = [901, 902, 903].map(row);
   for (const groups of [[[1, 901]], [[0, 1]], [["1", 2]], [[1]], [[1, 1]], [1, 2], [1, [2, 3]],
     [[1, 2], [2, 3]], [[1, 3], []], [[[1], 2]], [[1, 2, "title"]], { groups: [group(1, 2)] }, { groups: [] }, null,
-    "", "[[1,2]", "[[1,2]],[]", "[[1,2]] extra", "[[1e0,2]]", "[[1.00000000000000001,2]]", "[[1,2]]" + " ".repeat(1000)]) {
+    "", "[[1,2]", "[[1,2]],[]", "[[1,2]] extra", "[[1e0,2]]", "[[1.00000000000000001,2]]"]) {
     await assert.rejects(mergeToday(rows, { stream: reply(groups) }));
   }
   await assert.rejects(mergeToday(rows, { stream: reply("not JSON") }));
@@ -62,6 +62,17 @@ test("one JSON fence is accepted but error reasons distinguish truncation, inval
   await assert.rejects(run(block, 'content_filter'), /过滤/);
   await assert.rejects(run([[2, 4]]), /编号/);
   await assert.rejects(run([[1, 2], [2, 3]]), /重复分配/);
+});
+
+test("accepts 500 compact rows as legally indented JSON without a character-count rejection", async () => {
+  const rows = Array.from({ length: 500 }, (_, i) => row(i + 1));
+  const groups = Array.from({ length: 250 }, (_, i) => [i * 2 + 1, i * 2 + 2]);
+  const text = JSON.stringify(groups, null, 2);
+  assert.ok(text.length > 6000);
+  const result = await mergeToday(rows, { stream: reply(text) });
+  assert.equal(result.length, 250);
+  assert.deepEqual(result[0].members, [1, 2]);
+  assert.deepEqual(result[249].members, [499, 500]);
 });
 
 const large = boardInputPolicy({ aiContextWindow: "1000000" });

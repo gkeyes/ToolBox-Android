@@ -23,11 +23,15 @@ test("all four dictionaries include the Chinese resource keys", async () => {
 });
 
 test("summary reserves room for the prompt and title without splitting Unicode characters", () => {
-  for (const settings of [{}, { aiContextWindow: "32000" }]) {
+  // Default (unknown-context) budget is 256000 chars and fits this fixture
+  // whole, so no truncation marker is expected there; the 32K utf8 policy
+  // must truncate on a Unicode boundary and end with the marker.
+  for (const [settings, truncated] of [[{}, false], [{ aiContextWindow: "32000" }, true]]) {
     const policy = boardInputPolicy(settings);
     const messages = summaryMessages("提示词", "标题", "文🌊a".repeat(10000), settings);
     assert.ok(measureMessages(messages, policy) <= policy.budget);
-    assert.match(messages[1].content, /…$/);
+    if (truncated) assert.match(messages[1].content, /…$/);
+    else assert.ok(messages[1].content.endsWith("文🌊a"));
     assert.ok(messages[1].content.isWellFormed());
     assert.throws(() => summaryMessages("x".repeat(policy.budget), "", "text", settings));
   }

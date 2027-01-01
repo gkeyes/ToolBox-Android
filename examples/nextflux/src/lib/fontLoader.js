@@ -252,10 +252,15 @@ export async function loadFonts(families, text) {
   for (const family of new Set(families)) await loadFont(family, text);
 }
 export function preloadLikelyFont(family) { loadFont(family).catch(() => {}); }
+const fontFamilyValueCache = new Map();
 export function getFontFamilyValue(family) {
+  if (fontFamilyValueCache.has(family)) return fontFamilyValueCache.get(family);
   const category = Object.entries(FONT_CATEGORIES).find(([, item]) => item.fonts.some((font) => font.value === family))?.[0];
-  if (category) return `"${family}", ${category === "serif" ? "Georgia, serif" : category === "mono" ? "ui-monospace, monospace" : "system-ui, sans-serif"}`;
-  return SYSTEM_FONTS.some((font) => font.value === family) ? family : "system-ui";
+  const value = category
+    ? `"${family}", ${category === "serif" ? "Georgia, serif" : category === "mono" ? "ui-monospace, monospace" : "system-ui, sans-serif"}`
+    : SYSTEM_FONTS.some((font) => font.value === family) ? family : "system-ui";
+  fontFamilyValueCache.set(family, value);
+  return value;
 }
 export function getFontConfig(family) { return ALL_CUSTOM_FONTS[family] || null; }
 export default { loadFont, loadFonts, isFontLoaded, preloadLikelyFont, getFontFamilyValue, getFontConfig, FONT_CATEGORIES, SYSTEM_FONTS };

@@ -33,7 +33,7 @@ function config() {
     stream: (messages, options) => streamChat(messages, { ...options, configuration: s, sessionContext }),
     fingerprint: JSON.stringify(["board-v2", s.aiBaseUrl, s.aiModel, Boolean(s.showHiddenFeeds),
       s.hideDuplicateArticles !== false, s.duplicateMatch || "either",
-      ...(s.aiApiProtocol === "responses" ? ["responses"] : [])]) };
+      ...(s.aiApiProtocol && s.aiApiProtocol !== "chat-completions" ? [s.aiApiProtocol] : [])]) };
 }
 function reportError(error, key = accountKey()) {
   if (error?.name === "AbortError" || !key || accountKey() !== key) return;

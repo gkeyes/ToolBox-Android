@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completionBody, streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
+import { assertAiUrl, completionBody, streamChatCompletion, listAiModels } from "../src/toolbox/ai-network.js";
 import { mergeMeter } from "../src/toolbox/ai-usage.mjs";
 
 const encode = (value) => new TextEncoder().encode(value);
@@ -88,6 +88,16 @@ test("OpenCode chat requests omit sampling options that reasoning models may rej
       assert.equal(body.temperature, 0.3, "the caller's frozen input is not mutated");
     });
   }
+});
+
+test("OpenCode gateway paths other than /inference/ also omit rejected sampling options", async (t) => {
+  const f = fixture(t, { status: 200, bytes: successStream });
+  const messages = Object.freeze([Object.freeze({ role: "user", content: "合成输入" })]);
+  const body = Object.freeze({ model: "anthropic/claude-sonnet-4.5", messages, temperature: 0.3, top_p: 0.9, logprobs: true, top_logprobs: 2, reasoning_effort: "high", max_tokens: 2000 });
+  await f.run({ body, baseUrl: "https://opencode.ai/zen/v1" });
+  assert.equal(f.state.opens[0].url, "https://opencode.ai/zen/v1/chat/completions");
+  assert.deepEqual(JSON.parse(f.state.opens[0].body), { model: "anthropic/claude-sonnet-4.5", messages, max_tokens: 2000, stream: true });
+  assert.equal(body.temperature, 0.3, "the caller's frozen input is not mutated");
 });
 
 test("known unsupported parameters use only local messages and never become context retries", async (t) => {
@@ -650,7 +660,7 @@ test("OpenCode catalog uses the documented /v1/models URL, filters non-text mode
     await t.test(base, async t => {
       const f = fixture(t, { status: 200, value, chunkSize: 19 });
       assert.deepEqual(await listAiModels({ aiBaseUrl: base, aiApiKey: "synthetic-secret-key" }), [
-        { id: "anthropic-model", protocol: null },
+        { id: "anthropic-model", protocol: "messages" },
         { id: "deepseek-model", protocol: "chat-completions" },
         { id: "dual-model", protocol: null },
         { id: "responses-only", protocol: "responses" },
@@ -659,6 +669,61 @@ test("OpenCode catalog uses the documented /v1/models URL, filters non-text mode
       assert.equal(f.state.opens.length, 1);
       assert.equal(f.state.opens[0].url, expectedUrl);
       assert.equal(f.state.cancels.length, 1);
+    });
+  }
+});
+
+test("OpenCode Go reports Beam privacy requirements without masking specific HTTP errors", async t => {
+  const go = "https://opencode.ai/inference/go";
+  const model = "beam-contributor";
+  const cases = [
+    [400, go, model, "invalid_request_error", "MODEL_PRIVACY_REQUIREMENT"],
+    [403, go, model, "permission_denied", "MODEL_PRIVACY_REQUIREMENT"],
+    [400, "https://opencode.ai/inference", model, "invalid_request_error", "HTTP_ERROR"],
+    [400, "https://opencode.ai.example.test/inference/go", model, "invalid_request_error", "HTTP_ERROR"],
+    [400, go, "glm-5.4", "invalid_request_error", "HTTP_ERROR"],
+    [400, go, model, "MissingSessionID", "MISSING_PROVIDER_SESSION"],
+    [401, go, model, "invalid_api_key", "INVALID_API_KEY"],
+    [403, go, model, "EntitlementError", "SUBSCRIPTION_REQUIRED"],
+  ];
+  for (const [status, baseUrl, id, type, code] of cases) {
+    await t.test(`${status} ${baseUrl} ${id} ${type}`, async t => {
+      const response = fixture(t, {
+        status, value: { error: { type, message: "private-provider-message synthetic-secret-key" } },
+      });
+      await assert.rejects(response.run({
+        baseUrl,
+        body: { model: id, messages: [{ role: "user", content: "Reply only with OK." }] },
+      }), error => {
+        assert.equal(error.status, status);
+        assert.equal(error.code, code);
+        if (code === "MODEL_PRIVACY_REQUIREMENT") {
+          assert.match(error.message, /设置 → 隐私.*允许将请求数据用于训练/);
+        }
+        assert.doesNotMatch(error.message, /private-provider-message|synthetic-secret-key/);
+        return true;
+      });
+      assert.equal(response.state.opens.length, 1);
+    });
+  }
+});
+
+test("only official OpenCode Go catalogs can mark models with privacy requirements", async t => {
+  const value = { data: [
+    { id: "beam-contributor", recommended_api: "chat-completions", go: { training: true, limited_regions: true } },
+    { id: "glm-5.4", recommended_api: "chat-completions", go: { training: false, limited_regions: false } },
+  ] };
+  for (const [baseUrl, expected] of [
+    ["https://opencode.ai/inference/go/openai/v1", { trainingData: true, regionRestricted: true }],
+    ["https://opencode.ai/zen/go/v1", { trainingData: true, regionRestricted: true }],
+    ["https://opencode.ai.example.test/inference/go", {}],
+  ]) {
+    await t.test(baseUrl, async t => {
+      fixture(t, { status: 200, value });
+      assert.deepEqual(await listAiModels({ aiBaseUrl: baseUrl, aiApiKey: "synthetic-secret-key" }), [
+        { id: "beam-contributor", protocol: "chat-completions", ...expected },
+        { id: "glm-5.4", protocol: "chat-completions" },
+      ]);
     });
   }
 });
@@ -739,4 +804,87 @@ test("reasoning effort forwards reasoning_effort on Chat and reasoning.effort on
     body: completionBody({ aiModel: "gpt-6.2-sol", aiReasoningEffort: "auto" }, messages),
   });
   assert.equal(Object.hasOwn(JSON.parse(respAuto.state.opens[0].body), "reasoning"), false);
+});
+
+test("OpenCode catalog and provider roots route all supported text protocols", () => {
+  for (const root of ["/inference", "/inference/go"]) {
+    for (const suffix of ["", "/v1", "/openai/v1", "/anthropic/v1"]) {
+      const base = `https://opencode.ai${root}${suffix}/`;
+      assert.equal(assertAiUrl(base, "models"), `https://opencode.ai${root}/v1/models`);
+      assert.equal(assertAiUrl(base, "chat/completions"), `https://opencode.ai${root}/openai/v1/chat/completions`);
+      assert.equal(assertAiUrl(base, "responses"), `https://opencode.ai${root}/openai/v1/responses`);
+      assert.equal(assertAiUrl(base, "messages"), `https://opencode.ai${root}/anthropic/v1/messages`);
+    }
+  }
+  assert.equal(assertAiUrl("https://opencode.ai/zen/v1", "chat/completions"), "https://opencode.ai/zen/v1/chat/completions");
+  assert.equal(assertAiUrl("https://opencode.ai.example.test/inference/go", "messages"), "https://opencode.ai.example.test/inference/go/messages");
+});
+
+test("OpenCode routes Anthropic Messages models to /anthropic/v1/messages and flags unsupported Gemini models", async t => {
+  const sseBytes = (events) => new TextEncoder().encode(
+    events.map((e) => `event: ${e.type}\ndata: ${JSON.stringify(e)}\n\n`).join(""),
+  );
+  const f = fixture(t, {
+    status: 200,
+    bytes: sseBytes([
+      { type: "message_start", message: { usage: { input_tokens: 12 } } },
+      { type: "content_block_delta", index: 0, delta: { type: "thinking_delta", thinking: "Step 1" } },
+      { type: "content_block_delta", index: 1, delta: { type: "text_delta", text: "OK" } },
+      { type: "message_delta", delta: { stop_reason: "end_turn" }, usage: { output_tokens: 4 } },
+      { type: "message_stop" },
+    ]),
+  });
+  const res = await f.run({
+    protocol: "messages",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1",
+    body: completionBody({ aiModel: "claude-haiku-5-5", aiReasoningEffort: "high" }, [
+      { role: "system", content: "Be brief." },
+      { role: "user", content: "Reply OK." },
+    ]),
+  });
+  assert.deepEqual(res, { finishReason: "stop", totalTokens: 16 });
+  assert.equal(f.state.opens[0].url, "https://opencode.ai/inference/go/anthropic/v1/messages");
+  const reqBody = JSON.parse(f.state.opens[0].body);
+  assert.equal(reqBody.system, "Be brief.");
+  assert.deepEqual(reqBody.messages, [{ role: "user", content: "Reply OK." }]);
+  assert.equal(reqBody.max_tokens, 8192);
+  assert.equal(Object.hasOwn(reqBody, "temperature"), false);
+  assert.equal(Object.hasOwn(reqBody, "reasoning_effort"), false);
+  assert.equal(f.state.opens[0].headers["anthropic-version"], "2023-06-01");
+  assert.equal(f.state.opens[0].headers["x-api-key"], "synthetic-secret-key");
+  assert.deepEqual(f.state.thinking, ["Step 1"]);
+  assert.deepEqual(f.state.content, ["OK"]);
+
+  // Switching back to Chat Completions from an /anthropic/v1 base uses /openai/v1
+  const back = fixture(t, { status: 200, bytes: new TextEncoder().encode('data: {"choices":[{"delta":{"content":"Hi"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n') });
+  await back.run({
+    protocol: "chat-completions",
+    baseUrl: "https://opencode.ai/inference/go/anthropic/v1",
+    body: completionBody({ aiModel: "deepseek-v4.1-flash", aiReasoningEffort: "high" }, [{ role: "user", content: "Hi" }]),
+  });
+  assert.equal(back.state.opens[0].url, "https://opencode.ai/inference/go/openai/v1/chat/completions");
+  assert.equal(Object.hasOwn(JSON.parse(back.state.opens[0].body), "reasoning_effort"), false);
+
+  // Legacy /zen/ catalog normalization and Gemini unsupportedProtocol flagging
+  const cat = fixture(t, {
+    status: 200,
+    value: { data: [
+      { id: "gemini-4-argon", name: "Gemini 4 Argon", type: "chat", recommended_api: "interactions", api: { interactions: {}, "generate-content": {} } },
+      { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", type: "chat", recommended_api: "messages", api: { messages: {} } },
+    ] },
+  });
+  const list = await listAiModels({ aiBaseUrl: "https://opencode.ai/zen/go/openai/v1", aiApiKey: "synthetic-secret-key" });
+  assert.equal(cat.state.opens[0].url, "https://opencode.ai/zen/go/v1/models");
+  assert.deepEqual(list, [
+    { id: "claude-haiku-5-5", name: "Claude Haiku 5.5", protocol: "messages" },
+    { id: "gemini-4-argon", name: "Gemini 4 Argon", protocol: null, unsupportedProtocol: "interactions" },
+  ]);
+
+  // 400 endpoint mismatch surfaces PROTOCOL_MISMATCH
+  const mismatch = fixture(t, {
+    status: 400,
+    value: { error: { type: "invalid_request_error", message: "This model is not supported on this endpoint. Please use the responses endpoint." } },
+  });
+  await assert.rejects(mismatch.run({ protocol: "chat-completions", body: completionBody({ aiModel: "gpt-6-luna" }, [{ role: "user", content: "hi" }]) }),
+    (err) => err.code === "PROTOCOL_MISMATCH");
 });

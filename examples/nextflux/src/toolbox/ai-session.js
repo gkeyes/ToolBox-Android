@@ -24,7 +24,7 @@ export function createAiSessionContext(baseUrl) {
   let url;
   try { url = new URL(baseUrl); } catch { return undefined; }
   if (url.protocol !== "https:" || url.origin !== OPEN_CODE_ORIGIN) return undefined;
-  if (!url.pathname.startsWith("/inference/")) return undefined;
+  if (!/^\/(?:inference|zen)\//.test(url.pathname)) return undefined;
   return {
     origin: url.origin,
     headerName: OPEN_CODE_SESSION_HEADER,

@@ -112,10 +112,10 @@ test("unknown models do not inherit capacity from a loose name match or mismatch
   }
   for (const aiModel of [undefined, null, 128000, {}, "", "custom-model", "gpt-4.10", "gpt-4.1-turbo", "gpt-4.1-preview", "prefix-gpt-4.1", "gpt-4o-mini-search-preview", "gpt-4o-2024-08-06-extra", "other/gpt-4.1", "google/gpt-4.1", "openai/gemini-2.5-pro", "gemini-2.5-flash-preview-05-20", "gemini-2.5-flash-image", "gemini-2.5-pro:free", "google/gemini-2.5-pro/other", "gemini-3-pro"] ) {
     assert.equal(resolveAiContextWindow({ aiModel }), null, String(aiModel));
-    assert.deepEqual(boardInputPolicy({ aiModel }), { unit: "characters", budget: 24000 }, String(aiModel));
+    assert.deepEqual(boardInputPolicy({ aiModel }), { unit: "characters", budget: 256000 }, String(aiModel));
   }
-  assert.deepEqual(boardInputPolicy(), { unit: "characters", budget: 24000 });
-  assert.deepEqual(boardInputPolicy(null), { unit: "characters", budget: 24000 });
+  assert.deepEqual(boardInputPolicy(), { unit: "characters", budget: 256000 });
+  assert.deepEqual(boardInputPolicy(null), { unit: "characters", budget: 256000 });
 });
 
 test("an explicit context selection overrides a known model and an unknown proxy", () => {

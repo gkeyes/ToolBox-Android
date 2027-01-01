@@ -1,7 +1,7 @@
 {
   "name": "nextflux-toolbox",
   "private": true,
-  "version": "1.63.5",
+  "version": "2.4.15",
   "type": "module",
   "scripts": {
     "build": "vite build",
@@ -28,7 +28,7 @@
     "clsx": "^2.1.1",
     "dayjs": "^1.11.13",
     "defuddle": "0.19.11",
-    "framer-motion": "^12.4.4",
+    "framer-motion": "^12.4.5",
     "hls.js": "1.7.3",
     "htmlparser2": "10.1.0",
     "i18next": "^24.2.2",

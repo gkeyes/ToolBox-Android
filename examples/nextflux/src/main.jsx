@@ -1,5 +1,3 @@
-import "./index.css";
-import "./compact-controls.css";
 import { initializePreferences, flushPreferences } from "./toolbox/preferences.js";
 import { installLinkHandling } from "./toolbox/actions.js";
 import { runtimeForeground, runtimeClosing, hostPerformanceMode, hostPerformanceTier } from "./toolbox/foreground.js";

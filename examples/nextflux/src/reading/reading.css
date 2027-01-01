@@ -1,7 +1,0 @@
-/* P2: runtime-injected styles stay in the legacy layer so component
-   stylesheets (ds-components) can converge them. */
-@layer legacy {
-.article-content .article-preserve-breaks{white-space:pre-line}
-.article-content :is(table,pre,code,kbd,samp) .article-preserve-breaks{white-space:pre-wrap}
-
-}

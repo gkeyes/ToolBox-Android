@@ -113,26 +113,38 @@ test("older and malformed protocol fields default to Chat Completions without ch
   }
 });
 
-test("connection/model edits invalidate pinned limits; a matching refresh updates only catalog values", () => {
+test("connection/model edits preserve pinned limits; only changed models clear stale reported capabilities", () => {
   const original = Object.freeze({ ...newAiProfile("primary"), aiModel: "alpha", aiApiKey: "synthetic-key", aiContextWindow: "4321098",
     aiOutputLimit: "32100", aiModelContext: 4194304, aiModelOutput: 98000 });
   const item = { id: "beta", aiModelContext: 888888, aiModelOutput: 12345, apiKey: "not-allowed" };
-  for (const [key, value] of [["aiBaseUrl", "https://other.example.test"], ["aiApiKey", "replacement"], ["aiModel", "other"]]) {
-    const changed = editProfileField(original, key, value, item);
-    assert.equal(changed.aiModelContext, null);
-    assert.equal(changed.aiModelOutput, null);
-    assert.equal(changed.aiContextWindow, "auto");
-    assert.equal(changed.aiOutputLimit, "auto");
-  }
+  const baseChanged = editProfileField(original, "aiBaseUrl", "https://other.example.test", item);
+  assert.equal(baseChanged.aiModelContext, null);
+  assert.equal(baseChanged.aiModelOutput, null);
+  assert.equal(baseChanged.aiContextWindow, "4321098");
+  assert.equal(baseChanged.aiOutputLimit, "32100");
+  const keyChanged = editProfileField(original, "aiApiKey", "replacement", item);
+  assert.equal(keyChanged.aiModelContext, 4194304);
+  assert.equal(keyChanged.aiModelOutput, 98000);
+  assert.equal(keyChanged.aiContextWindow, "4321098");
+  assert.equal(keyChanged.aiOutputLimit, "32100");
+  const modelChanged = editProfileField(original, "aiModel", "other", item);
+  assert.equal(modelChanged.aiModelContext, null);
+  assert.equal(modelChanged.aiModelOutput, null);
+  assert.equal(modelChanged.aiContextWindow, "4321098");
+  assert.equal(modelChanged.aiOutputLimit, "32100");
   const switched = editProfileField(original, "aiModel", "beta", item);
   assert.equal(switched.aiModelContext, item.aiModelContext);
   assert.equal(switched.aiModelOutput, item.aiModelOutput);
-  assert.equal(switched.aiContextWindow, "auto");
-  assert.equal(switched.aiOutputLimit, "auto");
+  assert.equal(switched.aiContextWindow, "4321098");
+  assert.equal(switched.aiOutputLimit, "32100");
   assert.equal(switched.aiApiKey, original.aiApiKey);
   assert.equal(Object.hasOwn(switched, "apiKey"), false);
   const refreshed = editProfileField(original, "aiModel", "alpha", { id: "alpha", aiModelContext: 4000000 });
   assert.deepEqual(refreshed, { ...original, aiModelContext: 4000000, aiModelOutput: null });
+  const protoSwitch = editProfileField(original, "aiModel", "gpt-6-luna", { id: "gpt-6-luna", protocol: "responses", aiModelContext: 1000000 });
+  assert.equal(protoSwitch.aiApiProtocol, "responses");
+  const claudeSwitch = editProfileField(protoSwitch, "aiModel", "claude-haiku-5-5", { id: "claude-haiku-5-5", protocol: "messages", aiModelContext: 1000000 });
+  assert.equal(claudeSwitch.aiApiProtocol, "messages");
   assert.deepEqual(editProfileField(original, "name", "renamed"), { ...original, name: "renamed" });
 });
 
@@ -140,11 +152,15 @@ test("validation rejects bad custom entries before testing or committing but per
   const record = profilesFromSettings({ aiModel: "custom", aiModelContext: 20000, aiModelOutput: 1000 });
   const profile = record.profiles[0];
   for (const change of [{ aiOutputLimit: "0" }, { aiContextWindow: "" }, { aiContextWindow: "4M" },
-    { aiOutputLimit: "18000" }, { aiContextWindow: "4096" }, { aiOutputLimit: "max", aiModelOutput: null }]) {
+    { aiOutputLimit: "18000" }, { aiContextWindow: "4096" }]) {
     const edited = { ...profile, ...change };
     assert.throws(() => validateProfileLimits(edited), /上下文|输出/);
     assert.throws(() => saveProfile(record, edited), /上下文|输出/);
   }
+  const unknownMax = { ...profile, aiOutputLimit: "max", aiModelOutput: null };
+  assert.doesNotThrow(() => validateProfileLimits(unknownMax));
+  const savedMax = saveProfile(record, unknownMax);
+  assert.equal(savedMax.profiles[0].aiOutputLimit, "max");
   const saved = saveProfile(record, { ...profile, aiContextWindow: "4000001", aiOutputLimit: "54321" });
   assert.equal(saved.profiles[0].aiOutputLimit, "54321");
   assert.equal(saved.profiles[0].aiContextWindow, "4000001");

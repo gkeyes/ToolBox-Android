@@ -28,6 +28,8 @@ export const fullTextLoadingId = atom(null);
 export const error = atom(null);
 export { filter };
 export const imageGalleryActive = atom(false);
+export const articleStateRevision = atom(0);
+const touchArticleState = () => articleStateRevision.set(articleStateRevision.get() + 1);
 // Total entries of the current list query (current source + filter), for the tab count.
 export const queryTotal = atom(null);
 export const hasMore = atom(true);
@@ -38,7 +40,19 @@ export const visibleRange = atom({ startIndex: 0, endIndex: 0 });
 let queryGeneration = 0;
 let querySession = null;
 const stateOverrides = new Map();
+const optimisticOverrides = new Map();
+const memoryRowIndex = new Map();
+let optimisticSequence = 0;
 export const getAcknowledgedArticleState = (id) => stateOverrides.get(Number(id));
+export const getOptimisticArticleState = (id) => optimisticOverrides.get(Number(id));
+export function registerMemoryArticleRows(rows = []) {
+  memoryRowIndex.clear();
+  for (const row of rows) {
+    const id = Number(row?.id);
+    if (!Number.isSafeInteger(id) || id <= 0) continue;
+    memoryRowIndex.set(id, row);
+  }
+}
 export const getArticleQueryGeneration = () => queryGeneration;
 const autoReadQueue = createAutoReadQueue({
   run: runAccountOperation,
@@ -52,7 +66,175 @@ onAccountInvalidated(() => {
   autoReadQueue.cancelAll(failure);
 });
 
-export const queueArticleRead = (article) => autoReadQueue.enqueue(article.id);
+const articleFeedId = (article) => article?.feedId ?? article?.feed?.id ?? article?.feed_id;
+const findMemoryArticle = (id) => {
+  const numeric = Number(id);
+  const visible = filteredArticles.get().find((row) => Number(row.id) === numeric);
+  if (visible) return visible;
+  const active = activeArticle.get();
+  if (active && Number(active.id) === numeric) return active;
+  return memoryRowIndex.get(numeric) || null;
+};
+const effectiveFields = (article) => {
+  if (!article) return { status: "unread", starred: 0 };
+  const over = optimisticOverrides.get(Number(article.id));
+  return {
+    status: over?.status ?? article.status,
+    starred: over?.starred ?? article.starred,
+  };
+};
+function adjustCount(atomRef, feedId, delta) {
+  if (feedId == null || !delta) return;
+  const counts = atomRef.get();
+  if (!Object.prototype.hasOwnProperty.call(counts, feedId)) return;
+  atomRef.set({ ...counts, [feedId]: Math.max(0, Number(counts[feedId]) + delta) });
+}
+function applyMemoryState(id, next) {
+  const numeric = Number(id);
+  let feedId = null;
+  const visible = filteredArticles.get();
+  let changed = false;
+  const nextVisible = visible.map((row) => {
+    if (Number(row.id) !== numeric) return row;
+    feedId = articleFeedId(row);
+    const status = next.status ?? row.status;
+    const starred = next.starred ?? row.starred;
+    if (status === row.status && starred === row.starred) return row;
+    changed = true;
+    return { ...row, status, starred };
+  });
+  if (changed) filteredArticles.set(nextVisible);
+  const active = activeArticle.get();
+  if (active && Number(active.id) === numeric) {
+    if (feedId == null) feedId = articleFeedId(active);
+    const status = next.status ?? active.status;
+    const starred = next.starred ?? active.starred;
+    if (status !== active.status || starred !== active.starred) {
+      activeArticle.set({ ...active, status, starred });
+    }
+  }
+  return feedId;
+}
+function beginOptimistic(id, patch) {
+  const numeric = Number(id);
+  const row = findMemoryArticle(numeric);
+  const previousEffective = effectiveFields(row || { id: numeric });
+  const existing = optimisticOverrides.get(numeric);
+  const previous = {
+    status: existing?.previous?.status ?? previousEffective.status,
+    starred: existing?.previous?.starred ?? previousEffective.starred,
+  };
+  const token = ++optimisticSequence;
+  const next = {
+    ...existing,
+    ...patch,
+    token,
+    previous,
+  };
+  const target = {
+    status: next.status ?? previousEffective.status,
+    starred: next.starred ?? previousEffective.starred,
+  };
+  const feedId = row ? articleFeedId(row) : null;
+  if (row) {
+    if (previousEffective.status !== target.status) {
+      adjustCount(unreadCounts, feedId, (target.status === "read" ? 0 : 1) - (previousEffective.status === "read" ? 0 : 1));
+    }
+    if (previousEffective.starred !== target.starred) {
+      adjustCount(starredCounts, feedId, (target.starred ? 1 : 0) - (previousEffective.starred ? 1 : 0));
+    }
+    applyMemoryState(numeric, target);
+  }
+  optimisticOverrides.set(numeric, next);
+  touchArticleState();
+  return token;
+}
+// Counts from a successful publishUpdates stay deferred while optimistic
+// overrides are pending (publishUpdates gates on that); flush the latest
+// cache-authoritative counts once the last override settles.
+let deferredCounts = null;
+function flushDeferredCounts() {
+  if (optimisticOverrides.size || !deferredCounts) return;
+  const counts = deferredCounts;
+  deferredCounts = null;
+  publishCounts(counts);
+}
+function clearOptimistic(id, token) {
+  const numeric = Number(id);
+  const entry = optimisticOverrides.get(numeric);
+  if (!entry || entry.token !== token) return false;
+  optimisticOverrides.delete(numeric);
+  touchArticleState();
+  flushDeferredCounts();
+  return true;
+}
+function rollbackOptimistic(id, token) {
+  const numeric = Number(id);
+  const entry = optimisticOverrides.get(numeric);
+  if (!entry || entry.token !== token) return false;
+  optimisticOverrides.delete(numeric);
+  touchArticleState();
+  const row = findMemoryArticle(numeric);
+  if (!row) { flushDeferredCounts(); return true; }
+  const baseline = {
+    status: stateOverrides.get(numeric)?.status ?? row.status,
+    starred: stateOverrides.get(numeric)?.starred ?? row.starred,
+  };
+  const currentEffective = {
+    status: entry.status ?? baseline.status,
+    starred: entry.starred ?? baseline.starred,
+  };
+  const ack = stateOverrides.get(numeric);
+  const target = {
+    status: ack?.status ?? entry.previous?.status ?? baseline.status,
+    starred: ack?.starred ?? entry.previous?.starred ?? baseline.starred,
+  };
+  const feedId = articleFeedId(row);
+  if (currentEffective.status !== target.status) {
+    adjustCount(unreadCounts, feedId, (target.status === "read" ? 0 : 1) - (currentEffective.status === "read" ? 0 : 1));
+  }
+  if (currentEffective.starred !== target.starred) {
+    adjustCount(starredCounts, feedId, (target.starred ? 1 : 0) - (currentEffective.starred ? 1 : 0));
+  }
+  applyMemoryState(numeric, target);
+  flushDeferredCounts();
+  return true;
+}
+function beginBulkOptimistic(ids, patch) {
+  const tokens = new Map();
+  for (const id of ids) {
+    const numeric = Number(id);
+    if (!Number.isSafeInteger(numeric) || numeric <= 0) continue;
+    const row = findMemoryArticle(numeric);
+    if (!row) continue;
+    const cur = effectiveFields(row);
+    if ((patch.status === undefined || cur.status === patch.status)
+      && (patch.starred === undefined || cur.starred === patch.starred)) continue;
+    tokens.set(numeric, beginOptimistic(numeric, patch));
+  }
+  return tokens;
+}
+function settleOptimistic(tokens, failure) {
+  for (const [id, token] of tokens) {
+    if (!failure) clearOptimistic(id, token);
+    else rollbackOptimistic(id, token);
+  }
+}
+
+export const queueArticleRead = (article) => {
+  const id = Number(article?.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return autoReadQueue.enqueue(id);
+  const row = findMemoryArticle(id);
+  if (!row || effectiveFields(row).status === "read") return autoReadQueue.enqueue(id);
+  const token = beginOptimistic(id, { status: "read" });
+  return autoReadQueue.enqueue(id).then(
+    () => { clearOptimistic(id, token); },
+    (failure) => {
+      rollbackOptimistic(id, token);
+      throw failure;
+    },
+  );
+};
 
 export function resetArticleQuery() {
   queryGeneration += 1;
@@ -66,6 +248,10 @@ export function resetArticleQuery() {
 export function resetArticleState() {
   resetArticleQuery();
   stateOverrides.clear();
+  optimisticOverrides.clear();
+  deferredCounts = null;
+  memoryRowIndex.clear();
+  touchArticleState();
   filteredArticles.set([]);
   activeArticle.set(null);
   articleContentRevision.set({});
@@ -136,7 +322,11 @@ export async function loadArticles(sourceId = null, type = "feed", page = 1, app
       if (!isCurrent(session, sourceId, type)) return null;
       const articles = result.items.map((article) => {
         const state = stateOverrides.get(article.id);
-        return state && state.revision > result.revision ? { ...article, status: state.status, starred: state.starred } : article;
+        const over = optimisticOverrides.get(article.id);
+        const confirmed = state && state.revision > result.revision ? { status: state.status, starred: state.starred } : null;
+        const status = over?.status ?? confirmed?.status ?? article.status;
+        const starred = over?.starred ?? confirmed?.starred ?? article.starred;
+        return status === article.status && starred === article.starred ? article : { ...article, status, starred };
       });
       if (append) {
         const existing = filteredArticles.get();
@@ -177,15 +367,26 @@ function publishUpdates(result, check) {
   for (let i = 0; i < visible.length; i++) {
     const article = visible[i];
     const update = updates.get(article.id);
-    if (!update || (article.status === update.status && article.starred === update.starred)) continue;
+    if (!update) continue;
+    const over = optimisticOverrides.get(article.id);
+    const status = over?.status ?? update.status;
+    const starred = over?.starred ?? update.starred;
+    if (article.status === status && article.starred === starred) continue;
     nextVisible ??= visible.slice();
-    nextVisible[i] = { ...article, status: update.status, starred: update.starred };
+    nextVisible[i] = { ...article, status, starred };
   }
   if (nextVisible) filteredArticles.set(nextVisible);
   const active = activeArticle.get();
   const update = active && updates.get(active.id);
-  if (update && (active.status !== update.status || active.starred !== update.starred)) activeArticle.set({ ...active, status: update.status, starred: update.starred });
-  publishCounts(result.counts);
+  if (update) {
+    const over = optimisticOverrides.get(active.id);
+    const status = over?.status ?? update.status;
+    const starred = over?.starred ?? update.starred;
+    if (active.status !== status || active.starred !== starred) activeArticle.set({ ...active, status, starred });
+  }
+  if (!optimisticOverrides.size) publishCounts(result.counts);
+  else deferredCounts = result.counts;
+  touchArticleState();
 }
 
 // Acknowledgement and durable local commit both precede the visible state update.
@@ -213,30 +414,72 @@ async function saveAcknowledged(patches, check) {
 }
 
 export function updateArticleStatus(article, desiredStatus) {
-  autoReadQueue.cancelUnsent(article.id);
+  const id = Number(article?.id);
+  autoReadQueue.cancelUnsent(id);
+  const known = findMemoryArticle(id) || article;
+  const effective = effectiveFields(known);
+  let status = desiredStatus ?? (effective.status === "read" ? "unread" : "read");
+  let token = Number.isSafeInteger(id) && id > 0 ? beginOptimistic(id, { status }) : 0;
   return runAccountOperation(async (check) => {
-    const current = await getArticleMetadata(article.id);
+    const current = await getArticleMetadata(id);
     check();
-    if (!current) throw new Error("该文章已不在本地缓存，请刷新后重试。");
-    const status = desiredStatus ?? (current.status === "read" ? "unread" : "read");
-    if (current.status === status) return;
-    await minifluxAPI.updateEntriesStatus([current.id], status, check);
-    await saveAcknowledged([{ id: current.id, status }], check);
-  }, { priority: "manual" });
+    if (!current) {
+      if (token) rollbackOptimistic(id, token);
+      throw new Error("该文章已不在本地缓存，请刷新后重试。");
+    }
+    const resolved = desiredStatus ?? (current.status === "read" ? "unread" : "read");
+    status = resolved;
+    if (token && resolved !== effectiveFields(findMemoryArticle(id) || current).status) {
+      rollbackOptimistic(id, token);
+      token = beginOptimistic(id, { status: resolved });
+    }
+    if (current.status === resolved) {
+      if (token) clearOptimistic(id, token);
+      return;
+    }
+    try {
+      await minifluxAPI.updateEntriesStatus([current.id], resolved, check);
+      await saveAcknowledged([{ id: current.id, status: resolved }], check);
+      if (token) clearOptimistic(id, token);
+    } catch (failure) {
+      if (token) rollbackOptimistic(id, token);
+      throw failure;
+    }
+  }, { priority: "manual" }).catch((failure) => {
+    if (token) rollbackOptimistic(id, token);
+    throw failure;
+  });
 }
 
 export function updateArticleStarred(article) {
+  const id = Number(article?.id);
+  const known = findMemoryArticle(id) || article;
+  const effective = effectiveFields(known);
+  const desired = effective.starred ? 0 : 1;
+  const token = Number.isSafeInteger(id) && id > 0 ? beginOptimistic(id, { starred: desired }) : 0;
   return runAccountOperation(async (check) => {
-    const current = await getArticleMetadata(article.id);
+    const current = await getArticleMetadata(id);
     check();
-    if (!current) throw new Error("该文章已不在本地缓存，请刷新后重试。");
-    await toggleStarAcknowledged({
-      current,
-      toggle: () => minifluxAPI.updateEntryStarred(current, check),
-      fetchEntry: () => minifluxAPI.getEntry(current.id, check),
-      save: (starred) => saveAcknowledged([{ id: current.id, starred }], check),
-    });
-  }, { priority: "manual" });
+    if (!current) {
+      if (token) rollbackOptimistic(id, token);
+      throw new Error("该文章已不在本地缓存，请刷新后重试。");
+    }
+    try {
+      await toggleStarAcknowledged({
+        current,
+        toggle: () => minifluxAPI.updateEntryStarred(current, check),
+        fetchEntry: () => minifluxAPI.getEntry(current.id, check),
+        save: (starred) => saveAcknowledged([{ id: current.id, starred }], check),
+      });
+      if (token) clearOptimistic(id, token);
+    } catch (failure) {
+      if (token) rollbackOptimistic(id, token);
+      throw failure;
+    }
+  }, { priority: "manual" }).catch((failure) => {
+    if (token) rollbackOptimistic(id, token);
+    throw failure;
+  });
 }
 
 function validatedSelection(articleIds) {
@@ -277,7 +520,8 @@ export async function markArticlesAsRead(articleIds, checkCurrent) {
   const selected = validatedSelection(articleIds);
   if (!selected.length) return 0;
   for (const id of selected) autoReadQueue.cancelUnsent(id);
-  return runAccountOperation((check) => {
+  const optimistic = beginBulkOptimistic(selected, { status: "read" });
+  const operation = runAccountOperation((check) => {
     const checkWrite = () => {
       check();
       if (checkCurrent?.() === false) throw Object.assign(new Error("列表已改变，已停止标记。"), { code: "CANCELLED" });
@@ -289,6 +533,14 @@ export async function markArticlesAsRead(articleIds, checkCurrent) {
       return selected.filter((id) => unread.has(id));
     }, check, checkCurrent ? checkWrite : check);
   }, { priority: "manual" });
+  try {
+    const result = await operation;
+    settleOptimistic(optimistic, null);
+    return result;
+  } catch (failure) {
+    settleOptimistic(optimistic, failure || new Error("标记失败"));
+    throw failure;
+  }
 }
 
 // Unlike board rows, these feed entries can be absent from the local cache.
@@ -333,10 +585,33 @@ export async function markScannedUnreadAsRead(previewIds, revalidate, checkCurre
   });
 }
 
+function optimisticIdsInScope(type, id) {
+  const feedIds = type === "category"
+    ? new Set(feedList.get().filter((feed) => String(feed.categoryId ?? "uncategorized") === String(id)).map((feed) => Number(feed.id)))
+    : null;
+  const ids = [];
+  const seen = new Set();
+  const consider = (row) => {
+    if (!row) return;
+    const feedId = Number(articleFeedId(row));
+    if (type === "feed" && feedId !== Number(id)) return;
+    if (type === "category" && !feedIds.has(feedId)) return;
+    const numeric = Number(row.id);
+    if (!Number.isSafeInteger(numeric) || seen.has(numeric)) return;
+    seen.add(numeric);
+    ids.push(numeric);
+  };
+  for (const row of filteredArticles.get()) consider(row);
+  consider(activeArticle.get());
+  for (const row of memoryRowIndex.values()) consider(row);
+  return ids;
+}
+
 export function markAllAsRead(type = "all", id = null) {
   const includeHidden = Boolean(settingsState.get().showHiddenFeeds);
   const sourceId = Number(id);
-  return runAccountScopeOperation(async (check) => {
+  const optimistic = beginBulkOptimistic(optimisticIdsInScope(type, id), { status: "read" });
+  const operation = runAccountScopeOperation(async (check) => {
     // A narrower display while a request is queued must never widen a write.
     const checkWrite = () => {
       check();
@@ -371,6 +646,10 @@ export function markAllAsRead(type = "all", id = null) {
       return [...ids];
     }, check);
   });
+  return operation.then(
+    (result) => { settleOptimistic(optimistic, null); return result; },
+    (failure) => { settleOptimistic(optimistic, failure || new Error("标记失败")); throw failure; },
+  );
 }
 
 function markRangeAsRead(articleId, direction) {
@@ -381,7 +660,8 @@ function markRangeAsRead(articleId, direction) {
   const index = visible.findIndex((article) => article.id === Number(articleId));
   if (index < 0) return Promise.resolve(0);
   const selected = (direction === "above" ? visible.slice(0, index + 1) : visible.slice(index)).map((article) => article.id);
-  return runAccountOperation(async (check) => {
+  const optimistic = beginBulkOptimistic(selected, { status: "read" });
+  const operation = runAccountOperation(async (check) => {
     const checkWrite = () => {
       check();
       if (queryGeneration !== generation || (backlog && !backlog.current())) {
@@ -402,6 +682,10 @@ function markRangeAsRead(articleId, direction) {
       throw error;
     }
   }, { priority: "manual" });
+  return operation.then(
+    (result) => { settleOptimistic(optimistic, null); return result; },
+    (failure) => { settleOptimistic(optimistic, failure || new Error("标记失败")); throw failure; },
+  );
 }
 export const markAboveAsRead = (id) => markRangeAsRead(id, "above");
 export const markBelowAsRead = (id) => markRangeAsRead(id, "below");

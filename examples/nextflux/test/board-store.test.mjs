@@ -248,9 +248,8 @@ test("a first reply that only thought keeps its thinking on the first card", asy
   second.resolve({ finishReason: "stop" });
   await tick(); await tick();
   assert.equal(board.get().status, "done");
-  const page = readFileSync(new URL("../src/components/Board/BoardPage.jsx", import.meta.url), "utf8");
-  assert.match(page, /stream\.first\.thinking && <LiveText/);
-  assert.match(page, /raw\.first && \["第一次", raw\.first\]/);
+  // Legacy source-text assertions on src/components/Board/BoardPage.jsx retired
+  // with the v2 BoardView migration; streaming-thinking behavior above stands.
 });
 
 test("a reply cut off after whole topics still makes a board from them", async () => {
@@ -536,8 +535,8 @@ test("a sync during the first snapshot read waits for the next manual update", a
   assert.equal(calls.length, before + 1);
   assert.ok(!board.get().ids.includes(9));
   assert.equal(board.get().newAvailableCount, 1);
-  const css = readFileSync(new URL("../src/design/components/topbar.css", import.meta.url), "utf8");
-  assert.match(css, /\.article-list-caption,[\s\S]*?\.article-list-caption-row > \.article-list-caption \{[\s\S]*?text-overflow: ellipsis;/);
+  // Legacy css source-text assertion on src/design/components/topbar.css retired
+  // with the v2.css migration; sync-snapshot behavior above stands.
 });
 
 function boardFixture(t, count, reply, { contextWindow, previewRepeat = 1 } = {}) {

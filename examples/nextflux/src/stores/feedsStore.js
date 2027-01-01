@@ -7,6 +7,8 @@ import {
 } from "../db/storage";
 import { filter } from "./articleFilter.js";
 import { settingsState } from "@/stores/settingsStore.js";
+import { lastSync, syncCommitted } from "./syncStore.js";
+import { authState } from "./authStore.js";
 
 export const feeds = atom([]);
 // The article list and the search overlay share one title index per catalog.
@@ -30,14 +32,34 @@ export const categoryExpandedState = persistentAtom(
   },
 );
 
-// 更新分类展开状态
-export const updateCategoryExpandState = (categoryId, isExpanded) => {
+// 更新分类展开状态；exclusive 用于默认手风琴模式（只保留一个分组展开）。
+export const updateCategoryExpandState = (categoryId, isExpanded, { exclusive = false } = {}) => {
+  if (exclusive) {
+    categoryExpandedState.set(isExpanded ? { [categoryId]: true } : {});
+    return;
+  }
   const currentState = categoryExpandedState.get();
   categoryExpandedState.set({
     ...currentState,
     [categoryId]: isExpanded,
   });
 };
+
+export const resetCategoryExpandState = () => categoryExpandedState.set({});
+
+// categoryExpanded is persisted globally for the single stored account, so an
+// account switch must not inherit the previous account's open groups (even when
+// both accounts happen to use the same numeric category id). Ignore the initial
+// restore/logout transition through an empty userId and reset only when moving
+// from one signed-in account to a different signed-in account.
+const categoryAccountKey = (auth) => `${auth?.serverUrl || ""}|${auth?.userId || ""}`;
+let lastCategoryAccount = "";
+authState.subscribe((auth) => {
+  if (!auth?.userId) return;
+  const next = categoryAccountKey(auth);
+  if (lastCategoryAccount && lastCategoryAccount !== next) resetCategoryExpandState();
+  lastCategoryAccount = next;
+});
 
 export const filteredFeeds = computed(
   [feeds, filter, starredCounts, unreadCounts, settingsState],
@@ -139,6 +161,25 @@ export async function loadFeeds() {
     console.error(err);
   }
 }
+
+// A committed sync (first login, manual/background sync, OPML import) replaces the
+// cached feeds/categories. Refresh the sidebar tree and list source names as soon
+// as the cache commit lands, coalescing the lastSync + syncCommitted pair.
+let refreshQueued = false;
+function refreshFeedsSoon() {
+  if (refreshQueued) return;
+  refreshQueued = true;
+  queueMicrotask(() => {
+    refreshQueued = false;
+    void loadFeeds();
+  });
+}
+lastSync.subscribe((next, previous) => {
+  if (next && next !== previous) refreshFeedsSoon();
+});
+syncCommitted.subscribe((next, previous) => {
+  if (next && next !== previous && next.outcome === "committed") refreshFeedsSoon();
+});
 
 // Turning 隐藏重复条目 on or off, changing 查重方式, or changing the order (which decides the
 // copy that is kept), changes the counts.

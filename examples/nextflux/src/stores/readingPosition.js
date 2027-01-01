@@ -38,13 +38,17 @@ export function isCurrentPosition(saved) {
   return settingsState.get().rememberReading !== false && validPosition(saved, account(authState.get()));
 }
 
-export async function loadReadingPosition() {
-  if ((generation && !hadPrevious) || !account(authState.get()) || settingsState.get().rememberReading === false) return null;
+export async function loadReadingPosition({ forRestore = false } = {}) {
+  // The hadPrevious gate protects only the list resume offer (a same-session
+  // slot must not insert a row under the user's finger); returning to a
+  // just-read article in the reader always restores its own saved spot.
+  if (!forRestore && generation && !hadPrevious) return null;
+  if (!account(authState.get()) || settingsState.get().rememberReading === false) return null;
   const revision = generation;
   await pending;
   const saved = await storage()?.get(key);
   if (generation !== revision || !isCurrentPosition(saved)) return null;
-  hadPrevious = true;
+  if (!forRestore) hadPrevious = true;
   return saved;
 }
 
@@ -79,7 +83,11 @@ export function trackReadingPosition(area, root, id, saved) {
     if (restoring && root.dataset.readingComplete !== "true") return;
     observer.disconnect();
     if (restoring && isCurrentPosition(saved)) {
+      area.dataset.readingRestoring = "true";
       area.scrollTo({ top: targetPosition(area, root, saved), behavior: "instant" });
+      requestAnimationFrame(() => requestAnimationFrame(() => {
+        delete area.dataset.readingRestoring;
+      }));
     }
     restoring = false;
     schedule();

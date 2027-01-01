@@ -101,7 +101,7 @@ const MIN_INPUT = 4096;
 
 export function boardInputPolicy(settings = {}) {
   const context = resolveAiContextWindow(settings);
-  if (context === null) return { unit: "characters", budget: 24000 };
+  if (context === null) return { unit: "characters", budget: 256000 };
   const known = officialModelLimits(settings.aiModel);
   // A proxy can offer a different window even under an official model ID.
   const standard = context === known.context ? known : {};

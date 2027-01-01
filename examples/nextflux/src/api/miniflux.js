@@ -373,6 +373,14 @@ export const refreshFeed = (feedId) => logged("刷新订阅源失败:", async ()
   await apiClient.put(`/v1/feeds/${feedId}/refresh`);
 });
 
+export const refreshCategory = (categoryId) => logged("刷新分类失败:", async () => {
+  await apiClient.put(`/v1/categories/${categoryId}/refresh`);
+});
+
+export const getServerVersion = (check) => logged("获取服务器版本失败:", async () =>
+  (await runNetworkOperation(() => apiClient.get("/v1/version"), check)).data);
+
+
 export const checkIntegrations = () => logged("检查第三方集成状态失败:", async () =>
   (await apiClient.get("/v1/integrations/status")).data.has_integrations);
 
@@ -421,6 +429,8 @@ const minifluxApi = {
   getCategories,
   importOPML,
   refreshFeed,
+  refreshCategory,
+  getServerVersion,
   checkIntegrations,
   saveToThirdParty,
   discoverFeeds,

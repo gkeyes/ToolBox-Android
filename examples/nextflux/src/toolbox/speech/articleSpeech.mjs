@@ -53,21 +53,76 @@ export function htmlToSpeechText(html) {
   return normalizeSpeechText(output.join(""));
 }
 
+const CLOSING_PUNCT = new Set([..."”’」』）)\"]'"]);
+const STOP_CHARS = new Set([..."。！？!?；;\n\r"]);
+const isAsciiDigit = (ch) => ch >= "0" && ch <= "9";
+const isSpaceChar = (ch) => /\s/.test(ch);
+const isHighSurrogate = (code) => code >= 0xd800 && code <= 0xdbff;
+const isLowSurrogate = (code) => code >= 0xdc00 && code <= 0xdfff;
+
+function clampSurrogateBoundary(text, index) {
+  if (index <= 0 || index >= text.length) return index;
+  if (isHighSurrogate(text.charCodeAt(index - 1)) && isLowSurrogate(text.charCodeAt(index))) {
+    return index > 1 ? index - 1 : Math.min(text.length, index + 1);
+  }
+  return index;
+}
+
 function sentenceUnits(paragraph) {
-  const units = paragraph.match(/[^。！？!?；;]+[。！？!?；;]?/g);
-  return (units || [paragraph]).map((part) => part.trim()).filter(Boolean);
+  const units = [];
+  let start = 0;
+  for (let i = 0; i < paragraph.length; ) {
+    const ch = paragraph[i];
+    const isAsciiStop = ch === "." && (
+      i + 1 >= paragraph.length
+      || isSpaceChar(paragraph[i + 1])
+      || CLOSING_PUNCT.has(paragraph[i + 1])
+    );
+    if (STOP_CHARS.has(ch) || isAsciiStop) {
+      let end = i + 1;
+      while (end < paragraph.length && (STOP_CHARS.has(paragraph[end]) || CLOSING_PUNCT.has(paragraph[end]))) {
+        end += 1;
+      }
+      const part = paragraph.slice(start, end).trim();
+      if (part) units.push(part);
+      start = end;
+      i = end;
+      continue;
+    }
+    i += 1;
+  }
+  const tail = paragraph.slice(start).trim();
+  if (tail) units.push(tail);
+  return units.length ? units : (paragraph.trim() ? [paragraph.trim()] : []);
+}
+
+function lastSafeMarker(text, marker, maxIndex, floor) {
+  let idx = text.lastIndexOf(marker, maxIndex);
+  while (idx >= floor) {
+    if (marker === "," && idx > 0 && idx + 1 < text.length
+      && isAsciiDigit(text[idx - 1]) && isAsciiDigit(text[idx + 1])) {
+      idx = text.lastIndexOf(marker, idx - 1);
+      continue;
+    }
+    return idx + 1;
+  }
+  return -1;
 }
 
 function hardSplit(value, maxChars) {
   const parts = [];
   let rest = value.trim();
   while (rest.length > maxChars) {
-    let cut = maxChars;
+    let cut = clampSurrogateBoundary(rest, maxChars);
     const floor = Math.floor(maxChars * 0.55);
     for (const marker of ["，", ",", "、", "：", ":", " "]) {
-      const index = rest.lastIndexOf(marker, maxChars);
-      if (index >= floor) { cut = index + 1; break; }
+      const candidate = lastSafeMarker(rest, marker, cut - 1, floor);
+      if (candidate > 0) {
+        cut = clampSurrogateBoundary(rest, candidate);
+        break;
+      }
     }
+    if (cut <= 0) cut = Math.min(rest.length, clampSurrogateBoundary(rest, 2));
     parts.push(rest.slice(0, cut).trim());
     rest = rest.slice(cut).trim();
   }

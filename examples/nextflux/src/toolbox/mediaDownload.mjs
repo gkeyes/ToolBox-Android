@@ -46,6 +46,8 @@ export function mediaDownloadError(error) {
       return "无法写入所选位置，请重新选择。";
     case "CANCELLED":
       return "已取消下载。";
+    case "FILE_TOO_LARGE":
+      return "媒体超过 150 MB 保存上限，请使用外部浏览器打开下载。";
     default:
       return typeof error?.message === "string" && error.message ? error.message : "下载失败，请重试。";
   }

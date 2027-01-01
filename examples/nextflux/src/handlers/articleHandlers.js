@@ -97,3 +97,38 @@ export const handleToggleContent = async (article) => {
     }
   }
 };
+
+// Re-extract from the original URL regardless of the current mode. Media
+// URLs captured at sync time (e.g. Telegram CDN links) expire or are bound
+// to the fetching session, so a failed player retries by fetching fresh
+// signed sources instead of replaying the stale candidates.
+export const handleReloadFullText = async (article) => {
+  const current = activeArticle.get();
+  if (!article || !current || current.id !== article.id) return;
+  if (fullTextRequest) return;
+  const check = currentAccountCheck();
+  const request = { controller: new AbortController() };
+  fullTextRequest = request;
+  fullTextLoadingId.set(current.id);
+  try {
+    check();
+    const result = await loadBestFullText({
+      article: current, api: minifluxAPI, signal: request.controller.signal,
+    });
+    if (fullTextRequest !== request) return;
+    check(false);
+    activeArticle.set({
+      ...activeArticle.get(), content: result.content, shownOriginal: true,
+      fullTextSource: result.source, fullTextBaseUrl: result.baseUrl, fullTextCandidates: result.candidates,
+    });
+  } catch (error) {
+    if (fullTextRequest === request && error.code !== "ACCOUNT_CHANGED") {
+      toast.error(error.message || "重新提取失败，请重试。");
+    }
+  } finally {
+    if (fullTextRequest === request) {
+      fullTextRequest = null;
+      fullTextLoadingId.set(null);
+    }
+  }
+};

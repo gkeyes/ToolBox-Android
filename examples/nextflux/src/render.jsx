@@ -1,37 +1,20 @@
 import "./i18n";
-import { currentThemeMode, initTheme } from "@/stores/themeStore";
-import { useStore } from "@nanostores/react";
-import { effectivePerformanceMode, effectivePerformanceTier, settingsState } from "@/stores/settingsStore.js";
-import { setImageCachePerformanceTier } from "@/toolbox/media.js";
+import "./ui/v2.css";
 import { createRoot } from "react-dom/client";
-import "./index.css";
-import { router } from "@/routes/index.jsx";
-import { RouterProvider } from "react-router";
-import { Toaster } from "sonner";
+import { initTheme } from "@/stores/themeStore.js";
+import { effectivePerformanceMode, effectivePerformanceTier, settingsState } from "@/stores/settingsStore.js";
 import { isModalOpen } from "@/stores/modalStore.js";
 import { imageGalleryActive } from "@/stores/articlesStore.js";
+import { setImageCachePerformanceTier } from "@/toolbox/media.js";
 import { installOverlayJanitor } from "@/toolbox/overlayJanitor.js";
 import { installSystemBack } from "@/toolbox/systemBack.js";
 import { installNotificationOpen, restoreFeedNotifications } from "@/toolbox/feed-notifications.js";
-import { installGlassPress, installLens, setGlassPressEnabled, setLensEnabled } from "@/design/lens.js";
-import {
-  Info,
-  CircleCheck,
-  TriangleAlert,
-  CircleX,
-  Loader2,
-} from "lucide-react";
+import { installLiquidGlass, setLiquidGlassEnabled } from "@/ui/liquid-glass.js";
+import App from "./App.jsx";
 
-// 初始化主题
+// 1. Apply theme & performance/motion attributes before first paint.
 initTheme();
-// Release any floating layer left over the page after its close path was
-// interrupted (see overlayJanitor.js); never while an overlay is meant to be open.
-installOverlayJanitor({ isOverlayExpected: () => isModalOpen.get() || imageGalleryActive.get() });
-// System back closes the top panel or the reader before the host exits.
-installSystemBack();
-// A tapped feed update notification opens its entry or feed.
-installNotificationOpen((route) => router.navigate(route));
-void restoreFeedNotifications().catch(() => {});
+
 function applyPerformanceTier(tier) {
   const root = document.documentElement;
   if (tier && tier !== "full") root.dataset.nfPerfTier = tier;
@@ -39,62 +22,42 @@ function applyPerformanceTier(tier) {
   const lowPower = tier === "light" || tier === "extreme";
   if (lowPower) root.dataset.nfPerf = "true";
   else delete root.dataset.nfPerf;
-  setLensEnabled(tier === "full");
-  setGlassPressEnabled(tier === "full" || tier === "frosted");
+  setLiquidGlassEnabled(tier === "full");
   setImageCachePerformanceTier(tier);
 }
+
+function applyReducedMotion() {
+  const root = document.documentElement;
+  const reduced = Boolean(settingsState.get().reduceMotion) || effectivePerformanceMode.get();
+  if (reduced) root.dataset.reduceMotion = "true";
+  else delete root.dataset.reduceMotion;
+}
+
 {
   const initialTier = effectivePerformanceTier.get();
   if (initialTier && initialTier !== "full") document.documentElement.dataset.nfPerfTier = initialTier;
   if (initialTier === "light" || initialTier === "extreme") document.documentElement.dataset.nfPerf = "true";
+  applyReducedMotion();
 }
-// Edge refraction on the floating glass chrome and buttons, and the glass
-// buttons' press state (see design/lens.js, design/glass-buttons.css).
-installLens();
-installGlassPress();
+
+// 2. Install Liquid Glass SVG lens refraction, system back, janitor, and feed notifications.
+installLiquidGlass();
 applyPerformanceTier(effectivePerformanceTier.get());
-effectivePerformanceTier.listen(applyPerformanceTier);
-// Reduced-motion preference must be on <html> before the first frame so CSS tokens snap.
-if (settingsState.get().reduceMotion || effectivePerformanceMode.get()) document.documentElement.dataset.reduceMotion = "true";
+effectivePerformanceTier.listen((tier) => {
+  applyPerformanceTier(tier);
+  applyReducedMotion();
+});
+settingsState.listen(applyReducedMotion);
 
-// Sonner follows NextFlux's own light/dark choice; left on its default it kept
-// light-theme description text on dark glass.
-function AppToaster(props) {
-  const mode = useStore(currentThemeMode);
-  return <Toaster theme={mode} {...props} />;
-}
+installSystemBack();
+installOverlayJanitor({ isOverlayExpected: () => isModalOpen.get() || imageGalleryActive.get() });
+installNotificationOpen((path) => {
+  if (!path) return;
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  window.location.hash = `#${normalized}`;
+});
+void restoreFeedNotifications().catch(() => {});
 
-createRoot(document.getElementById("root")).render(
-  <>
-    <AppToaster
-      position="bottom-center"
-      offset={{ bottom: "calc(16px + env(safe-area-inset-bottom))" }}
-      mobileOffset={{ bottom: "calc(16px + env(safe-area-inset-bottom))" }}
-      icons={{
-        loading: <Loader2 className="size-4! animate-spin! text-accent!" />,
-        success: <CircleCheck className="size-4! nextflux-toast-icon-success" />,
-        info: <Info className="size-4! nextflux-toast-icon-info" />,
-        warning: <TriangleAlert className="size-4! nextflux-toast-icon-warning" />,
-        error: <CircleX className="size-4! nextflux-toast-icon-danger" />,
-      }}
-      toastOptions={{
-        classNames: {
-          toast: "nextflux-toast",
-          title: "nextflux-toast-title",
-          description: "nextflux-toast-description",
-        },
-      }}
-    />
-    <RouterProvider
-      router={router}
-      future={{
-        v7_startTransition: true,
-        v7_relativeSplatPath: true,
-        v7_fetcherPersist: true,
-        v7_normalizeFormMethod: true,
-        v7_partialHydration: true,
-        v7_skipActionErrorRevalidation: true,
-      }}
-    />
-  </>,
-);
+// 3. Mount v2.3 application and dismiss boot splash.
+createRoot(document.getElementById("root")).render(<App />);
+document.getElementById("splash-screen")?.remove();

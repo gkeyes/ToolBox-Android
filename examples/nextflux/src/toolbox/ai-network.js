@@ -1,5 +1,9 @@
 import { isGpt62Model, modelLimits, normalizeAiReasoningEffort, resolveAiOutputLimit } from "./ai-context.mjs";
-import { modelProtocol, normalizeAiApiProtocol } from "./ai-protocol.mjs";
+import { modelProtocol, normalizeAiApiProtocol, unsupportedModelProtocol } from "./ai-protocol.mjs";
+
+function isOpenCodeGo(url) {
+  return url.origin === "https://opencode.ai" && /^\/(?:inference|zen)\/go\//.test(url.pathname);
+}
 
 export function assertAiUrl(baseUrl, resource = "chat/completions") {
   let url;
@@ -11,9 +15,15 @@ export function assertAiUrl(baseUrl, resource = "chat/completions") {
   // Console/Go publishes a provider-neutral catalog, not a text-generation
   // endpoint. Do not accept arbitrary catalog URLs or cross-origin redirects
   // from model metadata; all requests use the configured service origin.
-  if (resource === "models" && url.origin === "https://opencode.ai") {
-    if (path === "/inference/go/openai/v1") path = "/inference/go/v1";
-    else if (path === "/inference/openai/v1") path = "/inference/v1";
+  if (url.origin === "https://opencode.ai") {
+    const inferenceRoot = /^(\/inference(?:\/go)?)(?:\/(?:openai|anthropic))?(?:\/v1)?$/.exec(path)?.[1];
+    const zenRoot = /^(\/zen(?:\/go)?)\/(?:openai|anthropic)\/v1$/.exec(path)?.[1];
+    const root = inferenceRoot || zenRoot;
+    if (root) {
+      if (resource === "models") path = `${root}/v1`;
+      else if (resource === "messages") path = `${root}/anthropic/v1`;
+      else if (resource === "chat/completions" || resource === "responses") path = `${root}/openai/v1`;
+    }
   }
   url.pathname = `${path}/${resource}`;
   return url.href;
@@ -50,11 +60,13 @@ function safeError(code, status, parameter, detail) {
     SERVICE_UNAVAILABLE: "AI 服务暂不可用，请稍后重试。",
     MISSING_PROVIDER_SESSION: "服务要求客户端会话标识。NextFlux 只对 OpenCode 官方接口自动发送会话标识；请检查服务地址后重试。",
     SUBSCRIPTION_REQUIRED: "此 API Key 没有所请求的订阅权限，请确认服务方案与密钥归属。",
+    MODEL_PRIVACY_REQUIREMENT: "Beam Contributor 需要在 OpenCode 工作区的「设置 → 隐私」开启「允许将请求数据用于训练的付费端点」。该模型还受地区限制。",
+    PROTOCOL_MISMATCH: "当前模型与所选接口协议不匹配，请在模型列表重新选择或切换「接口协议」后重试。",
     PROVIDER_ERROR: "AI 服务返回错误。",
     MODEL_REJECTED: "AI 模型拒绝了本次请求，请检查所选模型、协议和参数设置后重试。",
   };
   const classified = ["CONTEXT_LENGTH_EXCEEDED", "UNSUPPORTED_PARAMETER", "UNSUPPORTED_VALUE", "MODEL_NOT_FOUND",
-    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED", "PROVIDER_ERROR", "MODEL_REJECTED"].includes(code);
+    "INVALID_API_KEY", "INSUFFICIENT_QUOTA", "RATE_LIMITED", "API_ACCESS_DENIED", "SERVICE_UNAVAILABLE", "MISSING_PROVIDER_SESSION", "SUBSCRIPTION_REQUIRED", "MODEL_PRIVACY_REQUIREMENT", "PROTOCOL_MISMATCH", "PROVIDER_ERROR", "MODEL_REJECTED"].includes(code);
   const httpMessage = status === 401 ? "AI API Key 无效或鉴权失败（HTTP 401），请检查设置。"
     : status === 403 ? "AI 服务拒绝访问（HTTP 403），请检查模型权限及账户状态。"
     : status === 402 ? "AI 服务要求付款（HTTP 402），请检查余额和账单。"
@@ -102,11 +114,40 @@ export function completionBody(settings, messages, temperature = 0.3, limit = re
   return body;
 }
 
+function toAnthropicMessages(messages) {
+  const systemParts = [];
+  const converted = [];
+  for (const msg of Array.isArray(messages) ? messages : []) {
+    if (!msg || typeof msg !== "object") continue;
+    const text = typeof msg.content === "string" ? msg.content : textFragments(msg.content).join("");
+    if (msg.role === "system" || msg.role === "developer") {
+      if (text.trim()) systemParts.push(text);
+    } else if (msg.role === "user" || msg.role === "assistant") {
+      converted.push({ role: msg.role, content: text });
+    }
+  }
+  return {
+    system: systemParts.length ? systemParts.join("\n\n") : undefined,
+    messages: converted,
+  };
+}
+
 function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
-  const url = assertAiUrl(baseUrl, protocol === "responses" ? "responses" : "chat/completions");
+  const resource = protocol === "responses"
+    ? "responses"
+    : protocol === "messages"
+      ? "messages"
+      : "chat/completions";
+  const url = assertAiUrl(baseUrl, resource);
+  const parsedUrl = new URL(url);
   if (typeof apiKey !== "string" || !apiKey.trim()) throw new Error("请先填写 AI API Key。");
   let request = { ...body };
   if (typeof request.model !== "string" || !request.model.trim()) throw new Error("请先填写 AI 模型名称。");
+  let headers = {
+    "Content-Type": "application/json",
+    Authorization: `Bearer ${apiKey}`,
+    ...sessionMetadata(url, sessionContext),
+  };
   // GPT-6.2 Chat Completions rejects these options. Keep all AI entry points
   // compatible without changing a caller's frozen input or other models.
   if (protocol === "responses") {
@@ -119,17 +160,37 @@ function payload({ baseUrl, apiKey, body, protocol, sessionContext }) {
     if (Number.isInteger(maxOutput) && maxOutput > 0) request.max_output_tokens = maxOutput;
     const effort = normalizeAiReasoningEffort(reasoning?.effort ?? reasoning_effort);
     if (effort !== "auto") request.reasoning = { effort };
+  } else if (protocol === "messages") {
+    const { model, messages, max_completion_tokens, max_tokens } = request;
+    const mapped = toAnthropicMessages(messages);
+    const maxOutput = max_completion_tokens ?? max_tokens;
+    request = {
+      model,
+      messages: mapped.messages,
+      max_tokens: Number.isInteger(maxOutput) && maxOutput > 0 ? maxOutput : 8192,
+      stream: true,
+    };
+    if (mapped.system) request.system = mapped.system;
+    headers = {
+      "Content-Type": "application/json",
+      "anthropic-version": "2023-06-01",
+      "x-api-key": apiKey,
+      ...(parsedUrl.origin === "https://api.anthropic.com" ? {} : { Authorization: `Bearer ${apiKey}` }),
+      ...sessionMetadata(url, sessionContext),
+    };
   } else {
-    const openCode = new URL(url).origin === "https://opencode.ai" && new URL(url).pathname.startsWith("/inference/");
+    const openCode = parsedUrl.origin === "https://opencode.ai";
     // OpenCode models differ in which sampling options they accept (some
     // reasoning models reject temperature). Let the model default stand
-    // instead of sending options the selected model may refuse.
+    // instead of sending options the selected model may refuse. The gateway
+    // serves several base paths (/inference/…, /zen/v1/…), so key the
+    // adaptation on the origin rather than one path prefix.
     if (isGpt62Model(request.model) || openCode) {
       for (const name of ["temperature", "top_p", "logprobs", "top_logprobs"]) delete request[name];
     }
+    if (openCode) delete request.reasoning_effort;
   }
-  return { url, method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}`, ...sessionMetadata(url, sessionContext) },
-    body: JSON.stringify(request) };
+  return { url, method: "POST", headers, body: JSON.stringify(request) };
 }
 
 function bridge() {
@@ -198,6 +259,10 @@ function providerError(value, status) {
       ? error.message.match(/['"`]([A-Za-z_][A-Za-z0-9_]{0,40})['"`]/)?.[1]
       : "";
     return safeError("MODEL_REJECTED", status, undefined, SAFE_PARAMETERS.has(hint) ? hint : undefined);
+  }
+  if ((!status || status === 400 || status === 404 || status === 422) && typeof error.message === "string"
+    && /not supported on (?:this|the) endpoint|use the (?:responses|messages|chat\/completions) endpoint|endpoint mismatch|unsupported protocol/i.test(error.message)) {
+    return safeError("PROTOCOL_MISMATCH", status);
   }
   if (error.code === "unsupported_parameter" || error.code === "unsupported_value" || error.type === "unsupported_parameter" || error.type === "unsupported_value") {
     if (SAFE_PARAMETERS.has(error.param)) {
@@ -323,6 +388,7 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
   if (signal?.aborted) throw safeError("CANCELLED");
   const apiProtocol = normalizeAiApiProtocol(protocol);
   const responses = apiProtocol === "responses";
+  const anthropic = apiProtocol === "messages";
   const data = payload({ baseUrl, apiKey, body: { ...body, stream: true }, protocol: apiProtocol, sessionContext });
   const network = bridge();
   if (signal?.aborted) throw safeError("CANCELLED");
@@ -341,7 +407,15 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
     catch (error) { throw safeError(signal?.aborted ? "CANCELLED" : error?.code); }
     streamId = response.streamId;
     if (signal?.aborted) throw safeError("CANCELLED");
-    if (response.status < 200 || response.status >= 300) throw await httpError(network, streamId, response.status, signal);
+    if (response.status < 200 || response.status >= 300) {
+      const error = await httpError(network, streamId, response.status, signal);
+      if ((response.status === 400 || response.status === 403)
+        && (error.code === "HTTP_ERROR" || error.code === "API_ACCESS_DENIED")
+        && body.model.trim() === "beam-contributor" && isOpenCodeGo(new URL(data.url))) {
+        throw safeError("MODEL_PRIVACY_REQUIREMENT", response.status);
+      }
+      throw error;
+    }
     const decoder = new TextDecoder("utf-8", { fatal: true });
     let pending = "";
     let emptyReads = 0;
@@ -350,6 +424,8 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
     let sawData = false;
     let jsonBody = "";
     let totalTokens;
+    let anthropicInputTokens;
+    let anthropicOutputTokens;
     const resultWithUsage = result => totalTokens === undefined ? result : { ...result, totalTokens };
 
     let complete = false;
@@ -379,6 +455,15 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
         if (text && typeof onDelta === "function") onDelta(text);
         return { finishReason: result.status === "incomplete" ? incompleteReason(result) : "stop" };
       }
+      if (anthropic) {
+        if (result.type !== "message" || !Array.isArray(result.content)) return null;
+        for (const block of result.content) {
+          if (block?.type === "thinking" && typeof block.thinking === "string" && block.thinking) onReasoning?.(block.thinking);
+          else if (block?.type === "text" && typeof block.text === "string" && block.text) onDelta?.(block.text);
+        }
+        if (result.stop_reason === "refusal") throw safeError("AI_REFUSAL");
+        return { finishReason: result.stop_reason === "max_tokens" ? "length" : (result.stop_reason === "end_turn" || !result.stop_reason ? "stop" : result.stop_reason) };
+      }
       const choice = result.choices?.[0];
       if (!choice || (!choice.message && !choice.delta)) return null;
       const reasoning = extractReasoningText(choice);
@@ -395,9 +480,9 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       eventLength = 0;
 
       if (event.trim() === "[DONE]") {
-        // Responses has explicit terminal events. A Chat sentinel alone
-        // would otherwise silently accept an interrupted/mismatched stream.
-        if (responses) throw safeError("INCOMPLETE_STREAM");
+        // Responses and Messages have explicit terminal events. A Chat sentinel
+        // alone would otherwise silently accept an interrupted/mismatched stream.
+        if (responses || anthropic) throw safeError("INCOMPLETE_STREAM");
         complete = true;
         return;
       }
@@ -405,6 +490,40 @@ export async function streamAiCompletion({ baseUrl, apiKey, body, signal, onDelt
       try { json = JSON.parse(event); } catch { throw safeError("INVALID_RESPONSE"); }
       if (!json || typeof json !== "object" || Array.isArray(json)) throw safeError("INVALID_RESPONSE");
       if (json?.error) throw providerError(json) || safeError("INVALID_RESPONSE");
+      if (anthropic) {
+        const type = json?.type;
+        if (type === "error") {
+          throw providerError(json) || safeError("INVALID_RESPONSE");
+        }
+        if (type === "message_start") {
+          const input = json.message?.usage?.input_tokens;
+          if (validCount(input)) anthropicInputTokens = input;
+        } else if (type === "content_block_delta") {
+          const delta = json.delta;
+          if (delta?.type === "text_delta" && typeof delta.text === "string" && delta.text) {
+            onDelta?.(delta.text);
+          } else if (delta?.type === "thinking_delta" && typeof delta.thinking === "string" && delta.thinking) {
+            onReasoning?.(delta.thinking);
+          }
+        } else if (type === "message_delta") {
+          const stop = json.delta?.stop_reason;
+          if (stop === "refusal") throw safeError("AI_REFUSAL");
+          if (stop) {
+            finishedChoice = true;
+            finishReason = stop === "max_tokens" ? "length" : (stop === "end_turn" ? "stop" : stop);
+          }
+          const out = json.usage?.output_tokens;
+          if (validCount(out)) anthropicOutputTokens = out;
+          if (validCount(anthropicInputTokens) && validCount(anthropicOutputTokens) && validCount(anthropicInputTokens + anthropicOutputTokens)) {
+            totalTokens = anthropicInputTokens + anthropicOutputTokens;
+          }
+        } else if (type === "message_stop") {
+          finishedChoice = true;
+          if (!finishReason) finishReason = "stop";
+          complete = true;
+        }
+        return;
+      }
       if (responses) {
         const type = json?.type;
         if (type === "error" || type === "response.failed") {
@@ -521,6 +640,9 @@ export const streamChatCompletion = streamAiCompletion;
 // available. Retain only the ID, supported protocol and numeric token limits.
 export async function listAiModels(configuration, { signal } = {}) {
   const url = assertAiUrl(configuration.aiBaseUrl, "models");
+  const catalogUrl = new URL(url);
+  const openCodeGo = isOpenCodeGo(catalogUrl)
+    && /^\/(?:inference|zen)\/go\/v1\/models$/.test(catalogUrl.pathname);
   const apiKey = configuration.aiApiKey?.trim();
   if (!apiKey) throw new Error("请先填写 AI API Key。");
   if (signal?.aborted) throw safeError("CANCELLED");
@@ -566,8 +688,18 @@ export async function listAiModels(configuration, { signal } = {}) {
           nonTextTypes.has(item.type)) continue;
       const existing = catalog.get(id);
       const protocol = existing?.protocol ?? modelProtocol(item);
+      const unsupported = protocol ? null : (existing?.unsupportedProtocol ?? unsupportedModelProtocol(item));
+      const rawName = typeof item.name === "string" ? item.name.trim().replace(/[\x00-\x1f\x7f]/g, "").slice(0, 120) : "";
       const limits = modelLimits(item);
-      const model = { ...existing, id, protocol };
+      const model = {
+        ...existing,
+        id,
+        protocol,
+        ...(rawName && rawName !== id ? { name: existing?.name || rawName } : {}),
+        ...(unsupported ? { unsupportedProtocol: unsupported } : {}),
+        ...(openCodeGo && item.go?.training === true ? { trainingData: true } : {}),
+        ...(openCodeGo && item.go?.limited_regions === true ? { regionRestricted: true } : {}),
+      };
       for (const [key, value] of Object.entries(limits)) {
         // Duplicated listings may advertise different routes for one model.
         model[key] = Math.min(existing?.[key] ?? value, value);

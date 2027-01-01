@@ -129,18 +129,20 @@ test("effectivePerformanceTier follows host across all 4 tiers and supports loca
   }
 });
 
+// 2.1.x moved the lens runtime from src/design/lens.js to src/ui/liquid-glass.js.
 test("lens.js bounds SVG filter region and releases canvas backing store", () => {
-  const src = readFileSync(new URL("../src/design/lens.js", import.meta.url), "utf8");
+  const src = readFileSync(new URL("../src/ui/liquid-glass.js", import.meta.url), "utf8");
   assert.match(src, /MAX_REGION\s*=\s*2048/);
-  assert.match(src, /SPARE_MAPS\s*=\s*2/);
+  assert.match(src, /SPARE_MAPS\s*=\s*4/);
   assert.match(src, /canvas\.width\s*=\s*0;\s*\n\s*canvas\.height\s*=\s*0;/);
-  assert.match(src, /export function setLensEnabled/);
+  assert.match(src, /export function setLiquidGlassEnabled/);
 });
 
+// The performance tiers live in src/ui/v2.css after the v2 UI redesign.
 test("performance.css defines valid frosted blur, solid light surfaces, and zero-motion extreme tier", () => {
-  const css = readFileSync(new URL("../src/design/performance.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../src/ui/v2.css", import.meta.url), "utf8");
   assert.match(css, /html\[data-nf-perf-tier="frosted"\]/);
-  assert.match(css, /blur\(10px\)/);
+  assert.match(css, /blur\(12px\)/);
   assert.doesNotMatch(css, /html\[data-nf-perf-tier="frosted"\][^}]*--ds-lens:\s*none/);
   assert.match(css, /html\[data-nf-perf="true"\]/);
   assert.match(css, /backdrop-filter:\s*none\s*!important/);
