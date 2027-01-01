@@ -244,3 +244,10 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 
 - 回退 2.4.26 的 Telegram 文章默认自动全文：阅读页恢复只遵循每源「进入自动全文」开关（`feedAutoFullText`），不再按 Telegram URL 自动触发；移除 `shouldAutoFullText`/`autoFullText.mjs` 与相关单测。
 - 保留 2.4.25 及之前全部功能；版本升至 2.4.27/353。
+
+## 2.4.28 — Telegram 视频首开自动补源与 URL 形态兼容
+
+- `TelegramVideo` 首开直接向 Telegram embed 请求新鲜签名视频源并显示「正在获取视频…」，成功后原位播放；embed 失败回退原 `portal.url`，仍失败才显示失败壳并保留手动「重新提取重试」；自动补源仅一次、不循环，保留切篇取消与共享请求。
+- `telegramPostEmbedUrl` 兼容 `t.me/s/<channel>/<post>`（归一化为标准 embed）与 `t.me/c/<channel>/<post>`；`extractTelegramEmbed` 按 `data-post` 严格匹配（私密路径兼容 `c/` 前缀）。
+- 真实公网 `t.me/aigc1024/28910` 与 `t.me/s/aigc1024/28910?single` 验证：embed 200、`data-post` 匹配、真实 Telesco 视频 Range 206 `video/mp4`；Headless Chromium 播放 `readyState=4`、720×1280、paused=false。私密 `t.me/c/` 无公开 widget（Telegram 限制），仅做解析/匹配，真实请求会安全失败。
+- 版本升至 2.4.28/354。
