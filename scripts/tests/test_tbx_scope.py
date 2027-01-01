@@ -57,11 +57,20 @@ class TbxScopeTest(unittest.TestCase):
         self.assertEqual("", fixture["unit_test_filter"])
         self.assertEqual("test/browser/controls.spec.js", fixture["browser_test_filter"])
 
+        ui = tbx.selected_tests("nextflux", ["examples/nextflux/src/ui/ListView.jsx"], "", False)
+        self.assertFalse(ui["full_tests"])
+        self.assertTrue(ui["unit_test_filter"])
+        self.assertEqual(
+            "test/browser/new-ui-gestures.spec.js,test/browser/new-ui-hig.spec.js,test/browser/new-ui-icons.spec.js,"
+            "test/browser/new-ui-smoke.spec.js,test/browser/new-ui-sync.spec.js",
+            ui["browser_test_filter"],
+        )
+
     def test_shared_host_change_uses_nextflux_smoke_browser_suite(self):
         result = tbx.selected_tests("nextflux", ["core-data/src/main/kotlin/io/toolbox/core/data/ToolRecords.kt"], "", False)
         self.assertFalse(result["full_tests"])
         self.assertTrue(result["unit_test_filter"])
-        self.assertEqual("test/browser/packaged-startup.spec.js", result["browser_test_filter"])
+        self.assertEqual("test/browser/new-ui-smoke.spec.js", result["browser_test_filter"])
 
     def test_manual_full_stays_full(self):
         self.assertTrue(tbx.selected_tests("nextflux", [], "", True)["full_tests"])

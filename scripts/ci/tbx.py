@@ -173,11 +173,13 @@ NEXTFLUX_CSS_TESTS = {
 }
 
 # Smoke browser suite used when only shared host/CI files change (Chromium runs against a JS mock, not Android Kotlin).
-NEXTFLUX_SHARED_BROWSER_TESTS = {"test/browser/packaged-startup.spec.js"}
+NEXTFLUX_SHARED_BROWSER_TESTS = {"test/browser/new-ui-smoke.spec.js"}
 
 # Targeted source-prefix -> browser spec mapping for NextFlux. Matched entries still run all fast Node unit tests
 # (for JS/JSX changes); unmapped core files (e.g. src/App.jsx, src/main.jsx, src/unknown.js) fall back to all specs.
 NEXTFLUX_SOURCE_BROWSER_RULES = (
+    (("src/ui/", "src/App.jsx", "src/main.jsx", "src/render.jsx"),
+     {"test/browser/new-ui-smoke.spec.js", "test/browser/new-ui-sync.spec.js", "test/browser/new-ui-hig.spec.js", "test/browser/new-ui-icons.spec.js", "test/browser/new-ui-gestures.spec.js"}),
     (("src/toolbox/board/", "src/components/Board/"), {"test/browser/board.spec.js", "test/browser/interval-board.spec.js"}),
     (("src/toolbox/today/", "src/stores/today", "src/components/ArticleList/useTodayList.jsx"), {"test/browser/today.spec.js", "test/browser/startup.spec.js"}),
     (("src/toolbox/backlog/", "src/stores/backlog", "src/components/ArticleList/useBacklogList.jsx"), {"test/browser/backlog.spec.js"}),

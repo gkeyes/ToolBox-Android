@@ -2246,6 +2246,18 @@ html.light .v2Chips .v2Chip.on::before {
 }
 .v2PrimaryBtn:disabled { opacity: 0.45; }
 
+.v2SecondaryBtn {
+  width: 100%;
+  height: var(--touch-target);
+  border: 0;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--ink);
+  font-size: 15.5px;
+  font-weight: 650;
+}
+.v2SecondaryBtn:disabled { opacity: 0.45; }
+
 /* Action grid for Reader More sheet */
 .moreGrid {
   display: grid;
@@ -2521,11 +2533,11 @@ html.light .v2Chips .v2Chip.on::before {
 .v2Empty p { margin: 0; font-size: 13.5px; line-height: 1.5; max-width: 280px; }
 
 /* Press feedback stays on the compositor and does not move adjacent rows. */
-:is(.v2Chip, .v2PrimaryBtn, .sheetClose, .moreIcon, .sbIconBtn, .v2Seg button, .topicRef, .listFootBtn) {
+:is(.v2Chip, .v2PrimaryBtn, .v2SecondaryBtn, .sheetClose, .moreIcon, .sbIconBtn, .v2Seg button, .topicRef, .listFootBtn) {
   transition: transform 260ms var(--sp-press-release), background-color 160ms ease;
   touch-action: manipulation;
 }
-:is(.v2Chip, .v2PrimaryBtn, .sheetClose, .sbIconBtn, .v2Seg button, .topicRef, .listFootBtn):enabled:active,
+:is(.v2Chip, .v2PrimaryBtn, .v2SecondaryBtn, .sheetClose, .sbIconBtn, .v2Seg button, .topicRef, .listFootBtn):enabled:active,
 .moreCell:enabled:active .moreIcon,
 .summaryStop:enabled:active,
 .aiActions button:enabled:active,
@@ -2687,6 +2699,23 @@ html.light .v2Chips .v2Chip.on::before {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
+.v2SecondaryBtn {
+  position: relative;
+  isolation: isolate;
+  background: color-mix(in srgb, var(--card-bg) 62%, transparent) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--lg-edge-rim), 0 6px 16px -8px rgb(15 23 42 / 0.22) !important;
+  -webkit-backdrop-filter: blur(15px) saturate(170%);
+  backdrop-filter: blur(15px) saturate(170%);
+}
+.v2SecondaryBtn:disabled {
+  opacity: 1 !important;
+  background: var(--wash) !important;
+  color: var(--second) !important;
+  box-shadow: inset 0 0 0 1px var(--line) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 .v2Chip,
 .summaryStop,
 .aiActions button,
@@ -2777,7 +2806,7 @@ html[data-nf-perf="true"] [data-sonner-toast] {
   backdrop-filter: none !important;
   background: var(--sheet-bg) !important;
 }
-html[data-nf-perf-tier="extreme"] :is(.sheetBox.glassPanel, .sidebar, .loginCard, [data-sonner-toast], .v2Chip, .v2PrimaryBtn, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn) {
+html[data-nf-perf-tier="extreme"] :is(.sheetBox.glassPanel, .sidebar, .loginCard, [data-sonner-toast], .v2Chip, .v2PrimaryBtn, .v2SecondaryBtn, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn) {
   box-shadow: inset 0 0 0 0.5px var(--line) !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
@@ -2825,7 +2854,7 @@ html.light .v2Chip.on {
   background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 94%, white), color-mix(in srgb, var(--accent) 94%, transparent)) !important;
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
-  html:root :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn) {
+  html:root :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2SecondaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn) {
     -webkit-backdrop-filter: none !important;
     backdrop-filter: none !important;
   }
@@ -2841,14 +2870,15 @@ html.light .v2Chip.on {
   html:root .mergeStrip,
   html:root .resumeCard,
   html:root .joinedReadBtn,
-  html:root .v2Chip { background: var(--card-bg) !important; }
+  html:root .v2Chip,
+  html:root .v2SecondaryBtn { background: var(--card-bg) !important; }
   html:root .summaryProgress { background: var(--accent-bg) !important; }
   html:root .v2Chip.on { background: var(--accent) !important; }
   html:root .v2PrimaryBtn:not(.v2DangerBtn):not(:disabled),
   html:root .aiActions button.primary:not(:disabled) { background: var(--accent) !important; }
   html:root .v2PrimaryBtn.v2DangerBtn:not(:disabled) { background: var(--danger) !important; }
 }
-html[data-nf-perf="true"] :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn, .v2Group, .v2Preview) {
+html[data-nf-perf="true"] :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2SecondaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn, .v2Group, .v2Preview) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -2866,13 +2896,14 @@ html[data-nf-perf="true"] .nextRow,
 html[data-nf-perf="true"] .mergeStrip,
 html[data-nf-perf="true"] .resumeCard,
 html[data-nf-perf="true"] .joinedReadBtn,
-html[data-nf-perf="true"] .v2Chip { background: var(--card-bg) !important; }
+html[data-nf-perf="true"] .v2Chip,
+html[data-nf-perf="true"] .v2SecondaryBtn { background: var(--card-bg) !important; }
 html[data-nf-perf="true"] .summaryProgress { background: var(--accent-bg) !important; }
 html[data-nf-perf="true"] .v2Chip.on { background: var(--accent) !important; }
 html[data-nf-perf="true"] .v2PrimaryBtn:not(.v2DangerBtn):not(:disabled),
 html[data-nf-perf="true"] .aiActions button.primary:not(:disabled) { background: var(--accent) !important; }
 html[data-nf-perf="true"] .v2PrimaryBtn.v2DangerBtn:not(:disabled) { background: var(--danger) !important; }
-html[data-nf-perf-tier="extreme"] :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn, .v2Group, .v2Preview) {
+html[data-nf-perf-tier="extreme"] :is(.sheetClose, .v2Seg, .aiActions button, .summaryProgress, .summaryStop, .topicStreamPreview, .v2PrimaryBtn, .v2SecondaryBtn, .v2Chip, .listFootBtn, .nextRow, .mergeStrip, .resumeCard, .joinedReadBtn, .v2Group, .v2Preview) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
@@ -2890,7 +2921,8 @@ html[data-nf-perf-tier="extreme"] .nextRow,
 html[data-nf-perf-tier="extreme"] .mergeStrip,
 html[data-nf-perf-tier="extreme"] .resumeCard,
 html[data-nf-perf-tier="extreme"] .joinedReadBtn,
-html[data-nf-perf-tier="extreme"] .v2Chip { background: var(--card-bg) !important; }
+html[data-nf-perf-tier="extreme"] .v2Chip,
+html[data-nf-perf-tier="extreme"] .v2SecondaryBtn { background: var(--card-bg) !important; }
 html[data-nf-perf-tier="extreme"] .summaryProgress { background: var(--accent-bg) !important; }
 html[data-nf-perf-tier="extreme"] .v2Chip.on { background: var(--accent) !important; }
 html[data-nf-perf-tier="extreme"] .v2PrimaryBtn:not(.v2DangerBtn):not(:disabled),

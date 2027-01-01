@@ -1719,7 +1719,7 @@ export default function ListView({ route, nav, onArticlesChange }) {
           <CheckCheck size={18} />
           <span>全部标为已读</span>
         </button>
-        <button type="button" className="v2Row" onClick={() => setMarkAllConfirmOpen(false)}>
+        <button type="button" className="v2SecondaryBtn" onClick={() => setMarkAllConfirmOpen(false)}>
           <span>取消</span>
         </button>
       </Sheet>

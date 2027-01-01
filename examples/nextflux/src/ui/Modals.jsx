@@ -562,7 +562,7 @@ function UnsubscribeModal({ modal, onClose, nav }) {
         <p style={{ fontSize: 13.5 }}>将从 Miniflux 删除该订阅源，并清理其本地缓存文章。</p>
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" className="v2Chip" style={{ flex: 1, height: "var(--touch-target)" }} onClick={onClose}>
+        <button type="button" className="v2SecondaryBtn" style={{ flex: 1 }} onClick={onClose}>
           取消
         </button>
         <button
@@ -621,7 +621,7 @@ function DeleteCategoryModal({ modal, onClose, nav }) {
         </p>
       </div>
       <div style={{ display: "flex", gap: 8 }}>
-        <button type="button" className="v2Chip" style={{ flex: 1, height: "var(--touch-target)" }} onClick={onClose}>
+        <button type="button" className="v2SecondaryBtn" style={{ flex: 1 }} onClick={onClose}>
           取消
         </button>
         <button
@@ -1282,8 +1282,8 @@ function AccountModal({ onClose, nav }) {
           <div style={{ display: "flex", gap: 8 }}>
             <button
               type="button"
-              className="v2Chip"
-              style={{ flex: 1, height: "var(--touch-target)" }}
+              className="v2SecondaryBtn"
+              style={{ flex: 1 }}
               disabled={busy}
               onClick={() => setConfirming(false)}
             >
