@@ -51,7 +51,7 @@ class BrowserActivity : ComponentActivity() {
     private val mediaLayoutCompatScript by lazy {
         applicationContext.assets.open("browser/media-layout-compat.js").bufferedReader().use { it.readText() }
     }
-    private val ssl = BrowserSslController({ state.webView }) { state.certificateBypassed = it }
+    private val ssl = BrowserSslController()
     private val capabilities = BrowserCapabilityController(this) { it === state.webView }
     private val navigation = BrowserNavigationController(
         context = this,
@@ -133,7 +133,6 @@ class BrowserActivity : ComponentActivity() {
                     BrowserScreen(
                         state = state,
                         filters = filters,
-                        ssl = ssl,
                         capabilities = capabilities,
                         navigation = navigation,
                         hasBrowserPrompt = { hasBrowserPrompt },

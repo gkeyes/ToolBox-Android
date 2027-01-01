@@ -163,12 +163,10 @@ private fun BrowserAddressCapsule(
     val colors = ToolBoxThemeTokens.colors
     val uri = remember(state.address) { Uri.parse(state.address) }
     val unencrypted = uri.scheme == "http"
-    // A page loaded past a certificate error, or with plain-HTTP content, is no safer than HTTP.
-    val insecure = unencrypted || state.certificateBypassed || state.mixedContent
     val action = state.interaction.loadAction(state.clearing)
     val filtering = filters.snapshot.active(filters.site)
     val blocked = filters.blockedCount
-    val hostColor = if (state.interaction.unresponsive || insecure) colors.danger else colors.textPrimary
+    val hostColor = if (state.interaction.unresponsive) colors.danger else colors.textPrimary
     Row(
         // Glass rim and soft shadow; the fill stays nearly opaque because the bar can't blur the
         // live web page under it, and the address must stay readable over any page.
@@ -237,18 +235,13 @@ private fun BrowserAddressCapsule(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
         ) {
-            // On narrow phones the lock gives its room to the domain; an insecure page keeps its warning globe.
-            if (insecure || !narrow) {
+            // On narrow phones the lock gives its room to the domain; plain HTTP keeps its globe.
+            if (unencrypted || !narrow) {
                 ToolBoxIcon(
-                    if (insecure) ToolBoxIconKey.Globe else ToolBoxIconKey.Lock,
-                    when {
-                        unencrypted -> "HTTP 页面"
-                        state.certificateBypassed -> "证书有问题的页面"
-                        state.mixedContent -> "含不安全内容的页面"
-                        else -> "HTTPS 页面"
-                    },
+                    if (unencrypted) ToolBoxIconKey.Globe else ToolBoxIconKey.Lock,
+                    if (unencrypted) "HTTP 页面" else "HTTPS 页面",
                     modifier = Modifier.size(14.dp),
-                    tint = hostColor,
+                    tint = colors.textSecondary,
                 )
                 Spacer(Modifier.width(4.dp))
             }

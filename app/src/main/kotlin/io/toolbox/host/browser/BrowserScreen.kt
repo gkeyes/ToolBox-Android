@@ -46,7 +46,6 @@ internal interface BrowserScreenActions {
 internal fun BrowserScreen(
     state: BrowserUiState,
     filters: BrowserFilterController,
-    ssl: BrowserSslController,
     capabilities: BrowserCapabilityController,
     navigation: BrowserNavigationController,
     hasBrowserPrompt: () -> Boolean,
@@ -85,15 +84,18 @@ internal fun BrowserScreen(
     // (at once when the bar returns, after it is gone when it leaves), never per frame.
     val reserveChrome by remember(chromeVisible) { derivedStateOf { chromeVisible || chromeShown > 0.001f } }
     var bottomBarHeight by remember { mutableIntStateOf(0) }
+    val navigationBottom = WindowInsets.navigationBars.getBottom(density)
     // Never record the WebView as a glass backdrop: re-drawing a live page into a Compose layer makes
     // it flash white while it repaints (scrolling, video) and cannot capture a video surface at all.
     // The toolbar controls keep their near-opaque tint instead of blurring the page under them.
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
-        Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding().clipToBounds()) {
+        Box(Modifier.fillMaxSize().imePadding().clipToBounds()) {
             Box(
                 Modifier.fillMaxSize().padding(
-                    bottom = with(density) { if (reserveChrome) bottomBarHeight.toDp() else 0.dp },
+                    bottom = with(density) {
+                        if (reserveChrome) (bottomBarHeight + if (typing) 0 else navigationBottom).toDp() else 0.dp
+                    },
                 ),
             ) {
                 state.webView?.let { page -> key(page) { AndroidView(factory = { page }, modifier = Modifier.fillMaxSize()) } }
@@ -103,6 +105,10 @@ internal fun BrowserScreen(
             if (reserveChrome) {
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .windowInsetsPadding(
+                            WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
+                        )
                         .graphicsLayer { translationY = size.height * (1f - chromeShown) },
                 ) {
                     BrowserFilterControls(filters, state.resumed)
@@ -146,11 +152,7 @@ internal fun BrowserScreen(
     if (state.diagnostics.visible) BrowserMediaDiagnosticsSheet(state, actions)
     if (state.userAgentSheet) BrowserUserAgentSheet(state, actions)
     if (state.fullAddress) BrowserAddressSheet(state, actions)
-    if (state.resumed) {
-        ssl.Prompt()
-        capabilities.Prompt(visible = !ssl.hasPrompt)
-        if (!ssl.hasPrompt && !capabilities.hasPrompt) navigation.Prompt()
-    }
+    if (state.resumed) capabilities.Prompt()
     if (state.clearConfirmation) BrowserClearDataDialog(state, actions)
     // Avoid stacked dialogs and background-window prompts; a recovery callback removes this immediately.
     if (state.interaction.showRecoveryPrompt && state.resumed && !hasBrowserPrompt() && !state.hasOpenPanel &&
@@ -182,7 +184,7 @@ private fun BrowserLoadProgress(state: BrowserUiState) {
             progress.snapTo(0f)
         }
     }
-    Box(Modifier.fillMaxWidth().height(2.dp).drawBehind {
+    Box(Modifier.fillMaxWidth().statusBarsPadding().height(2.dp).drawBehind {
         if (opacity.value <= 0f) return@drawBehind
         val filled = size.width * progress.value.coerceIn(0f, 1f)
         val start = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - filled else 0f
@@ -203,6 +205,7 @@ private fun BrowserErrorOverlay(state: BrowserUiState, actions: BrowserScreenAct
         val notice = remember { mutableStateOf(false) }.also { last -> if (state.error != null) last.value = state.errorIsNotice }.value
         Column(
             Modifier.fillMaxSize().background(colors.background)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = ToolBoxThemeTokens.spacing.md, vertical = ToolBoxThemeTokens.spacing.lg)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.Center,

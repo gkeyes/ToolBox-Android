@@ -275,7 +275,7 @@ internal class BrowserWebViewFactory(
                 ssl.handle(view, handler, failure)
                 if (view === state.webView && state.diagnostics.capturing) {
                     BrowserMediaDiagnostics.networkEvent(
-                        label = "TLS 等待用户选择",
+                        label = "TLS 已自动继续",
                         url = failure.url.orEmpty(),
                         detail = "primaryError=${failure.primaryError}",
                     )?.let(state.diagnostics::record)

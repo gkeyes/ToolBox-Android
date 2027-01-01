@@ -49,7 +49,7 @@ internal object BrowserCompatibilityPolicy {
 
     fun applyCompat(settings: WebSettings) {
         if (WebViewFeature.isFeatureSupported(WebViewFeature.SAFE_BROWSING_ENABLE)) {
-            WebSettingsCompat.setSafeBrowsingEnabled(settings, true)
+            WebSettingsCompat.setSafeBrowsingEnabled(settings, false)
         }
         // Media Integrity remains at the platform default. Experimental BFCache/prerender toggles
         // stay untouched: predictable memory and navigation behavior is more important here.

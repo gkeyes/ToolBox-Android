@@ -632,7 +632,7 @@ class LayoutScreenshotTest(private val fontScale: Float) {
         assertFalse("domain is cut at font $fontScale", layout.isLineEllipsized(0) || layout.hasVisualOverflow)
     }
 
-    /** A long domain may still be cut, but never below the 10dp floor; insecure pages keep their warning. */
+    /** A long domain may still be cut, but never below the 10dp floor; certificate and mixed-content warnings are gone. */
     @Test fun browserLongDomainStaysAboveFloor() {
         val state = BrowserUiState().apply { address = "https://www.bankofamerica.com/login" }
         compose.setContent {
@@ -657,10 +657,10 @@ class LayoutScreenshotTest(private val fontScale: Float) {
         check("http", "HTTP 页面")
         state.address = "https://www.bankofamerica.com/login"
         state.certificateBypassed = true
-        check("certificate bypassed", "证书有问题的页面")
+        check("certificate bypassed", null)
         state.certificateBypassed = false
         state.mixedContent = true
-        check("mixed content", "含不安全内容的页面")
+        check("mixed content", null)
         state.mixedContent = false
         // Unresponsive: the status keeps its own capped width and the domain gets the rest of the row.
         state.interaction = BrowserInteractionState(unresponsive = true)

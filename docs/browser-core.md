@@ -11,25 +11,30 @@ Content filtering is described in [Browser filtering](browser-filtering.md).
   protocol rewriting is performed. Generated `blob:`, `data:` and `about:blank` documents
   remain engine-owned. App links are offered explicitly, with a validated HTTP(S) fallback
   when an Android intent link supplies one.
-- **TLS.** Recoverable TLS errors, including those from cross-origin page resources, are queued
-  for a visible continue/cancel choice. WebView may reuse accepted certificate decisions during
-  that document session; host navigation, reload, history traversal and disposal clear them.
-  Non-recoverable TLS/network failures remain subject to the platform network stack.
-- **Safe Browsing.** Warnings offer a continue/return choice rather than unconditional rejection.
+- **TLS.** Certificate errors, including those from cross-origin page resources, continue
+  automatically with no host dialog, matching a plain browser. Non-recoverable TLS/network
+  failures remain subject to the platform network stack.
+- **Safe Browsing.** Safe Browsing warnings are disabled in WebView settings; any hit proceeds
+  without a dialog.
 - **Website permissions.** Camera, microphone, location and MIDI requests name the requesting
   website. Pure HTTPS protected-media playback keeps its existing behaviour.
 - **Files and downloads.** File inputs open Android's document picker with MIME and
   single/multiple selection support; capture-directly-to-camera is not implemented. HTTP(S)
-  downloads go to DownloadManager after confirmation. Generated blob/data downloads are not
-  currently transferable to the system downloader.
+  downloads go directly to DownloadManager without a confirmation dialog. Generated blob/data
+  downloads are not currently transferable to the system downloader.
 - **Find in page.** The menu opens an inline WebView search. The bar waits 180 ms after
   typing, clears stale matches and tracks the current and total matches. At 600 dp
   and wider, the toolbar also exposes forward, find and share.
 - **History.** The menu uses a snapshot of up to eight steps in either direction.
   A jump rechecks the current position, current URL and destination before traversal.
   The browser keeps no separate persistent history database.
+- **Links.** App links and custom schemes open directly when tapped (or by a main-frame
+  redirect); frames without a gesture stay ignored. No host confirmation dialog is shown.
+- **Immersive layout.** The page draws edge-to-edge under the status and navigation bars;
+  floating controls keep navigation-bar, display-cutout and keyboard insets.
 - **Other.** The browser keeps its own cookie store, UA modes, media layout recovery,
-  fullscreen player and optional content filtering.
+  fullscreen player and optional content filtering. The connection indicator stays neutral
+  (no certificate or mixed-content warning labels).
 
 ## Key files
 
