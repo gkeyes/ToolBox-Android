@@ -10,9 +10,15 @@ class BrowserUserAgentPolicyTest {
         "Mozilla/5.0 (Linux; Android 10; K; wv) AppleWebKit/537.36 " +
             "(KHTML, like Gecko) Version/4.0 Chrome/125.0.6422.147 Mobile Safari/537.36"
 
-    @Test fun defaultModeIsChromeMobile() {
-        assertEquals(BrowserUserAgentMode.ChromeMobile, BrowserUserAgentMode.fromStored(null))
-        assertEquals(BrowserUserAgentMode.ChromeMobile, BrowserUserAgentMode.fromStored("unknown"))
+    @Test fun defaultModeIsAndroidWebViewAndLegacyChromeMigrates() {
+        assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored(null))
+        assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("unknown"))
+        // The old default value was stored only after a manual choice; it now migrates so an
+        // upgrade stops sending a spoofed Chrome identity that WAF sites reject.
+        assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("chrome_mobile"))
+        assertEquals(BrowserUserAgentMode.ChromeMobile, BrowserUserAgentMode.fromStored("chrome_mobile_v2"))
+        assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("android_webview"))
+        assertEquals(BrowserUserAgentMode.DesktopChrome, BrowserUserAgentMode.fromStored("desktop_chrome"))
     }
 
     @Test fun chromeMobileRemovesWebViewMarkersWithoutLosingEngineVersion() {

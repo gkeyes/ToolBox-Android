@@ -50,7 +50,7 @@ internal class BrowserUiState {
     var menu by mutableStateOf(false)
     val diagnostics = BrowserMediaSession()
     var userAgentSheet by mutableStateOf(false)
-    var userAgentMode by mutableStateOf(BrowserUserAgentMode.ChromeMobile)
+    var userAgentMode by mutableStateOf(BrowserUserAgentMode.AndroidWebView)
     var clearConfirmation by mutableStateOf(false)
     var fullAddress by mutableStateOf(false)
     var clearing by mutableStateOf(false)

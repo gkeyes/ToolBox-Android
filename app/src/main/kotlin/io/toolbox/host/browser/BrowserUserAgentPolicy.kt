@@ -4,13 +4,17 @@ internal enum class BrowserUserAgentMode(
     val storageValue: String,
     val shortLabel: String,
 ) {
-    ChromeMobile("chrome_mobile", "Chrome Mobile"),
+    // Chrome Mobile spoofs the UA/Client Hints but the JS fingerprint stays WebView, which
+    // makes WAF/Cloudflare sites reject the page. The legacy "chrome_mobile" value is
+    // intentionally unmapped so it migrates to the honest Android WebView identity; a new
+    // manual selection stores "chrome_mobile_v2" and persists as before.
+    ChromeMobile("chrome_mobile_v2", "Chrome Mobile"),
     AndroidWebView("android_webview", "WebView"),
     DesktopChrome("desktop_chrome", "Desktop");
 
     companion object {
         fun fromStored(value: String?): BrowserUserAgentMode =
-            entries.firstOrNull { it.storageValue == value } ?: ChromeMobile
+            entries.firstOrNull { it.storageValue == value } ?: AndroidWebView
     }
 }
 

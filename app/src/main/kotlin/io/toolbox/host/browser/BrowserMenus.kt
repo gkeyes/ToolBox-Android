@@ -289,7 +289,7 @@ internal fun BrowserUserAgentSheet(state: BrowserUiState, actions: BrowserScreen
                     )
                     Spacer(Modifier.height(4.dp))
                     ToolBoxText(
-                        "切换后会重新加载当前网页。默认使用 Chrome Mobile，提高视频和登录页兼容性。",
+                        "切换后会重新加载当前网页。默认使用 Android WebView 的真实身份，减少网站拒绝；需要时再切换 Chrome Mobile 或 Desktop。",
                         style = ToolBoxThemeTokens.textStyles.body.copy(
                             color = colors.textSecondary,
                             fontSize = 13.sp,
@@ -301,16 +301,16 @@ internal fun BrowserUserAgentSheet(state: BrowserUiState, actions: BrowserScreen
             BrowserUserAgentOption(
                 state,
                 actions,
-                mode = BrowserUserAgentMode.ChromeMobile,
-                label = "Chrome Mobile",
-                description = "默认 · 适合大多数移动网页和视频播放器",
+                mode = BrowserUserAgentMode.AndroidWebView,
+                label = "Android WebView",
+                description = "默认 · 原始身份 · 兼容性最好，不易被网站拒绝",
             )
             BrowserUserAgentOption(
                 state,
                 actions,
-                mode = BrowserUserAgentMode.AndroidWebView,
-                label = "Android WebView",
-                description = "原始身份 · 用于兼容性排查",
+                mode = BrowserUserAgentMode.ChromeMobile,
+                label = "Chrome Mobile",
+                description = "伪装 Chrome · 部分风控网站可能拒绝",
             )
             BrowserUserAgentOption(
                 state,
