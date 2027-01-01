@@ -221,3 +221,8 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 2.2.8 追加：#910 修正源列表右滑语义——仅搜索页（唯一带返回今日按钮的子页）右滑返回今日；today/all/board/feed/category/starred 左→右滑统一打开订阅侧栏，符合左上角订阅入口；并补齐动效降级与按压曲线统一。
 
 2.2.9 动效统一补口：左上角 scopeTitle 原名改为 block+min-width0 溢出省略号（长源名不再硬切）；列表 today/all/feed/category/starred 互切增加 240ms WAAPI 淡入（仅范围切换，同范围刷新/已读不重播，低配/减弱动态跳过）；v2Seg button 与 v2Switch 补回 transform 按压过渡；navline.sub 动画改 backwards 不再压住按压；sheetClose 0.92 按压提高选择器优先级生效。
+
+
+## 2.4.22 — 内联视频原位补源
+
+- Telegram 占位/过期视频与 Miniflux 视频附件改为原位补源播放，失败保留原文与重试（合入冬至候选补丁）。
