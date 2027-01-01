@@ -102,7 +102,7 @@ internal fun Modifier.browserChromeGlass(
 ): Modifier {
     val materials = ToolBoxThemeTokens.materials
     val glass = if (materials.realBlurEnabled && materials.shadowsEnabled) {
-        Modifier.shadow(
+        this.shadow(
             elevation = 8.dp,
             shape = shape,
             clip = false,
@@ -110,7 +110,7 @@ internal fun Modifier.browserChromeGlass(
             spotColor = Color.Black.copy(alpha = 0.30f),
         )
     } else {
-        Modifier
+        this
     }
     return glass.clip(shape).background(tint, shape).border(1.dp, edge, shape)
 }

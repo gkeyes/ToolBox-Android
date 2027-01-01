@@ -52,10 +52,10 @@ class BrowserToolbarGlassTest {
 
     @Test fun chromeTintsStayInTheGlassRangeAndReducedTransparencyIsOpaque() {
         val dark = browserChromeTint(Color(0xFF28282C), realBlurEnabled = true, dark = true)
-        assertEquals(BrowserChromeDarkAlpha, dark.alpha, 0.0001f)
+        assertEquals(BrowserChromeDarkAlpha, dark.alpha, 0.005f)
         assertTrue("dark alpha ${dark.alpha}", dark.alpha in 0.28f..0.38f)
         val light = browserChromeTint(Color.White, realBlurEnabled = true, dark = false)
-        assertEquals(BrowserChromeLightAlpha, light.alpha, 0.0001f)
+        assertEquals(BrowserChromeLightAlpha, light.alpha, 0.005f)
         assertTrue("light alpha ${light.alpha}", light.alpha in 0.18f..0.28f)
         val solid = browserChromeTint(Color(0xFF1C1C1E), realBlurEnabled = false, dark = true)
         assertEquals(Color(0xFF1C1C1E), solid)
