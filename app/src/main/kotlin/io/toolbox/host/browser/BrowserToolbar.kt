@@ -15,12 +15,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -28,6 +31,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -76,6 +81,22 @@ internal fun browserChromeTextShadow(): Shadow {
     }
 }
 
+/** Draws an opposite-tone outline behind a [BasicText] layout, readable with no background fill. */
+private fun Modifier.browserChromeTextOutline(
+    layout: TextLayoutResult?,
+    color: Color,
+    width: Float,
+): Modifier = drawWithContent {
+    if (layout != null && width > 0f) {
+        drawText(
+            textLayoutResult = layout,
+            color = color,
+            drawStyle = Stroke(width = width, join = StrokeJoin.Round),
+        )
+    }
+    drawContent()
+}
+
 /**
  * Browser controls draw no fill at all in normal mode. The browser process has no page backdrop
  * (`LocalToolBoxButtonBackdrop` is null), so there is nothing to refract or blur; a transparent
@@ -116,8 +137,8 @@ internal fun BrowserChromeIcon(icon: ToolBoxIconKey, tint: Color, size: Dp) {
             icon,
             contentDescription = null,
             modifier = Modifier.size(size).graphicsLayer {
-                scaleX = 1.22f
-                scaleY = 1.22f
+                scaleX = 1.24f
+                scaleY = 1.24f
             },
             tint = shadow.color,
         )
@@ -245,6 +266,10 @@ private fun BrowserAddressCapsule(
     val filtering = filters.snapshot.active(filters.site)
     val blocked = filters.blockedCount
     val hostColor = if (state.interaction.unresponsive) colors.danger else colors.textPrimary
+    val textShadow = browserChromeTextShadow()
+    val outlineWidth = with(LocalDensity.current) { 1.5.dp.toPx() }
+    var hostLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    var statusLayout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Row(
         // Fully transparent chrome: no fill over the page, only a faint rim plus text/icon shadows.
         modifier.fillMaxHeight()
@@ -330,7 +355,6 @@ private fun BrowserAddressCapsule(
                 lineHeight = 20.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = hostColor,
-                shadow = browserChromeTextShadow(),
             )
             // Below a 0.67 font scale the 10dp floor would exceed the 15sp maximum, which StepBased rejects.
             val minHostSize = with(LocalDensity.current) { 10.dp.toSp() }.let { if (it.value > 15f) 15.sp else it }
@@ -341,20 +365,24 @@ private fun BrowserAddressCapsule(
                 // the domain is weighted, so it gets everything the label leaves.
                 BasicText(
                     "未响应 · ",
-                    modifier = Modifier.widthIn(max = 44.dp).testTag("browser_address_status"),
+                    modifier = Modifier.widthIn(max = 44.dp).testTag("browser_address_status")
+                        .browserChromeTextOutline(statusLayout, textShadow.color, outlineWidth),
                     maxLines = 1,
                     autoSize = TextAutoSize.StepBased(minFontSize = if (minHostSize.value > 13f) 13.sp else minHostSize, maxFontSize = 13.sp, stepSize = 0.5.sp),
                     style = hostStyle,
+                    onTextLayout = { statusLayout = it },
                 )
             }
             BasicText(
                 // Checked first: a lookup before the list loads would latch OkHttp's failure for the process.
                 if (BrowserPublicSuffix.ready) browserDisplayHost(uri.host.orEmpty()) else uri.host.orEmpty(),
-                modifier = Modifier.weight(1f, fill = false).testTag("browser_address_host"),
+                modifier = Modifier.weight(1f, fill = false).testTag("browser_address_host")
+                    .browserChromeTextOutline(hostLayout, textShadow.color, outlineWidth),
                 maxLines = 1,
                 overflow = TextOverflow.StartEllipsis,
                 autoSize = TextAutoSize.StepBased(minFontSize = minHostSize, maxFontSize = 15.sp, stepSize = 0.5.sp),
                 style = hostStyle,
+                onTextLayout = { hostLayout = it },
             )
         }
         BrowserRefreshButton(
