@@ -190,7 +190,12 @@ export function extractTelegramEmbed({ html, embedUrl } = {}) {
   const source = String(html || "");
   if (!source) return null;
   const document = parseDocument(source, { decodeEntities: true });
-  const nodes = document.children || [];
+  const messages = DomUtils.findAll(node => hasClassToken(node, "tgme_widget_message") && node.attribs?.["data-post"], document.children);
+  const post = embedUrl && telegramPostEmbedUrl(embedUrl);
+  const message = post && messages.find(node =>
+    node.attribs["data-post"].toLowerCase() === new URL(post).pathname.slice(1).toLowerCase());
+  if (post && messages.length && !message) return null;
+  const nodes = message ? [message] : document.children;
   const textNode = DomUtils.findAll(
     (node) => node?.type === "tag" && hasClassToken(node, "tgme_widget_message_text"),
     nodes, true,
@@ -226,6 +231,7 @@ export function extractTelegramEmbed({ html, embedUrl } = {}) {
     : "https://t.me/";
   return {
     source: "telegram-embed",
+    videos,
     content: blocks.join(""),
     metadata: { url: baseUrl, baseUrl },
   };

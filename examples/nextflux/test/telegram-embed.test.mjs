@@ -155,3 +155,12 @@ test("candidate selection filters embed garbage and fails instead of returning i
   assert.throws(() => chooseBestArticleCandidate([garbage]), /未提取到可用正文/);
   assert.throws(() => chooseBestArticleCandidate([]), /没有可用的全文候选/);
 });
+
+test("video refresh selects only the requested Telegram post and decodes its URL once", () => {
+  const other = '<div class="tgme_widget_message" data-post="example/1"><video src="https://example.test/other.mp4"></video></div>';
+  assert.equal(extractTelegramEmbed({ html: other, embedUrl: EMBED_URL }), null);
+  const result = extractTelegramEmbed({ html: other + EMBED_HTML, embedUrl: EMBED_URL });
+  assert.deepEqual(result.videos.map(video => video.sources), [
+    ["https://cdn4.telesco.pe/file/fresh-video.mp4?token=abc&x=1"],
+  ]);
+});

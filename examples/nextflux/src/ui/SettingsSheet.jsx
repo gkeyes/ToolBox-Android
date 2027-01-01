@@ -1273,14 +1273,14 @@ function AboutSection() {
         </span>
         <div>
           <h3 style={{ margin: 0, fontSize: 18 }}>NextFlux</h3>
-          <p style={{ margin: "2px 0 0", fontSize: 13 }}>Pure Liquid Glass · v2.4.21</p>
+          <p style={{ margin: "2px 0 0", fontSize: 13 }}>Pure Liquid Glass · v2.4.22</p>
         </div>
       </div>
 
       <div className="v2Group">
         <div className="v2Row">
           <span>版本</span>
-          <span className="rowVal">2.4.21</span>
+          <span className="rowVal">2.4.22</span>
         </div>
         <div className="v2Row">
           <span>Miniflux 服务器</span>
@@ -1324,7 +1324,7 @@ export default function SettingsSheet({ open, initialTab = null, onClose, onOpen
     ai: settings.aiApiKey ? settings.aiModel || "已配置" : "未配置",
     speech: settings.speechApiKey ? settings.speechModel || "已配置" : "默认",
     sync: isContinuous ? "后台运行中" : settings.syncInterval === "0" ? "手动" : `每 ${settings.syncInterval || 15} 分钟`,
-    about: "v2.4.21",
+    about: "v2.4.22",
   };
 
   return (

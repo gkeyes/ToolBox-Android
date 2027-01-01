@@ -28,7 +28,7 @@ the same hash-checked Tailwind Oxide archive, not independently upgraded.
 Original location fields describe the source inventory.
 Source inventory lockfile SHA-256: d9be22538f9a6060638f48035f90456611f71df2364ed106f86984fec2559de2
 
-Lockfile SHA-256: ca354254bf30031e93d88d2897dfe00f36be1b6823840824f74211e256125bac
+Lockfile SHA-256: d26a01107c953c217e840fc9c8f2fa9c43b1f55df78d414d12f676ca2806ef19
 Build-only cleanup removed unused direct dependencies and unreachable lock entries; the license inventory remains a conservative superset.
 Inventory entries: 240
 Distinct license/notice texts: 122

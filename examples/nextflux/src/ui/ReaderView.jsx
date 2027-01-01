@@ -78,7 +78,9 @@ import {
 } from "@/toolbox/media.js";
 import { mediaDownloadError, mediaDownloadName } from "@/toolbox/mediaDownload.mjs";
 import { supportsVideoFullscreen } from "@/toolbox/mediaFullscreen.js";
-import { isHlsPlaylist, isMediaPlaylist } from "@/reading/media-sources.mjs";
+import { telegramPostEmbedUrl, extractTelegramEmbed } from "@/reading/adapters/telegram.mjs";
+import { fetchWebDocument } from "@/reading/extractors/source.mjs";
+import { isHlsPlaylist, isMediaPlaylist, mediaSourceCandidates } from "@/reading/media-sources.mjs";
 import { copyText, openInBrowser, shareText } from "@/toolbox/actions.js";
 import { acquireMoving, afterReaderMove, grabReader, listFrame } from "./readerMotion.js";
 import { subscribeGestureReset } from "./gestureLifecycle.js";
@@ -213,7 +215,37 @@ function ArticleImagePortal({ portal, keepAlive, highPriority = false, onOpenLig
 
 const MEDIA_BLACK_POSTER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
-function ArticleMediaPortal({ portal, onReextract }) {
+// Refresh the video in place. A failed or text-only embed must not replace the article.
+function TelegramVideo({ portal, embedUrl }) {
+  const [fresh, setFresh] = useState(null);
+  const [attempt, setAttempt] = useState(portal.url ? 0 : 1);
+  const [pending, setPending] = useState(!portal.url);
+  const retry = useCallback(() => setAttempt(n => n + 1), []);
+  useEffect(() => {
+    if (!attempt) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPending(true);
+    fetchWebDocument(embedUrl, undefined, { signal }).then(({ html }) => {
+      if (signal.aborted) return;
+      const video = extractTelegramEmbed({ html, embedUrl })?.videos[portal.videoIndex];
+      if (!video) throw new Error("没有可播放的视频源");
+      setFresh({ ...portal, url: video.sources[0], sources: video.sources.map(url => ({ url })), attempt });
+    }).catch(() => {
+      if (!signal.aborted) toast.error("未能获取视频，请重试");
+    }).finally(() => {
+      if (!signal.aborted) setPending(false);
+    });
+    return () => controller.abort();
+  }, [attempt, embedUrl, portal]);
+  if (pending && !portal.url && !fresh) return createPortal(<p role="status">正在获取视频…</p>, portal.target);
+  if (!fresh && !portal.url) return createPortal(
+    <button type="button" className="mediaActionBtn" onClick={retry}>重新提取重试</button>, portal.target);
+  return <ArticleMediaPortal key={fresh?.attempt ?? 0} portal={fresh || portal}
+    refreshing={pending} onReextract={retry} onFirstFailure={attempt ? null : retry} />;
+}
+
+function ArticleMediaPortal({ portal, onReextract, onFirstFailure, refreshing }) {
   const [mediaUrl, setMediaUrl] = useState(null);
   const [hlsIndex, setHlsIndex] = useState(-1);
   const [directIndex, setDirectIndex] = useState(0);
@@ -488,6 +520,10 @@ function ArticleMediaPortal({ portal, onReextract }) {
     setDownload({ phase: "cancelled" });
   };
 
+  useEffect(() => {
+    if (failed) onFirstFailure?.();
+  }, [failed, onFirstFailure]);
+
   if (!primaryUrl) return null;
 
   if (kind === "iframe") {
@@ -614,12 +650,13 @@ function ArticleMediaPortal({ portal, onReextract }) {
           <button
             type="button"
             className="mediaActionBtn"
+            disabled={refreshing}
             onClick={() => {
               if (onReextract) void onReextract();
               else handleRetryPlayback();
             }}
           >
-            {onReextract ? "重新提取重试" : "重试"}
+            {refreshing ? "正在获取视频…" : onReextract ? "重新提取重试" : "重试"}
           </button>
         </div>
       )}
@@ -724,6 +761,8 @@ const SafeArticleBody = memo(function SafeArticleBody({
   onImageGallery,
   lightboxOpen,
   onReextractMedia,
+  enclosures,
+  embedUrl,
 }) {
   const [portals, setPortals] = useState([]);
   const [renderError, setRenderError] = useState("");
@@ -777,8 +816,14 @@ const SafeArticleBody = memo(function SafeArticleBody({
       });
     };
 
+    const inlineVideos = new Set();
+    let videoIndex = 0;
     const renderer = createReadingRenderer(root, baseUrl || "https://example.invalid/", (portal) => {
       if (portal.type === "image" || portal.type === "media") {
+        if (portal.kind === "video") {
+          portal.videoIndex = videoIndex++;
+          for (const source of portal.sources || []) inlineVideos.add(source.url);
+        }
         pendingPortals.push(portal);
         if (!portalFlushScheduled) {
           portalFlushScheduled = true;
@@ -819,6 +864,16 @@ const SafeArticleBody = memo(function SafeArticleBody({
         root.dataset.readingReady = "true";
       }
       root.dataset.readingComplete = "true";
+      for (const item of Array.isArray(enclosures) ? enclosures : []) {
+        if (!/^video\//i.test(item?.mime_type || "") || !item.url) continue;
+        const sources = mediaSourceCandidates({ src: item.url, type: item.mime_type }, [], baseUrl);
+        const url = sources[0]?.url;
+        if (!url || inlineVideos.has(url)) continue;
+        renderer.apply({ type: "media", kind: "video", id: -1 - videoIndex, parent: 0, url, sources });
+      }
+      if (embedUrl && !videoIndex && /ContextEmbedView|data-telegram-post|telegram-widget\.js|tgme_widget_message_video/i.test(html)) {
+        renderer.apply({ type: "media", kind: "video", id: -1, parent: 0 });
+      }
       renderer.finish();
       notifyFontBlocks(false);
       flushPortals();
@@ -829,6 +884,8 @@ const SafeArticleBody = memo(function SafeArticleBody({
       try {
         root.replaceChildren();
         pendingPortals = [];
+        inlineVideos.clear();
+        videoIndex = 0;
         setPortals([]);
         const pipeline = createReadingPipeline({ html: html || "", baseUrl, title });
         if (pipeline.parser.analysis?.wordCount != null) {
@@ -917,7 +974,7 @@ const SafeArticleBody = memo(function SafeArticleBody({
       renderer.dispose();
       if (rendererRef.current === renderer) rendererRef.current = null;
     };
-  }, [articleId, html, baseUrl, title, shownOriginal, revision, bodyRef, onWordCount]);
+  }, [articleId, html, baseUrl, title, shownOriginal, revision, bodyRef, onWordCount, enclosures, embedUrl]);
 
   const photoOrder = new Map();
   let photoIndex = 0;
@@ -949,6 +1006,8 @@ const SafeArticleBody = memo(function SafeArticleBody({
             highPriority={(photoOrder.get(portal.id) ?? 2) < 2}
             onOpenLightbox={onOpenLightbox}
           />
+        ) : embedUrl && portal.kind === "video" ? (
+          <TelegramVideo key={`tg-${portal.id}`} portal={portal} embedUrl={embedUrl} />
         ) : (
           <ArticleMediaPortal key={`med-${portal.id}`} portal={portal} onReextract={onReextractMedia} />
         ),
@@ -2501,6 +2560,8 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
                   onImageGallery={handleImageGallery}
                   lightboxOpen={Boolean(lightbox)}
                   onReextractMedia={handleReextractMedia}
+                  enclosures={article.enclosures}
+                  embedUrl={telegramPostEmbedUrl(article.url)}
                 />
               ) : (
                 <div className="v2Empty" style={{ padding: "48px 0" }}>
