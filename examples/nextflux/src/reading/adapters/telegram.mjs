@@ -113,21 +113,40 @@ export function adaptTelegramArticle({ html, title }) {
   };
 }
 
-// A Telegram post URL (t.me/<channel>/<id>) has a server-rendered embed view
-// that carries the message text and a freshly signed media URL. The normal
-// public page only exposes a JavaScript widget, so full-text retries must ask
-// for the embed document instead.
-export function telegramPostEmbedUrl(value) {
+// A Telegram post URL has a server-rendered embed view that carries the
+// message text and a freshly signed media URL. Besides the canonical
+// t.me/<channel>/<id>, accept the public preview path (t.me/s/<channel>/<id>)
+// and private link path (t.me/c/<channel>/<id>); both normalize to an embed URL
+// that can be requested repeatedly.
+function telegramPostParts(value) {
   let parsed;
   try { parsed = new URL(value); } catch { return null; }
   if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return null;
   if (!telegramHost(parsed.href)) return null;
   const parts = parsed.pathname.split("/").filter(Boolean);
-  if (parts.length !== 2) return null;
-  const [channel, post] = parts;
-  if (!/^[A-Za-z][A-Za-z0-9_]{1,31}$/.test(channel)) return null;
-  if (!/^[1-9]\d{0,11}$/.test(post)) return null;
-  return `https://t.me/${channel}/${post}?embed=1&mode=tme`;
+  if (parts.length === 2) {
+    const [channel, post] = parts;
+    if (!/^[A-Za-z][A-Za-z0-9_]{1,31}$/.test(channel) || !/^[1-9]\d{0,11}$/.test(post)) return null;
+    return { channel, post, privateChannel: null };
+  }
+  if (parts.length === 3 && parts[0].toLowerCase() === "s") {
+    const [, channel, post] = parts;
+    if (!/^[A-Za-z][A-Za-z0-9_]{1,31}$/.test(channel) || !/^[1-9]\d{0,11}$/.test(post)) return null;
+    return { channel, post, privateChannel: null };
+  }
+  if (parts.length === 3 && parts[0].toLowerCase() === "c") {
+    const [, channel, post] = parts;
+    if (!/^[1-9]\d{0,15}$/.test(channel) || !/^[1-9]\d{0,11}$/.test(post)) return null;
+    return { channel: null, post, privateChannel: channel };
+  }
+  return null;
+}
+
+export function telegramPostEmbedUrl(value) {
+  const post = telegramPostParts(value);
+  if (!post) return null;
+  if (post.privateChannel) return `https://t.me/c/${post.privateChannel}/${post.post}?embed=1&mode=tme`;
+  return `https://t.me/${post.channel}/${post.post}?embed=1&mode=tme`;
 }
 
 const TELEGRAM_MESSAGE_TAGS = new Set(["b", "strong", "i", "em", "u", "s", "del", "ins", "code", "a"]);
@@ -186,15 +205,24 @@ function telegramVideoSources(video, base = "https://t.me/") {
   return sources;
 }
 
+function telegramPostMatchKeys(embedUrl) {
+  const post = embedUrl && telegramPostParts(embedUrl);
+  if (!post) return null;
+  if (post.privateChannel) {
+    const key = `${post.privateChannel}/${post.post}`;
+    return new Set([key, `c/${key}`]);
+  }
+  return new Set([`${post.channel}/${post.post}`]);
+}
+
 export function extractTelegramEmbed({ html, embedUrl } = {}) {
   const source = String(html || "");
   if (!source) return null;
   const document = parseDocument(source, { decodeEntities: true });
   const messages = DomUtils.findAll(node => hasClassToken(node, "tgme_widget_message") && node.attribs?.["data-post"], document.children);
-  const post = embedUrl && telegramPostEmbedUrl(embedUrl);
-  const message = post && messages.find(node =>
-    node.attribs["data-post"].toLowerCase() === new URL(post).pathname.slice(1).toLowerCase());
-  if (post && messages.length && !message) return null;
+  const keys = telegramPostMatchKeys(embedUrl);
+  const message = keys && messages.find(node => keys.has(String(node.attribs["data-post"]).toLowerCase()));
+  if (keys && messages.length && !message) return null;
   const nodes = message ? [message] : document.children;
   const textNode = DomUtils.findAll(
     (node) => node?.type === "tag" && hasClassToken(node, "tgme_widget_message_text"),
@@ -226,9 +254,8 @@ export function extractTelegramEmbed({ html, embedUrl } = {}) {
     blocks.push(`<video src="${escapeHtml(primary)}"${poster}>${alternateSources}</video>`);
   }
 
-  const baseUrl = typeof embedUrl === "string" && /^https:\/\/t\.me\/[A-Za-z][A-Za-z0-9_]{1,31}\/\d{1,12}(?:\?|$)/.test(embedUrl)
-    ? embedUrl
-    : "https://t.me/";
+  const normalizedEmbedUrl = typeof embedUrl === "string" ? telegramPostEmbedUrl(embedUrl) : null;
+  const baseUrl = normalizedEmbedUrl || "https://t.me/";
   return {
     source: "telegram-embed",
     videos,

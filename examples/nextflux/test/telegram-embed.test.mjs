@@ -38,13 +38,20 @@ test("Telegram post URLs map to the embed endpoint", () => {
   assert.equal(telegramPostEmbedUrl("http://telegram.me/example/123?single"), "https://t.me/example/123?embed=1&mode=tme");
   assert.equal(telegramPostEmbedUrl(EMBED_URL), EMBED_URL);
   assert.equal(telegramPostEmbedUrl("https://www.t.me/example/42#x"), "https://t.me/example/42?embed=1&mode=tme");
+  // Public preview and private-link paths normalize to repeatable embed URLs.
+  assert.equal(telegramPostEmbedUrl("https://t.me/s/aigc1024/28910"), EMBED_URL);
+  assert.equal(telegramPostEmbedUrl("https://www.t.me/s/aigc1024/28910?single"), EMBED_URL);
+  assert.equal(telegramPostEmbedUrl("https://t.me/c/123456/789"), "https://t.me/c/123456/789?embed=1&mode=tme");
 
   for (const value of [
     "", null, "not a url",
     "https://t.me/aigc1024",
     "https://t.me/share/url?url=https://example.test",
-    "https://t.me/c/123/456",
-    "https://t.me/s/aigc1024/28910",
+    "https://t.me/s/aigc1024",
+    "https://t.me/s/aigc1024/not-a-post",
+    "https://t.me/c/0/789",
+    "https://t.me/c/123456/0",
+    "https://t.me/c/123456/789/10",
     "https://t.me/aigc1024/not-a-post",
     "https://t.me/aigc1024/0",
     "https://example.test/aigc1024/28910",
@@ -73,6 +80,34 @@ test("Telegram embed HTML yields message text and a fresh playable video source"
   const visibleText = operations.filter((operation) => operation.type === "text").map((operation) => operation.text).join("");
   assert.match(visibleText, /建议戴上耳机再看/);
   assert.match(visibleText, /第二行说明/);
+});
+
+test("public preview and private post URLs match their embed data-post", () => {
+  const fromPreview = extractTelegramEmbed({
+    html: EMBED_HTML,
+    embedUrl: "https://t.me/s/aigc1024/28910?single",
+  });
+  assert.equal(fromPreview?.source, "telegram-embed");
+  assert.equal(fromPreview?.metadata.baseUrl, EMBED_URL);
+  assert.match(fromPreview?.content || "", /fresh-video\.mp4/);
+  assert.equal(extractTelegramEmbed({
+    html: EMBED_HTML.replace('data-post="aigc1024/28910"', 'data-post="aigc1024/99999"'),
+    embedUrl: "https://t.me/s/aigc1024/28910",
+  }), null);
+
+  const privateHtml = `<div class="tgme_widget_message" data-post="c/123456/789"><div class="tgme_widget_message_text">私密频道文字</div></div>`;
+  const fromPrivate = extractTelegramEmbed({ html: privateHtml, embedUrl: "https://t.me/c/123456/789" });
+  assert.equal(fromPrivate?.source, "telegram-embed");
+  assert.equal(fromPrivate?.content, "<p>私密频道文字</p>");
+  assert.equal(extractTelegramEmbed({
+    html: privateHtml.replace("c/123456/789", "c/123456/790"),
+    embedUrl: "https://t.me/c/123456/789",
+  }), null);
+  const barePrivate = extractTelegramEmbed({
+    html: `<div class="tgme_widget_message" data-post="123456/789"><div class="tgme_widget_message_text">私密频道文字</div></div>`,
+    embedUrl: "https://t.me/c/123456/789",
+  });
+  assert.equal(barePrivate?.source, "telegram-embed");
 });
 
 test("Telegram embed extraction ignores pages without a message or video", () => {

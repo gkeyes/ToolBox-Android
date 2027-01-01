@@ -277,12 +277,19 @@ function createTelegramEmbedRequests() {
   };
 }
 
-// Refresh the video in place. A failed or text-only embed must not replace the article.
+// Refresh the video in place on first open by asking the Telegram embed for a
+// fresh signed source. If that fails the original portal URL is still tried;
+// a failed or text-only embed never replaces the article. Automatic refresh is
+// one attempt per mount; manual retry asks again and cancels on unmount.
 function TelegramVideo({ portal, embedUrl, loadEmbed }) {
   const [fresh, setFresh] = useState(null);
-  const [attempt, setAttempt] = useState(portal.url ? 0 : 1);
-  const [pending, setPending] = useState(!portal.url);
-  const retry = useCallback(() => setAttempt(n => n + 1), []);
+  const [attempt, setAttempt] = useState(1);
+  const [pending, setPending] = useState(true);
+  const retry = useCallback(() => {
+    setFresh(null);
+    setPending(true);
+    setAttempt(n => n + 1);
+  }, []);
   useEffect(() => {
     if (!attempt) return;
     const controller = new AbortController();
@@ -295,17 +302,17 @@ function TelegramVideo({ portal, embedUrl, loadEmbed }) {
       if (!video) throw new Error("没有可播放的视频源");
       setFresh({ ...portal, url: video.sources[0], sources: video.sources.map(url => ({ url })), attempt });
     }).catch(() => {
-      if (!signal.aborted) toast.error("未能获取视频，请重试");
+      if (!signal.aborted && !portal.url) toast.error("未能获取视频，请重试");
     }).finally(() => {
       if (!signal.aborted) setPending(false);
     });
     return () => controller.abort();
   }, [attempt, embedUrl, loadEmbed, portal]);
-  if (pending && !portal.url && !fresh) return createPortal(<p role="status">正在获取视频…</p>, portal.target);
+  if (pending && !fresh) return createPortal(<p role="status">正在获取视频…</p>, portal.target);
   if (!fresh && !portal.url) return createPortal(
     <button type="button" className="mediaActionBtn" onClick={retry}>重新提取重试</button>, portal.target);
   return <ArticleMediaPortal key={fresh?.attempt ?? 0} portal={fresh || portal}
-    refreshing={pending} onReextract={retry} onFirstFailure={attempt ? null : retry} />;
+    refreshing={pending} onReextract={retry} />;
 }
 
 function ArticleMediaPortal({ portal, onReextract, onFirstFailure, refreshing }) {
