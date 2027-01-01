@@ -78,7 +78,9 @@ import {
 } from "@/toolbox/media.js";
 import { mediaDownloadError, mediaDownloadName } from "@/toolbox/mediaDownload.mjs";
 import { supportsVideoFullscreen } from "@/toolbox/mediaFullscreen.js";
-import { telegramPostEmbedUrl, extractTelegramEmbed } from "@/reading/adapters/telegram.mjs";
+import {
+  telegramPostEmbedUrl, extractTelegramEmbed, telegramMediaIdentity, pickTelegramVideo,
+} from "@/reading/adapters/telegram.mjs";
 import { fetchWebDocument } from "@/reading/extractors/source.mjs";
 import { isHlsPlaylist, isMediaPlaylist, mediaSourceCandidates } from "@/reading/media-sources.mjs";
 import { copyText, openInBrowser, shareText } from "@/toolbox/actions.js";
@@ -215,8 +217,68 @@ function ArticleImagePortal({ portal, keepAlive, highPriority = false, onOpenLig
 
 const MEDIA_BLACK_POSTER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
+// Share one embed request per article and round: several failed players on
+// the same post must not fetch the same signed document repeatedly. The
+// request is aborted once its last consumer leaves, and the cache is cleared
+// as soon as it settles so a later manual retry always asks for fresh tokens.
+function createTelegramEmbedRequests() {
+  let active = null;
+  return (url, signal) => {
+    if (!active || active.url !== url) {
+      const controller = new AbortController();
+      const entry = {
+        url, controller, consumers: 0,
+        promise: fetchWebDocument(url, undefined, { signal: controller.signal }),
+      };
+      entry.promise.then(
+        () => { if (active === entry) active = null; },
+        () => { if (active === entry) active = null; },
+      );
+      active = entry;
+    }
+    const entry = active;
+    entry.consumers += 1;
+    return new Promise((resolve, reject) => {
+      let settled = false;
+      const release = () => {
+        entry.consumers -= 1;
+        if (entry.consumers <= 0) {
+          if (active === entry) active = null;
+          entry.controller.abort();
+        }
+      };
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        release();
+        const error = new Error("已取消");
+        error.name = "AbortError";
+        reject(error);
+      };
+      if (signal?.aborted) { onAbort(); return; }
+      signal?.addEventListener("abort", onAbort, { once: true });
+      entry.promise.then(
+        (value) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          release();
+          resolve(value);
+        },
+        (error) => {
+          if (settled) return;
+          settled = true;
+          signal?.removeEventListener("abort", onAbort);
+          release();
+          reject(error);
+        },
+      );
+    });
+  };
+}
+
 // Refresh the video in place. A failed or text-only embed must not replace the article.
-function TelegramVideo({ portal, embedUrl }) {
+function TelegramVideo({ portal, embedUrl, loadEmbed }) {
   const [fresh, setFresh] = useState(null);
   const [attempt, setAttempt] = useState(portal.url ? 0 : 1);
   const [pending, setPending] = useState(!portal.url);
@@ -226,9 +288,10 @@ function TelegramVideo({ portal, embedUrl }) {
     const controller = new AbortController();
     const { signal } = controller;
     setPending(true);
-    fetchWebDocument(embedUrl, undefined, { signal }).then(({ html }) => {
+    loadEmbed(embedUrl, signal).then(({ html }) => {
       if (signal.aborted) return;
-      const video = extractTelegramEmbed({ html, embedUrl })?.videos[portal.videoIndex];
+      const result = extractTelegramEmbed({ html, embedUrl });
+      const video = pickTelegramVideo(result?.videos, portal);
       if (!video) throw new Error("没有可播放的视频源");
       setFresh({ ...portal, url: video.sources[0], sources: video.sources.map(url => ({ url })), attempt });
     }).catch(() => {
@@ -237,7 +300,7 @@ function TelegramVideo({ portal, embedUrl }) {
       if (!signal.aborted) setPending(false);
     });
     return () => controller.abort();
-  }, [attempt, embedUrl, portal]);
+  }, [attempt, embedUrl, loadEmbed, portal]);
   if (pending && !portal.url && !fresh) return createPortal(<p role="status">正在获取视频…</p>, portal.target);
   if (!fresh && !portal.url) return createPortal(
     <button type="button" className="mediaActionBtn" onClick={retry}>重新提取重试</button>, portal.target);
@@ -767,6 +830,9 @@ const SafeArticleBody = memo(function SafeArticleBody({
   const [portals, setPortals] = useState([]);
   const [renderError, setRenderError] = useState("");
   const rendererRef = useRef(null);
+  const telegramEmbedRequests = useRef(null);
+  if (!telegramEmbedRequests.current) telegramEmbedRequests.current = createTelegramEmbedRequests();
+  const loadTelegramEmbed = useCallback((url, signal) => telegramEmbedRequests.current(url, signal), []);
   const imageGallery = useMemo(
     () =>
       portals.flatMap((portal) => {
@@ -822,7 +888,10 @@ const SafeArticleBody = memo(function SafeArticleBody({
       if (portal.type === "image" || portal.type === "media") {
         if (portal.kind === "video") {
           portal.videoIndex = videoIndex++;
-          for (const source of portal.sources || []) inlineVideos.add(source.url);
+          for (const value of [portal.url, ...(portal.sources || []).map((source) => source.url)]) {
+            const identity = telegramMediaIdentity(value);
+            if (identity) inlineVideos.add(identity);
+          }
         }
         pendingPortals.push(portal);
         if (!portalFlushScheduled) {
@@ -868,7 +937,9 @@ const SafeArticleBody = memo(function SafeArticleBody({
         if (!/^video\//i.test(item?.mime_type || "") || !item.url) continue;
         const sources = mediaSourceCandidates({ src: item.url, type: item.mime_type }, [], baseUrl);
         const url = sources[0]?.url;
-        if (!url || inlineVideos.has(url)) continue;
+        const identity = url ? telegramMediaIdentity(url) : null;
+        if (!url || (identity ? inlineVideos.has(identity) : inlineVideos.has(url))) continue;
+        if (identity) inlineVideos.add(identity);
         renderer.apply({ type: "media", kind: "video", id: -1 - videoIndex, parent: 0, url, sources });
       }
       if (embedUrl && !videoIndex && /ContextEmbedView|data-telegram-post|telegram-widget\.js|tgme_widget_message_video/i.test(html)) {
@@ -1007,7 +1078,7 @@ const SafeArticleBody = memo(function SafeArticleBody({
             onOpenLightbox={onOpenLightbox}
           />
         ) : embedUrl && portal.kind === "video" ? (
-          <TelegramVideo key={`tg-${portal.id}`} portal={portal} embedUrl={embedUrl} />
+          <TelegramVideo key={`tg-${portal.id}`} portal={portal} embedUrl={embedUrl} loadEmbed={loadTelegramEmbed} />
         ) : (
           <ArticleMediaPortal key={`med-${portal.id}`} portal={portal} onReextract={onReextractMedia} />
         ),

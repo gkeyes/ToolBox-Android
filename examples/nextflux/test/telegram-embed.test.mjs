@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { telegramPostEmbedUrl, extractTelegramEmbed } from "../src/reading/adapters/telegram.mjs";
+import {
+  telegramPostEmbedUrl, extractTelegramEmbed, telegramMediaIdentity, pickTelegramVideo,
+} from "../src/reading/adapters/telegram.mjs";
 import { createReadingPipeline } from "../src/reading/pipeline.mjs";
 import { loadBestFullText } from "../src/reading/fulltext.mjs";
 import { articleCandidateQuality, chooseBestArticleCandidate } from "../src/reading/analyze.mjs";
@@ -163,4 +165,34 @@ test("video refresh selects only the requested Telegram post and decodes its URL
   assert.deepEqual(result.videos.map(video => video.sources), [
     ["https://cdn4.telesco.pe/file/fresh-video.mp4?token=abc&x=1"],
   ]);
+});
+
+test("video refresh selects the same CDN file after its signed token rotates", () => {
+  const videos = [
+    { sources: ["https://cdn4.telesco.pe/file/other-video.mp4?token=old2"] },
+    { sources: ["https://cdn4.telesco.pe/file/3aa08de140.mp4?token=fresh"] },
+  ];
+  const expired = { url: "https://cdn1.telesco.pe/file/3aa08de140.mp4?token=expired", videoIndex: 0 };
+  assert.equal(pickTelegramVideo(videos, expired), videos[1]);
+  assert.equal(telegramMediaIdentity(expired.url), "telesco:/file/3aa08de140.mp4");
+  assert.equal(telegramMediaIdentity("https://example.test/video.mp4?token=1"), "https://example.test/video.mp4?token=1");
+  assert.equal(pickTelegramVideo(videos, { videoIndex: 1 }), videos[1]);
+  assert.equal(pickTelegramVideo(videos, { sources: [{ url: videos[0].sources[0] }] }), videos[0]);
+  assert.equal(pickTelegramVideo([], expired), null);
+  assert.equal(pickTelegramVideo(undefined, expired), null);
+});
+
+test("multi-video embed keeps video order and drops non-https or script noise", () => {
+  const html = `<div class="tgme_widget_message" data-post="example/9">
+    <video src="https://cdn4.telesco.pe/file/first.mp4?token=a"></video>
+    <script>alert(1)</script>
+    <video><source src="http://insecure.example.test/nope.mp4"><source src="https://cdn4.telesco.pe/file/second.mp4?token=b"></video>
+  </div>`;
+  const extracted = extractTelegramEmbed({ html, embedUrl: "https://t.me/example/9?embed=1&mode=tme" });
+  assert.deepEqual(extracted.videos.map((video) => video.sources), [
+    ["https://cdn4.telesco.pe/file/first.mp4?token=a"],
+    ["https://cdn4.telesco.pe/file/second.mp4?token=b"],
+  ]);
+  assert.equal(extracted.content.match(/<video/g)?.length, 2);
+  assert.doesNotMatch(extracted.content, /script|insecure/);
 });

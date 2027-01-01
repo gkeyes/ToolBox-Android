@@ -236,3 +236,36 @@ export function extractTelegramEmbed({ html, embedUrl } = {}) {
     metadata: { url: baseUrl, baseUrl },
   };
 }
+
+// Telegram CDN media URLs carry a rotating token in the query string; the path
+// is the stable identity of the file across signed refreshes.
+export function telegramMediaIdentity(value, base = "https://t.me/") {
+  if (typeof value !== "string" || !value.trim()) return null;
+  try {
+    const url = new URL(value.trim(), base);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    if (/(?:^|\.)telesco\.pe$/i.test(url.hostname)) return `telesco:${url.pathname}`;
+    return url.href;
+  } catch {
+    return null;
+  }
+}
+
+// Choose the refreshed video for a portal. A known media identity (same CDN
+// file with a new token) wins over the positional fallback, so multi-video
+// posts and enclosure-only videos still select the right player.
+export function pickTelegramVideo(videos, portal) {
+  if (!Array.isArray(videos) || !videos.length) return null;
+  const wanted = portal?.url || portal?.sources?.[0]?.url || "";
+  if (wanted) {
+    const exact = videos.find((video) => video?.sources?.includes(wanted));
+    if (exact) return exact;
+    const identity = telegramMediaIdentity(wanted);
+    if (identity?.startsWith("telesco:")) {
+      const matched = videos.find((video) => video?.sources?.some((source) => telegramMediaIdentity(source) === identity));
+      if (matched) return matched;
+    }
+  }
+  const index = Number.isInteger(portal?.videoIndex) && portal.videoIndex >= 0 ? portal.videoIndex : 0;
+  return videos[index] || null;
+}
