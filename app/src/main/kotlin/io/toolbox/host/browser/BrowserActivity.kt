@@ -76,8 +76,6 @@ class BrowserActivity : ComponentActivity() {
         override fun setFullscreenSystemBars(hidden: Boolean) = this@BrowserActivity.setFullscreenSystemBars(hidden)
         override fun onPageTouch(page: WebView, event: MotionEvent) = this@BrowserActivity.updateBrowserChromeForTouch(page, event)
         override fun browserChromeTopThresholdPx(): Int = this@BrowserActivity.browserChromeTopThresholdPx()
-        override fun retryWithAndroidWebView(page: WebView, failedUrl: String): Boolean =
-            this@BrowserActivity.retryWithAndroidWebView(page, failedUrl)
     }
 
     private val screenActions = object : BrowserScreenActions {
@@ -148,7 +146,6 @@ class BrowserActivity : ComponentActivity() {
 
     private fun createPage(savedState: Bundle? = null) {
         if (isFinishing || isDestroyed || state.clearing) return
-        webViewFactory.resetUserAgentFallback()
         state.interaction = BrowserInteractionState()
         state.unresponsiveRenderer = null
         try {
@@ -228,7 +225,6 @@ class BrowserActivity : ComponentActivity() {
 
         val currentAddress = validBrowserUrl(state.webView?.url.orEmpty()) ?: state.address
         state.userAgentMode = mode
-        webViewFactory.resetUserAgentFallback()
         browserPreferences.edit().putString(USER_AGENT_MODE_KEY, mode.storageValue).apply()
 
         hideFullScreen()
@@ -261,29 +257,6 @@ class BrowserActivity : ComponentActivity() {
         state.error = null
         state.interaction = BrowserInteractionState()
         createPage()
-    }
-
-    /**
-     * Retry a failed main-frame load once with the real Android WebView identity when the
-     * user explicitly selected the spoofed Chrome Mobile mode. The stored preference is not
-     * changed and [BrowserWebViewFactory] records the attempted URL so this cannot loop.
-     */
-    private fun retryWithAndroidWebView(page: WebView, failedUrl: String): Boolean {
-        if (page !== state.webView || isFinishing || isDestroyed || state.clearing || state.interaction.restarting) return false
-        if (state.userAgentMode != BrowserUserAgentMode.ChromeMobile) return false
-        val target = validBrowserUrl(failedUrl) ?: validBrowserUrl(state.address) ?: return false
-        state.userAgentMode = BrowserUserAgentMode.AndroidWebView
-        state.error = null
-        hideFullScreen()
-        filters.stopPicker()
-        page.stopLoading()
-        webViewFactory.applyUserAgent(page)
-        state.loadProgress = 0
-        state.interaction = state.interaction.pageStarted()
-        prepareNavigation(page, target)
-        page.loadUrl(target)
-        ToolBoxToasts.show(this, "该网站可能拒绝 Chrome 身份，已改用 Android WebView 重试。", long = true)
-        return true
     }
 
     private fun startMediaDiagnostics() {

@@ -32,12 +32,11 @@ Content filtering is described in [Browser filtering](browser-filtering.md).
   redirect); frames without a gesture stay ignored. No host confirmation dialog is shown.
 - **Immersive layout.** The page draws edge-to-edge under the status and navigation bars;
   floating controls keep navigation-bar, display-cutout and keyboard insets.
-- **User agent.** The default identity is Android WebView (the system UA and Client Hints), so
-  sites no longer see a spoofed Chrome UA paired with a WebView JavaScript fingerprint; legacy
-  stored `chrome_mobile` settings migrate to Android WebView, and Chrome Mobile / Desktop Chrome
-  remain selectable. If Chrome Mobile is explicitly selected and a main-frame connection is
-  reset/closed/blocked (WAF-style rejection), the browser retries that URL once with Android
-  WebView without changing the stored preference; the retry never loops.
+- **User agent.** The identity is Android WebView (the system UA and Client Hints) by default;
+  the spoofed Chrome Mobile mode was removed because a fake Chrome UA/Client Hints paired with a
+  WebView JavaScript fingerprint makes WAF/Cloudflare sites reject pages. Legacy stored
+  `chrome_mobile` / `chrome_mobile_v2` values migrate to Android WebView; Desktop Chrome remains
+  selectable for requesting desktop pages.
 - **Load errors.** Main-frame failures show a readable reason, the host and the raw WebView
   error code/description on the error page (and in media diagnostics while capturing).
   `ERR_ABORTED` from a provisional load replaced by a newer navigation (redirect, script

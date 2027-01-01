@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.luminance
 @Composable
 internal fun BrowserMenuSheet(state: BrowserUiState, actions: BrowserScreenActions) {
     val page = state.webView
+    val colors = ToolBoxThemeTokens.colors
     var history by remember(page, state.address) { mutableStateOf<List<BrowserHistoryEntry>?>(null) }
     val entries = history
     val title = if (entries == null) "浏览器菜单" else "本次浏览记录"
@@ -62,11 +63,15 @@ internal fun BrowserMenuSheet(state: BrowserUiState, actions: BrowserScreenActio
                     Column(Modifier.weight(1f)) {
                         ToolBoxText(
                             if (entries == null) state.title.trim().take(160).ifBlank { title } else title,
-                            style = ToolBoxThemeTokens.textStyles.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = ToolBoxThemeTokens.textStyles.title.copy(
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                         ToolBoxText(
                             if (entries == null) BrowserWebUrl.host(state.address).orEmpty() else "仅显示当前窗口最近的前后页面",
-                            style = ToolBoxThemeTokens.textStyles.metadata.copy(color = ToolBoxThemeTokens.colors.textSecondary),
+                            style = ToolBoxThemeTokens.textStyles.metadata.copy(color = colors.textSecondary),
                             maxLines = 1, overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -76,7 +81,11 @@ internal fun BrowserMenuSheet(state: BrowserUiState, actions: BrowserScreenActio
             key(entries != null) {
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                     if (entries != null) {
-                        if (entries.isEmpty()) ToolBoxText("暂无可跳转的网页", Modifier.padding(vertical = 16.dp))
+                        if (entries.isEmpty()) ToolBoxText(
+                            "暂无可跳转的网页",
+                            Modifier.padding(vertical = 16.dp),
+                            style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textSecondary),
+                        )
                         entries.forEach { entry ->
                             BrowserHistoryRow(entry, enabled = state.canInteract) {
                                 if (state.webView === page) actions.jumpToHistory(entry)
@@ -101,6 +110,7 @@ internal fun BrowserMenuSheet(state: BrowserUiState, actions: BrowserScreenActio
 
 @Composable
 private fun BrowserHistoryRow(entry: BrowserHistoryEntry, enabled: Boolean, jump: () -> Unit) {
+    val colors = ToolBoxThemeTokens.colors
     val interaction = remember { MutableInteractionSource() }
     val shape = io.toolbox.core.ui.component.toolBoxShape(ToolBoxThemeTokens.radii.denseSurface)
     val direction = if (entry.steps > 0) "前进" else "后退"
@@ -113,14 +123,19 @@ private fun BrowserHistoryRow(entry: BrowserHistoryEntry, enabled: Boolean, jump
     ) {
         ToolBoxIcon(
             if (entry.steps > 0) ToolBoxIconKey.ChevronRight else ToolBoxIconKey.Back,
-            contentDescription = null, modifier = Modifier.size(20.dp), tint = ToolBoxThemeTokens.colors.primary,
+            contentDescription = null, modifier = Modifier.size(20.dp), tint = colors.primary,
         )
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            ToolBoxText(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            ToolBoxText(
+                entry.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = ToolBoxThemeTokens.textStyles.body.copy(color = colors.textPrimary),
+            )
             ToolBoxText(
                 "$direction ${kotlin.math.abs(entry.steps)} 页 · ${entry.host}",
-                style = ToolBoxThemeTokens.textStyles.metadata.copy(color = ToolBoxThemeTokens.colors.textSecondary),
+                style = ToolBoxThemeTokens.textStyles.metadata.copy(color = colors.textSecondary),
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -289,7 +304,7 @@ internal fun BrowserUserAgentSheet(state: BrowserUiState, actions: BrowserScreen
                     )
                     Spacer(Modifier.height(4.dp))
                     ToolBoxText(
-                        "切换后会重新加载当前网页。默认使用 Android WebView 的真实身份，减少网站拒绝；需要时再切换 Chrome Mobile 或 Desktop。",
+                        "切换后会重新加载当前网页。默认使用 Android WebView 的真实身份，减少网站拒绝；可切换 Desktop Chrome 请求桌面版网页。",
                         style = ToolBoxThemeTokens.textStyles.body.copy(
                             color = colors.textSecondary,
                             fontSize = 13.sp,
@@ -303,14 +318,7 @@ internal fun BrowserUserAgentSheet(state: BrowserUiState, actions: BrowserScreen
                 actions,
                 mode = BrowserUserAgentMode.AndroidWebView,
                 label = "Android WebView",
-                description = "默认 · 原始身份 · 兼容性最好，不易被网站拒绝",
-            )
-            BrowserUserAgentOption(
-                state,
-                actions,
-                mode = BrowserUserAgentMode.ChromeMobile,
-                label = "Chrome Mobile",
-                description = "伪装 Chrome · 部分风控网站可能拒绝",
+                description = "默认 · 系统真实身份 · 兼容性最好，不易被网站拒绝",
             )
             BrowserUserAgentOption(
                 state,

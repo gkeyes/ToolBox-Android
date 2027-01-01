@@ -13,24 +13,15 @@ class BrowserUserAgentPolicyTest {
     @Test fun defaultModeIsAndroidWebViewAndLegacyChromeMigrates() {
         assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored(null))
         assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("unknown"))
-        // The old default value was stored only after a manual choice; it now migrates so an
-        // upgrade stops sending a spoofed Chrome identity that WAF sites reject.
+        // Chrome Mobile spoofing was removed; both stored legacy values migrate to WebView.
         assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("chrome_mobile"))
-        assertEquals(BrowserUserAgentMode.ChromeMobile, BrowserUserAgentMode.fromStored("chrome_mobile_v2"))
+        assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("chrome_mobile_v2"))
         assertEquals(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.fromStored("android_webview"))
         assertEquals(BrowserUserAgentMode.DesktopChrome, BrowserUserAgentMode.fromStored("desktop_chrome"))
-    }
-
-    @Test fun chromeMobileRemovesWebViewMarkersWithoutLosingEngineVersion() {
-        val profile = BrowserUserAgentPolicy.profile(BrowserUserAgentMode.ChromeMobile, defaultWebView)
-
-        assertFalse(profile.userAgent.contains("; wv"))
-        assertFalse(profile.userAgent.contains("Version/4.0"))
-        assertTrue(profile.userAgent.contains("Chrome/125.0.6422.147"))
-        assertTrue(profile.userAgent.contains("Mobile Safari/537.36"))
-        assertEquals("125.0.6422.147", profile.chromeVersion)
-        assertTrue(profile.mobile)
-        assertTrue(profile.overrideMetadata)
+        assertEquals(
+            listOf(BrowserUserAgentMode.AndroidWebView, BrowserUserAgentMode.DesktopChrome),
+            BrowserUserAgentMode.entries,
+        )
     }
 
     @Test fun webViewModePreservesSystemIdentity() {

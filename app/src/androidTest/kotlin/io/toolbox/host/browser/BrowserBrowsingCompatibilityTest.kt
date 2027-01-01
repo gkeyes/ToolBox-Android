@@ -118,7 +118,6 @@ internal class BrowsingTestPage : AutoCloseable {
             page = WebView(activity)
             BrowserCompatibilityPolicy.apply(page.settings)
             BrowserCompatibilityPolicy.applyCompat(page.settings)
-            page.settings.userAgentString = BrowserUserAgentPolicy.chromeMobile(android.webkit.WebSettings.getDefaultUserAgent(activity))
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(page, true)
             controller = BrowserNavigationController(activity, { it === page }, { view, url -> view.loadUrl(url) }, { notifications.add(it) })

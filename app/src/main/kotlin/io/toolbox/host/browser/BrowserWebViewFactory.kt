@@ -50,8 +50,6 @@ internal interface BrowserPageHost {
     fun setFullscreenSystemBars(hidden: Boolean)
     fun onPageTouch(page: WebView, event: MotionEvent)
     fun browserChromeTopThresholdPx(): Int
-    /** One-shot fallback for a site that rejected the spoofed Chrome Mobile identity. */
-    fun retryWithAndroidWebView(page: WebView, failedUrl: String): Boolean
 }
 
 internal fun validBrowserUrl(url: String): String? = BrowserWebUrl.valid(url)
@@ -69,13 +67,6 @@ internal class BrowserWebViewFactory(
     /** Bumped on every page start, so a mixed-content report from the previous document is dropped. */
     @Volatile private var documentGeneration = 0
     private var layoutRetry: Job? = null
-    /** Last main-frame URL already retried once with Android WebView identity; prevents a retry loop. */
-    private var userAgentFallbackAttemptUrl: String? = null
-
-    /** A manual identity change or a fresh page may use the one-shot fallback again. */
-    fun resetUserAgentFallback() {
-        userAgentFallbackAttemptUrl = null
-    }
 
     /** A navigation often reuses the WebView. View identity alone cannot reject its old callbacks. */
     fun invalidateDocument() {
@@ -260,22 +251,6 @@ internal class BrowserWebViewFactory(
                 // A newer navigation (redirect, script, external scheme) superseded this provisional
                 // main-frame load; Chromium reports ERR_ABORTED and it must not show the error overlay.
                 if (state.interaction.stoppedByUser || BrowserLoadError.isAborted(failure.description)) return
-                if (state.userAgentMode == BrowserUserAgentMode.ChromeMobile &&
-                    userAgentFallbackAttemptUrl != failedUrl &&
-                    BrowserLoadError.canRetryWithWebViewUserAgent(failure.errorCode, failure.description)
-                ) {
-                    userAgentFallbackAttemptUrl = failedUrl
-                    if (host.retryWithAndroidWebView(view, failedUrl)) {
-                        if (state.diagnostics.capturing) {
-                            BrowserMediaDiagnostics.networkEvent(
-                                label = "已切换 Android WebView 重试",
-                                url = failedUrl,
-                                detail = "code=${failure.errorCode} ${failure.description}",
-                            )?.let(state.diagnostics::record)
-                        }
-                        return
-                    }
-                }
                 if (state.diagnostics.capturing) {
                     BrowserMediaDiagnostics.networkEvent(
                         label = "主页面加载失败",

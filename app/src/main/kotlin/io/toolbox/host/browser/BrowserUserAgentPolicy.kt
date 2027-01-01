@@ -4,15 +4,13 @@ internal enum class BrowserUserAgentMode(
     val storageValue: String,
     val shortLabel: String,
 ) {
-    // Chrome Mobile spoofs the UA/Client Hints but the JS fingerprint stays WebView, which
-    // makes WAF/Cloudflare sites reject the page. The legacy "chrome_mobile" value is
-    // intentionally unmapped so it migrates to the honest Android WebView identity; a new
-    // manual selection stores "chrome_mobile_v2" and persists as before.
-    ChromeMobile("chrome_mobile_v2", "Chrome Mobile"),
-    AndroidWebView("android_webview", "WebView"),
-    DesktopChrome("desktop_chrome", "Desktop");
+    AndroidWebView("android_webview", "Android WebView"),
+    DesktopChrome("desktop_chrome", "Desktop Chrome");
 
     companion object {
+        // Chrome Mobile spoofing was removed: it paired a fake Chrome UA/Client Hints with a
+        // WebView JS fingerprint, which WAF/Cloudflare sites reject. Legacy "chrome_mobile"
+        // and "chrome_mobile_v2" values fall through to the honest Android WebView identity.
         fun fromStored(value: String?): BrowserUserAgentMode =
             entries.firstOrNull { it.storageValue == value } ?: AndroidWebView
     }
@@ -28,20 +26,10 @@ internal data class BrowserUserAgentProfile(
 
 internal object BrowserUserAgentPolicy {
     private val chromeVersionPattern = Regex("""Chrome/([^\s]+)""")
-    private val webViewTokenPattern = Regex(""";\s*wv(?=\))""", RegexOption.IGNORE_CASE)
-    private val legacyVersionTokenPattern = Regex("""\s+Version/4\.0(?=\s)""", RegexOption.IGNORE_CASE)
-    private val duplicateWhitespacePattern = Regex("""\s{2,}""")
 
     fun profile(mode: BrowserUserAgentMode, defaultUserAgent: String): BrowserUserAgentProfile {
         val chromeVersion = chromeVersion(defaultUserAgent)
         return when (mode) {
-            BrowserUserAgentMode.ChromeMobile -> BrowserUserAgentProfile(
-                userAgent = chromeMobile(defaultUserAgent),
-                mobile = true,
-                platform = "Android",
-                chromeVersion = chromeVersion,
-                overrideMetadata = true,
-            )
             BrowserUserAgentMode.AndroidWebView -> BrowserUserAgentProfile(
                 userAgent = defaultUserAgent,
                 mobile = true,
@@ -58,13 +46,6 @@ internal object BrowserUserAgentPolicy {
             )
         }
     }
-
-    fun chromeMobile(defaultUserAgent: String): String =
-        defaultUserAgent
-            .replace(webViewTokenPattern, "")
-            .replace(legacyVersionTokenPattern, "")
-            .replace(duplicateWhitespacePattern, " ")
-            .trim()
 
     fun desktopChrome(chromeVersion: String?): String {
         val version = chromeVersion?.takeIf { it.isNotBlank() } ?: "125.0.0.0"

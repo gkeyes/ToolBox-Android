@@ -43,14 +43,5 @@ class BrowserLoadErrorTest {
         assertTrue(unknown.contains("错误码 -1"))
     }
 
-    @Test fun onlyConnectionStyleFailuresMayRetryWithWebViewIdentity() {
-        assertTrue(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_CONNECT, "net::ERR_CONNECTION_RESET"))
-        assertTrue(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_IO, "net::ERR_EMPTY_RESPONSE"))
-        assertTrue(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_UNKNOWN, "net::ERR_HTTP2_PROTOCOL_ERROR"))
-        assertTrue(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_CONNECT, null))
-        assertFalse(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_HOST_LOOKUP, "net::ERR_NAME_NOT_RESOLVED"))
-        assertFalse(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_TIMEOUT, "net::ERR_TIMED_OUT"))
-        assertFalse(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_UNSUPPORTED_SCHEME, "net::ERR_UNSUPPORTED_SCHEME"))
-        assertFalse(BrowserLoadError.canRetryWithWebViewUserAgent(WebViewClient.ERROR_FAILED_SSL_HANDSHAKE, "net::ERR_SSL_PROTOCOL_ERROR"))
-    }
+
 }

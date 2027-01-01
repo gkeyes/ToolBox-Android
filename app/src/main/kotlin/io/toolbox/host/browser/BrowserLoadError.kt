@@ -15,17 +15,6 @@ internal object BrowserLoadError {
     fun isAborted(description: CharSequence?): Boolean =
         description?.toString()?.contains("ERR_ABORTED", ignoreCase = true) == true
 
-    /**
-     * True for connection failures a WAF/Cloudflare-style fingerprint rejection can
-     * produce (reset/closed/empty/HTTP2/QUIC/blocked). DNS, timeout, offline and TLS
-     * failures are excluded so a retry can never double a long wait.
-     */
-    fun canRetryWithWebViewUserAgent(errorCode: Int, description: CharSequence?): Boolean {
-        val text = description?.toString().orEmpty()
-        if (text.isNotEmpty()) return CONNECTION_REJECTION.containsMatchIn(text)
-        return errorCode == WebViewClient.ERROR_CONNECT || errorCode == WebViewClient.ERROR_IO
-    }
-
     fun describe(errorCode: Int, description: CharSequence?, url: String?): String {
         val raw = description?.toString()?.trim().orEmpty()
         val lower = raw.lowercase()
@@ -69,10 +58,4 @@ internal object BrowserLoadError {
         }
     }
 
-    private val CONNECTION_REJECTION = Regex(
-        "err_connection_reset|err_connection_closed|err_connection_refused|err_empty_response|" +
-            "err_http2_protocol_error|err_quic_protocol_error|err_blocked_by|err_failed|" +
-            "err_content_length_mismatch|err_invalid_http_response",
-        RegexOption.IGNORE_CASE,
-    )
 }
