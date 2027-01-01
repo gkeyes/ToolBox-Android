@@ -1270,6 +1270,101 @@ test("2.1.9 reader swipe-back works over wide article content while table swipes
   expect(errors).toEqual([]);
 });
 
+test("2.4.20 reader swipe-back is a window-capture controller independent of touch target", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const swipeFrom = async (x, y, offsets = [40, 96]) => {
+    await send("touchStart", { x, y, id: 1 });
+    for (const dx of offsets) await send("touchMove", { x: x + dx, y, id: 1 });
+    await send("touchEnd");
+  };
+  const openArticle = async () => {
+    await page.evaluate(() => { location.hash = "#/today/article/9101"; });
+    await expect(page.locator("h1.articleTitle")).toBeVisible();
+    await page.waitForTimeout(350);
+  };
+  const injectMediaAndStopper = async () => {
+    await page.evaluate(() => {
+      const copy = document.querySelector(".articleScroll .copy");
+      const video = document.createElement("video");
+      video.id = "swipe-video-fixture";
+      video.width = 220;
+      video.height = 120;
+      // Native control surfaces own touch events in headless Chrome; this
+      // fixture verifies the video element itself no longer opts out.
+      video.style.cssText = "display:block;background:#000";
+      copy.append(video);
+      const wrap = document.createElement("div");
+      wrap.id = "swipe-stop-fixture";
+      wrap.style.cssText = "width:260px;height:80px;background:#ddd;display:flex;align-items:center;justify-content:center";
+      const inner = document.createElement("span");
+      inner.id = "swipe-stop-child";
+      inner.textContent = "stopPropagation";
+      wrap.append(inner);
+      for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+        wrap.addEventListener(type, (event) => event.stopPropagation());
+      }
+      copy.append(wrap);
+    });
+  };
+
+  // 1) A lingering text selection no longer vetoes the swipe.
+  await openArticle();
+  const para = page.locator(".articleScroll .copy p").first();
+  await para.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const pbox = await para.boundingBox();
+  await para.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+  });
+  expect(await page.evaluate(() => Boolean(window.getSelection()?.toString().trim()))).toBe(true);
+  await swipeFrom(Math.round(pbox.x + 40), Math.round(pbox.y + pbox.height / 2));
+  await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+  expect(await page.evaluate(() => String(window.getSelection()?.toString() || ""))).toBe("");
+
+  // 2) A <video> surface is not treated as a horizontal scroller anymore.
+  await openArticle();
+  await injectMediaAndStopper();
+  const video = page.locator("#swipe-video-fixture");
+  await video.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const vbox = await video.boundingBox();
+  await swipeFrom(Math.round(vbox.x + vbox.width / 2), Math.round(vbox.y + vbox.height / 2));
+  await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+
+  // 3) Descendants that stop touch propagation cannot swallow the gesture.
+  await openArticle();
+  await injectMediaAndStopper();
+  const inner = page.locator("#swipe-stop-child");
+  await inner.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const sbox = await inner.boundingBox();
+  await swipeFrom(Math.round(sbox.x + sbox.width / 2), Math.round(sbox.y + sbox.height / 2));
+  await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+
+  // 4) Starting 160ms into the 280ms open push still grabs and returns.
+  await page.evaluate(() => { location.hash = "#/today"; });
+  await expect(page.locator(".articleRow").first()).toBeVisible();
+  await page.locator(".articleRow").first().click();
+  await page.waitForTimeout(160);
+  const animating = await page.evaluate(() => {
+    const pane = document.querySelector(".nf-pane-reader");
+    return Boolean(pane && pane.getAnimations().some((anim) => anim.playState === "running"));
+  });
+  expect(animating).toBe(true);
+  await swipeFrom(160, 420, [70, 140]);
+  await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+  await cdp.detach();
+  expect(errors).toEqual([]);
+});
+
 test("2.1.9 sync settings use one-row segments with inline status and a status-only modal", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));

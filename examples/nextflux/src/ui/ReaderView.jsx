@@ -117,27 +117,6 @@ function parseImageCandidates(attrs) {
   return attrs["data-image-source"] ? [attrs["data-image-source"]] : [];
 }
 
-function hasHorizontalScrollableAncestor(target, boundary) {
-  let node = target;
-  while (node && node !== boundary && node.nodeType === 1) {
-    // Media elements are not horizontal scrollers: a back swipe starting on
-    // the video surface must still lock. Its ancestors are checked normally.
-    if (node.matches("video, audio")) {
-      node = node.parentElement;
-      continue;
-    }
-    if (node.matches("pre, table, input, textarea")) return node;
-    // The vertical article scroller computes overflow-x: auto; a single wide
-    // image/table must not poison every paragraph's horizontal swipe.
-    if (!node.matches(".articleScroll") && node.scrollWidth > node.clientWidth + 4) {
-      const overflowX = window.getComputedStyle(node).overflowX;
-      if (overflowX === "auto" || overflowX === "scroll") return node;
-    }
-    node = node.parentElement;
-  }
-  return null;
-}
-
 function countFallbackWords(html) {
   if (!html) return 0;
   const text = String(html).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
@@ -2060,8 +2039,11 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
     };
   }, [numericId, nextUnread, nav, Boolean(article), notFound, Boolean(loadError)]);
 
-  // Interactive right-swipe back on phone (!isDualPane), strictly passive so
-  // .articleScroll stays 100% compositor-scrolled without blocking vertical flicks.
+  // Top-level, capture-phase right-swipe back for the phone reader
+  // (!isDualPane). Window capture keeps the gesture alive no matter which
+  // descendant receives the touch (links, media, wrappers that call
+  // stopPropagation, stale selection, entrance animation); only chrome, form
+  // fields, pre/table scrollers and open overlays opt out.
   useLayoutEffect(() => {
     if (isDualPane) return undefined;
     const root = rootRef.current;
@@ -2092,36 +2074,33 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       resetStyle();
     };
 
+    const overlayOpen = () => {
+      const layers = document.querySelectorAll(".sheetVeil, .veil, .lightbox, dialog[open], [role='dialog'][aria-modal='true'], [data-nf-popover='open'], .fontMenuVeil");
+      for (const el of layers) {
+        if (el.closest("[data-exiting='true'], [data-nextflux-released]")) continue;
+        const style = window.getComputedStyle(el);
+        if (style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") continue;
+        return true;
+      }
+      return false;
+    };
+    const blocked = () => swipeBlockedRef.current || overlayOpen();
+    const ignoreTarget = (target) => target instanceof Element
+      && Boolean(target.closest(".v2Bar, .dock, .speechBar, input, textarea, select, [contenteditable]:not([contenteditable='false']), pre, table"));
+
     const onTouchStart = (e) => {
-      if (e.touches.length !== 1 || swipeBlockedRef.current) return interrupt();
+      if (e.touches.length !== 1 || blocked()) return interrupt();
       const touch = e.changedTouches[0];
       if (!touch) return interrupt();
       suppressNextRowClickRef.current = 0;
       // A single changed touch is a new contact, even when WebView reuses
       // its identifier after dropping the preceding end or cancel event.
       if (gesture) interrupt();
-      if (pane.inert) return;
+      if (ignoreTarget(e.target)) return;
       const tuning = resolveSurfaceTuning("swipeBack");
       // Left-edge starts are accepted with a larger axis lock below instead
       // of being ignored: real finger contact centers often land inside the
       // system zone, and an OS takeover arrives as touchcancel (safe abort).
-      if (e.target.closest?.(".dock, .speechBar, .v2Bar")) return;
-      const horizontal = hasHorizontalScrollableAncestor(e.target, root);
-      if (horizontal) {
-        if (horizontal.matches?.("table, pre")) {
-          gesture = {
-            id: touch.identifier,
-            mode: "horizontal",
-            node: horizontal,
-            startX: touch.clientX,
-            startY: touch.clientY,
-            scrollLeft: horizontal.scrollLeft,
-            axis: "",
-            moved: false,
-          };
-        }
-        return;
-      }
       gesture = {
         id: touch.identifier,
         width: pane.offsetWidth || window.innerWidth || 390,
@@ -2132,48 +2111,25 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
         startY: touch.clientY,
         axis: "",
         x: 0,
-        peak: 0,
         velocity: 0,
         lastTime: performance.now(),
       };
     };
 
-    const hasScopedSelection = () => {
-      const sel = window.getSelection?.();
-      if (!sel || sel.isCollapsed || !sel.toString().trim()) return false;
-      const anchor = sel.anchorNode;
-      return Boolean(anchor && root.contains(anchor));
-    };
-
     const onTouchMove = (e) => {
       if (!gesture) return;
-      if (!e.touches.length || e.touches.length !== 1 || swipeBlockedRef.current) return interrupt();
+      if (!e.touches.length || e.touches.length !== 1 || blocked()) return interrupt();
       const touch = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!touch) return;
       const dx = touch.clientX - gesture.startX;
       const dy = touch.clientY - gesture.startY;
-      if (gesture.mode === "horizontal") {
-        if (!gesture.axis) {
-          if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
-          if (Math.abs(dx) > Math.abs(dy)) gesture.axis = "h";
-          else { interrupt(); return; }
-        }
-        if (gesture.axis === "h") {
-          if (e.cancelable) e.preventDefault();
-          gesture.node.scrollLeft = gesture.scrollLeft - dx;
-          if (Math.abs(dx) > 8) gesture.moved = true;
-        }
-        return;
-      }
       if (!gesture.axis) {
         const lockPx = gesture.edgeStart
           ? Math.max(gesture.tuning.axisLockPx, 18)
           : gesture.tuning.axisLockPx;
         if (Math.max(Math.abs(dx), Math.abs(dy)) < lockPx) return;
-        const hasSelection = hasScopedSelection();
-        // A lingering text selection must not veto the back swipe: a clearly
-        // horizontal pull clears it and locks below. (Diagonal drags still
-        // yield to selection extension via the branch after this one.)
+        // A lingering text selection must not veto the back swipe; a clear
+        // horizontal pull clears it and locks below.
         if (dx > 0 && dx > Math.abs(dy) * 1.2) {
           gesture.axis = "x";
           gesture.releaseMoving = acquireMoving();
@@ -2184,7 +2140,7 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
           gesture.x = gesture.base;
           if (gesture.parallax) list.style.transition = "none";
           pane.style.transition = "none";
-        } else if (dx > 0 && dx >= Math.abs(dy) * 0.8 && !hasSelection) {
+        } else if (dx > 0 && dx >= Math.abs(dy) * 0.8) {
           // Diagonal right swipe: keep the WebView from starting a vertical
           // pan/touchcancel before the horizontal axis locks.
           if (e.cancelable) e.preventDefault();
@@ -2203,7 +2159,6 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       gesture.velocity = (nextX - gesture.x) / dt;
       gesture.lastTime = now;
       gesture.x = nextX;
-      gesture.peak = Math.max(gesture.peak, nextX);
       if (gesture.parallax) Object.assign(list.style, listFrame(nextX / width));
       pane.style.transform = `translate3d(${nextX.toFixed(1)}px, 0, 0)`;
     };
@@ -2246,14 +2201,12 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       if (!gesture) return;
       const match = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!match) return;
-      if (gesture.mode === "horizontal") { gesture = null; return; }
       finishSwipe(false);
     };
     const onTouchCancel = (e) => {
       if (!gesture) return;
       const match = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!match) return;
-      if (gesture.mode === "horizontal") { gesture = null; return; }
       finishSwipe(true);
     };
 
@@ -2261,19 +2214,21 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       suppressNextRowClickRef.current = 0;
       interrupt();
     });
-    root.addEventListener("touchstart", onTouchStart, { passive: true });
-    window.addEventListener("touchmove", onTouchMove, { passive: false });
-    window.addEventListener("touchend", onTouchEnd, { passive: true });
-    window.addEventListener("touchcancel", onTouchCancel, { passive: true });
+    // Capture on window so descendants cannot stop propagation before us and
+    // the touch origin does not need to be inside the article DOM.
+    window.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
+    window.addEventListener("touchmove", onTouchMove, { capture: true, passive: false });
+    window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    window.addEventListener("touchcancel", onTouchCancel, { capture: true, passive: true });
     window.addEventListener("resize", interrupt);
     return () => {
       unsubReset();
       window.removeEventListener("resize", interrupt);
       interrupt();
-      root.removeEventListener("touchstart", onTouchStart);
-      window.removeEventListener("touchmove", onTouchMove);
-      window.removeEventListener("touchend", onTouchEnd);
-      window.removeEventListener("touchcancel", onTouchCancel);
+      window.removeEventListener("touchstart", onTouchStart, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      window.removeEventListener("touchend", onTouchEnd, true);
+      window.removeEventListener("touchcancel", onTouchCancel, true);
     };
   }, [isDualPane, nav, numericId]);
 
