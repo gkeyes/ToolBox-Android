@@ -46,7 +46,7 @@ import {
 } from "@/stores/articlesStore.js";
 import { aiSummaries } from "@/stores/aiStore.js";
 import { settingsState, feedAutoFullTextEnabled } from "@/stores/settingsStore.js";
-import { ratioForThreshold, recordSurfaceCommit, resolveSurfaceTuning } from "@/toolbox/gesture-runtime.mjs";
+import { resolveSurfaceTuning } from "@/toolbox/gesture-runtime.mjs";
 import { feeds } from "@/stores/feedsStore.js";
 import { speechState } from "@/stores/speechStore.js";
 import { hasIntegrations } from "@/stores/basicInfoStore.js";
@@ -2208,23 +2208,17 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       pane.style.transform = `translate3d(${nextX.toFixed(1)}px, 0, 0)`;
     };
 
+    // Once a right swipe locks the horizontal axis, releasing it always
+    // returns to the list; only cancellation/interruption springs back.
     const finishSwipe = (cancelled) => {
       const g = gesture;
       gesture = null;
       g?.releaseMoving?.();
       if (!g || g.axis !== "x") return;
-      const width = g.width;
-      const tuning = g.tuning || resolveSurfaceTuning("swipeBack");
-      const threshold = tuning.swipeBackCommitPx(width);
-      const fastFlick = g.x > 50 * tuning.scale && g.velocity > tuning.backFlickVelocity && performance.now() - g.lastTime < 100;
-      const commit = !cancelled && g.peak - g.x < tuning.fastFlickPx && (g.x > threshold || fastFlick);
       const reduce = isReducedMotion();
+      const commit = !cancelled && !swipeBlockedRef.current;
 
-      if (commit && !swipeBlockedRef.current) {
-        recordSurfaceCommit("swipeBack", {
-          ratio: ratioForThreshold(g.x, threshold),
-          velocity: g.velocity,
-        });
+      if (commit) {
         // A right swipe that began on .nextRow must not also activate its click.
         suppressNextRowClickRef.current = performance.now() + 450;
         // Keep the dragged frame until App unmounts the pane. Resetting to

@@ -1236,6 +1236,36 @@ test("2.1.9 reader swipe-back works over wide article content while table swipes
   await send("touchEnd");
   await page.waitForTimeout(350);
   await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+
+  // 2.4.19: after the horizontal axis locks, any release inside the reader
+  // returns to the list — even a short 24px pull (well under the old 30%
+  // threshold), with no distance threshold or bounce-back.
+  await page.locator("#swipe-paragraph").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const short = await page.locator("#swipe-paragraph").boundingBox();
+  const shortX = Math.round(short.x + short.width / 2);
+  const shortY = Math.round(short.y + short.height / 2);
+  await send("touchStart", { x: shortX, y: shortY, id: 1 });
+  await send("touchMove", { x: shortX + 12, y: shortY, id: 1 });
+  await send("touchMove", { x: shortX + 24, y: shortY, id: 1 });
+  await send("touchEnd");
+  await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+
+  // A touch cancelled by the system (edge takeover) still springs back.
+  await page.evaluate(() => { location.hash = "#/today/article/9101"; });
+  await expect(page.locator("h1.articleTitle")).toBeVisible();
+  await page.waitForTimeout(300);
+  await injectWide();
+  await page.locator("#swipe-paragraph").evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const cancelled = await page.locator("#swipe-paragraph").boundingBox();
+  const cancelX = Math.round(cancelled.x + cancelled.width / 2);
+  const cancelY = Math.round(cancelled.y + cancelled.height / 2);
+  await send("touchStart", { x: cancelX, y: cancelY, id: 1 });
+  await send("touchMove", { x: cancelX + 90, y: cancelY, id: 1 });
+  await send("touchCancel");
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
   await cdp.detach();
   expect(errors).toEqual([]);
 });
