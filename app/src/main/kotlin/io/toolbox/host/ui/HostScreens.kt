@@ -37,17 +37,25 @@ internal data class HostRouteLayout(
     val verticalContentPadding: Dp,
 )
 
-internal fun hostRouteLayoutFor(maxWidth: Dp): HostRouteLayout =
-    if (maxWidth < 600.dp) {
-        HostRouteLayout(
-            isCompact = true,
-            horizontalContentPadding = 16.dp,
-            verticalContentPadding = 16.dp,
-        )
-    } else {
-        HostRouteLayout(
-            isCompact = false,
-            horizontalContentPadding = 28.dp,
-            verticalContentPadding = 16.dp,
-        )
-    }
+internal fun hostRouteLayoutFor(maxWidth: Dp): HostRouteLayout = when {
+    maxWidth < 600.dp -> HostRouteLayout(
+        isCompact = true,
+        horizontalContentPadding = 16.dp,
+        verticalContentPadding = 16.dp,
+    )
+    maxWidth < 840.dp -> HostRouteLayout(
+        isCompact = false,
+        horizontalContentPadding = 28.dp,
+        verticalContentPadding = 16.dp,
+    )
+    maxWidth < 1040.dp -> HostRouteLayout(
+        isCompact = false,
+        horizontalContentPadding = 32.dp,
+        verticalContentPadding = 20.dp,
+    )
+    else -> HostRouteLayout(
+        isCompact = false,
+        horizontalContentPadding = 40.dp,
+        verticalContentPadding = 24.dp,
+    )
+}

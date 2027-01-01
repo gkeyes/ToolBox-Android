@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.toolbox.core.ui.component.toolBoxShape
@@ -107,10 +108,7 @@ internal fun CatalogRunningToolsContent(
                 // Measure before horizontal scrolling makes the child width unbounded.
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val gap = 8.dp
-                    val count = state.sessions.size
-                    val visible = ((maxWidth + gap) / (276.dp + gap)).toInt().coerceIn(1, count)
-                    val peek = if (visible < count) 20.dp else 0.dp
-                    val cardWidth = ((maxWidth - peek + gap) / visible - gap).coerceIn(160.dp, 420.dp)
+                    val cardWidth = runningToolsCardWidth(maxWidth, state.sessions.size)
                     Row(
                         Modifier.fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
@@ -145,6 +143,19 @@ internal fun CatalogRunningToolsContent(
         }
     }
     RunningToolsStopDialog(state, onCancelStop, onConfirmStop)
+}
+
+/**
+ * A single running tool fills the available width instead of stopping at a phone-sized cap.
+ * Several tools share the row: fit as many 276dp-minimum cards as possible, peek at the next
+ * one when they overflow, and cap each card at 520dp so a wide window stays readable.
+ */
+internal fun runningToolsCardWidth(maxWidth: Dp, count: Int): Dp {
+    if (count <= 1) return maxWidth.coerceAtLeast(0.dp)
+    val gap = 8.dp
+    val visible = ((maxWidth + gap) / (276.dp + gap)).toInt().coerceIn(1, count)
+    val peek = if (visible < count) 20.dp else 0.dp
+    return ((maxWidth - peek + gap) / visible - gap).coerceIn(160.dp, 520.dp)
 }
 
 @Composable

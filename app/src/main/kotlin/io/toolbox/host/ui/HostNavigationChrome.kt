@@ -156,10 +156,10 @@ internal fun PrimaryScreen(
                     Box(Modifier.weight(1f).fillMaxHeight()) {
                         Box(
                             Modifier
+                                .widthIn(max = ToolBoxThemeTokens.sizes.contentMaxWidth)
                                 .fillMaxSize()
                                 .nestedScroll(titleCollapse.nestedScrollConnection)
                                 .toolBoxBackdropSource(glassState)
-                                .widthIn(max = ToolBoxThemeTokens.sizes.contentMaxWidth)
                                 .align(Alignment.TopCenter),
                         ) {
                             PrimaryPager(
@@ -176,17 +176,25 @@ internal fun PrimaryScreen(
                                 content = content,
                             )
                         }
-                        TopBar(
-                            title,
-                            subtitle,
-                            onImport,
-                            defaultWindowInsetsPadding = false,
-                            glassState = glassState,
-                            scrolledPx = tabScrolledPx,
-                            organizeEditing = organizeEditing,
-                            onOrganize = onOrganize,
-                            onCreateGroup = onCreateGroup,
-                        )
+                        // Keep the large title aligned with the centered, max-width content area.
+                        Box(
+                            Modifier
+                                .widthIn(max = ToolBoxThemeTokens.sizes.contentMaxWidth)
+                                .fillMaxWidth()
+                                .align(Alignment.TopCenter),
+                        ) {
+                            TopBar(
+                                title,
+                                subtitle,
+                                onImport,
+                                defaultWindowInsetsPadding = false,
+                                glassState = glassState,
+                                scrolledPx = tabScrolledPx,
+                                organizeEditing = organizeEditing,
+                                onOrganize = onOrganize,
+                                onCreateGroup = onCreateGroup,
+                            )
+                        }
                     }
                 }
             }

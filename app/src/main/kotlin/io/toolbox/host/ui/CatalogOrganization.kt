@@ -186,7 +186,7 @@ private fun HomeShortcutsHeader(recent: CatalogTool, onOpen: () -> Unit) {
 }
 
 internal fun homeGridColumnCount(availableWidth: Float, fontScale: Float): Int =
-    ((availableWidth + 12f) / (72f * fontScale.coerceAtLeast(1f) + 12f)).toInt().coerceAtLeast(1)
+    ((availableWidth + 12f) / (72f * fontScale.coerceAtLeast(1f) + 12f)).toInt().coerceIn(1, 8)
 
 /**
  * Groups are one-line capsules (two full icons, then a 2x2 cluster); a phone fits two per row
