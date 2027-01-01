@@ -2,8 +2,10 @@ import hashlib
 import importlib.util
 import json
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -92,6 +94,54 @@ class CollectTest(unittest.TestCase):
         registry, manifests = stable_release.registered_manifests(stable_release.git_reader("HEAD"))
         self.assertEqual(set(registry), set(manifests))
         self.assertTrue(all(manifest["version"] for manifest in manifests.values()))
+
+
+class ReleaseRequestTest(unittest.TestCase):
+    def test_finds_the_single_added_release_request_and_keeps_its_notes(self):
+        files = {
+            "changes/release-0.50.0-request.md":
+                "---\nbump: minor\n---\nToolBox 0.50.0 正式版：宽度自适应。\n保留原有签名。\n",
+            "changes/fix.md": "---\nbump: patch\n---\n修正。\n",
+        }
+        found = stable_release.release_request_from_paths(list(files), files.get)
+        self.assertEqual(("0.50.0", "ToolBox 0.50.0 正式版：宽度自适应。\n保留原有签名。"), found)
+
+    def test_no_release_request_returns_none(self):
+        files = {"changes/fix.md": "---\nbump: patch\n---\n修正。\n"}
+        self.assertIsNone(stable_release.release_request_from_paths(list(files), files.get))
+
+    def test_more_than_one_release_request_is_refused(self):
+        files = {
+            "changes/release-0.50.0-request.md": "---\nbump: patch\n---\n甲。\n",
+            "changes/release-0.51.0-request.md": "---\nbump: patch\n---\n乙。\n",
+        }
+        with self.assertRaises(ValueError) as raised:
+            stable_release.release_request_from_paths(list(files), files.get)
+        self.assertIn("More than one release request", str(raised.exception))
+
+    def test_malformed_release_request_is_refused(self):
+        files = {"changes/release-0.50.0-request.md": "---\nbump: feature\n---\n甲。\n"}
+        with self.assertRaises(ValueError):
+            stable_release.release_request_from_paths(list(files), files.get)
+
+    def test_cli_reads_the_request_added_by_a_commit(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            notes = root / "notes.md"
+            subprocess.run(["git", "init", "-q", "-b", "main"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty",
+                            "-m", "base"], cwd=root, check=True)
+            request = root / "changes/release-0.50.0-request.md"
+            request.parent.mkdir()
+            request.write_text("---\nbump: minor\n---\nToolBox 0.50.0 正式版。\n保留原有签名。\n", encoding="utf-8")
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "request"],
+                           cwd=root, check=True)
+            head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True,
+                                  text=True).stdout.strip()
+            with patch.object(stable_release, "ROOT", root):
+                self.assertEqual(0, stable_release.main(["request", "--revision", head, "--notes-file", str(notes)]))
+            self.assertEqual("ToolBox 0.50.0 正式版。\n保留原有签名。\n", notes.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

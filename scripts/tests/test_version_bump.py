@@ -141,10 +141,25 @@ class VersionBumpTest(unittest.TestCase):
         # Removing a fragment is allowed.
         self.assertPasses(["changes/x.md"], base=tree(fragments={"changes/x.md": FRAGMENT}))
 
+    def test_release_request_names_use_a_plain_target_version(self):
+        fragment = {"changes/release-0.50.0-request.md": FRAGMENT}
+        self.assertPasses(["app/src/main/kotlin/x.kt", "changes/release-0.50.0-request.md"],
+                          head=tree(fragments=fragment))
+        self.assertEqual("0.50.0", version_bump.release_request_version("changes/release-0.50.0-request.md"))
+        self.assertIsNone(version_bump.release_request_version("changes/fix.md"))
+        self.assertIsNone(version_bump.release_request_version("changes/release-0.050.0-request.md"))
+        for path in ("changes/release-0.050.0-request.md", "changes/release-0.50-request.md",
+                     "changes/release-v0.50.0-request.md"):
+            with self.subTest(path=path):
+                problems, _ = run([path], head=tree(fragments={path: FRAGMENT}))
+                self.assertTrue(any("not a valid release request" in problem for problem in problems), problems)
+
     def test_parse_fragment(self):
         self.assertEqual(("minor", "新增分组排序。拖动即可。"),
                          version_bump.parse_fragment("---\r\nbump: minor\r\n---\r\n- 新增分组排序。\r\n拖动即可。\r\n"))
         self.assertEqual(("major", "首页重新设计。"), version_bump.parse_fragment("---\nbump:  major \n---\n首页重新设计。"))
+        self.assertEqual("ToolBox 0.50.0 正式版。\n保留签名。",
+                         version_bump.fragment_notes("---\nbump: minor\n---\nToolBox 0.50.0 正式版。\n保留签名。\n"))
 
     def test_app_failure_names_the_files_and_the_fragment_rule(self):
         problems = self.assertNeeds(["core-ui/src/main/kotlin/x.kt"], "ToolBox app (APK)")

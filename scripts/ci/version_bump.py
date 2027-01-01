@@ -14,9 +14,10 @@ versionCode always goes up by at least 1.
 The APK's version is not edited by pull requests (every open PR would conflict on the same two lines).
 A PR that changes what ships in the APK adds one changelog fragment, changes/<unique name>.md, that names
 the bump (patch, minor or major) and carries the changelog line; the build on main computes the version
-from the fragments added since the last published build (scripts/ci/app_version.py). This check requires
-such a PR to add a valid fragment, and refuses any PR that edits versionCode / versionName in
-app/build.gradle.kts. Mini-tools still raise their own manifest version: this check cannot tell a fix from
+from the fragments added since the last published build (scripts/ci/app_version.py). A release request
+fragment (changes/release-MAJOR.MINOR.PATCH-request.md) uses the same format, but its filename names the
+explicit version of the official release it requests. This check requires such a PR to add a valid
+fragment, and refuses any PR that edits versionCode / versionName in app/build.gradle.kts. Mini-tools still raise their own manifest version: this check cannot tell a fix from
 a feature, so it only requires both numbers to be strictly higher than on the base branch, and states the
 rule on failure.
 
@@ -62,6 +63,9 @@ FRAGMENTS_README = "changes/README.md"
 BUMPS = ("patch", "minor", "major")
 REGISTRY = "scripts/ci/tbx-targets.json"
 SEMVER = re.compile(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)")
+# A release request is a changelog fragment whose name carries the explicit version of an official release.
+RELEASE_REQUEST = re.compile(
+    r"changes/release-((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-request\.md")
 
 # Root build files that change how the APK is compiled and what it links against.
 APP_BUILD_FILES = ("settings.gradle.kts", "build.gradle.kts", "gradle.properties", "gradle/*")
@@ -118,18 +122,36 @@ def is_fragment(path):
     return bool(name) and "/" not in name and name.endswith(".md") and path != FRAGMENTS_README
 
 
-def parse_fragment(text):
-    """(bump, changelog line) from a fragment, or ValueError saying what is wrong.
+def release_request_version(path):
+    """The explicit target version of a release request fragment, or None for other paths."""
+    match = RELEASE_REQUEST.fullmatch(path)
+    return match.group(1) if match else None
 
-    The format (see changes/README.md) is a front matter with only `bump: patch|minor|major`, then the
-    changelog text in Simplified Chinese without a version prefix; its lines are joined into one entry.
-    """
+
+def fragment_front_matter_end(text):
+    """(lines, closing '---' index) of a fragment's front matter, or ValueError when it is malformed."""
     lines = text.replace("\r\n", "\n").split("\n")
     if not lines or lines[0].strip() != "---":
         raise ValueError("must start with a '---' line opening the front matter")
     end = next((index for index, line in enumerate(lines[1:], 1) if line.strip() == "---"), None)
     if end is None:
         raise ValueError("the front matter has no closing '---' line")
+    return lines, end
+
+
+def fragment_notes(text):
+    """The raw notes body below a fragment's front matter, keeping line breaks (used as release notes)."""
+    lines, end = fragment_front_matter_end(text)
+    return "\n".join(lines[end + 1:]).strip()
+
+
+def parse_fragment(text):
+    """(bump, changelog line) from a fragment, or ValueError saying what is wrong.
+
+    The format (see changes/README.md) is a front matter with only `bump: patch|minor|major`, then the
+    changelog text in Simplified Chinese without a version prefix; its lines are joined into one entry.
+    """
+    lines, end = fragment_front_matter_end(text)
     fields = {}
     for line in lines[1:end]:
         if not line.strip():
@@ -311,6 +333,11 @@ def app_problems(changed, read_fork, read_head, shipped):
             continue  # Removing a fragment is allowed (e.g. one added by mistake before it was published).
         if not is_fragment(path):
             problems.append(f"{label}: {path} is not a fragment; fragments are Markdown files directly in {FRAGMENTS}")
+            continue
+        name = path.rsplit("/", 1)[-1]
+        if name.startswith("release-") and name.endswith("-request.md") and release_request_version(path) is None:
+            problems.append(f"{label}: {path} is not a valid release request; name it {FRAGMENTS}release-"
+                            "MAJOR.MINOR.PATCH-request.md with plain numbers and no leading zeros")
             continue
         try:
             parse_fragment(text)

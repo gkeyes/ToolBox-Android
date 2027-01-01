@@ -10,7 +10,7 @@
 | `tbx.yml` | 示例、SDK 或运行时变更，手动 | 先跑 `scripts/tests` 下的 Python 脚本测试（只改 `tbx.yml` 或 `tbx.py` 的 PR 不触发 `android.yml`，这些守护测试在这里也会运行），再按 `scripts/ci/tbx-targets.json` 选出受影响的工具，运行各自测试并打包 `.tbx`。需要先构建的工具（`npm: true`）改了 `package.json` 或 `package-lock.json` 时跑该工具的全部测试。在 `main` 上通过的包会同步到预发布 `dev`：每个成功的打包任务都必须交出自己的 `.tbx`，下载不到即失败；推送改了某个工具会发布的文件却没提高它的版本号时，这个工具不发布（其它工具照常发布），任务最后失败。 |
 | `version-bump.yml` | 所有 PR | 按下文「版本号」的规则检查：改动了会打进 APK 的文件却没有新增 `changes/` 更新说明、更新说明格式不对、或者改了 `app/build.gradle.kts` 里的 `versionCode` / `versionName` 时失败；改动了某个小工具 `.tbx` 会打包的文件却没有提高它的版本号时失败。日志里写明要改什么。 |
 | `webview-debugging.yml` | 相关文件的 PR，手动 | 在用户版系统镜像上验证 Debug / Release 的 WebView 调试状态。镜像自带 WebView 的已知原生崩溃（`scripts/ci/webview-debugging-connected.sh` 里写明的特征）会让这项测试重跑一次，其它失败不重跑。 `app/build.gradle.kts` 只改版本号时跳过（宿主版本号现由 CI 计算，PR 不再改它）。 |
-| `release.yml` | 手动 | 取一次成功的 Android CI 签名产物发布 GitHub Release 并设为最新正式版。新标签必须按版本号严格高于当前的 `releases/latest`。每个登记的小工具都按该次构建所在提交里清单的版本附上 `.tbx`：先从 `dev` 取（按 GitHub 记录的 SHA-256 校验），`dev` 已经换成更新版本时再从 `reuse_tbx_from` 指定的旧版 Release 取（按它的 `SHA256SUMS.txt` 校验）；包内清单的 ID 和版本也要一致，哪个工具找不到对应版本就整个发布失败，不会带上旧包（`scripts/ci/stable_release.py`）。 |
+| `release.yml` | 推送正式版请求、手动 | 取一次成功的 Android CI 签名产物发布 GitHub Release 并设为最新正式版。新标签必须按版本号严格高于当前的 `releases/latest`。推送的提交新增了 `changes/release-<版本>-request.md` 正式版请求时自动触发，标签 `v<版本>` 和发布说明都来自该请求文件（`scripts/ci/stable_release.py request`）；也可用手动运行指定 `tag`、`run_id` 和 `notes`。每个登记的小工具都按该次构建所在提交里清单的版本附上 `.tbx`：先从 `dev` 取（按 GitHub 记录的 SHA-256 校验），`dev` 已经换成更新版本时再从 `reuse_tbx_from` 指定的旧版 Release 取（按它的 `SHA256SUMS.txt` 校验）；包内清单的 ID 和版本也要一致，哪个工具找不到对应版本就整个发布失败，不会带上旧包（`scripts/ci/stable_release.py`）。 |
 
 编译、JVM 单测和 TBX 打包通过，不等于设备运行通过。浏览器广告过滤相关改动的 PR 会自动在模拟器上验证首次保存、重新打开和网络拦截；其它行为测试仍按工作流参数选择。
 
@@ -35,6 +35,8 @@ PR 改动了会发布出去的内容，就要在同一个 PR 里写明版本变�
 改动会打进 APK 的 PR **不改** `app/build.gradle.kts` 里的 `versionCode` / `versionName`（改了检查会失败），也不改 `CHANGELOG.md`，而是新增一个文件 `changes/<不与别人重名的名字>.md`（建议用分支名），格式见 [changes/README.md](changes/README.md)：开头用 `bump: patch|minor|major` 写明按上面的规则该提哪一段（修复 patch，新功能或明显的界面变化 minor，大的重新设计 major），下面一句简体中文的更新说明，不写版本号。这样同时打开的多个 PR 不会在版本号和更新日志上互相冲突，合并别的 PR 后也不需要再改版本号重跑 CI。
 
 `main` 上的 Android CI（推送和手动运行）在构建 APK 之前由 `scripts/ci/app_version.py` 计算版本号：从测试版 `dev` 上次发布的构建（其 `BUILD_RECEIPT.txt` 中的 `VERSION_NAME`、`VERSION_CODE` 和 `BUILD_COMMIT`）出发，收集那次提交之后新增的更新说明，按其中最大的一级提高 `versionName`（major > minor > patch，低位归 0），`versionCode` 加 1；没有新增更新说明时版本号不变，发布时按“已发布”跳过。版本号经 `TOOLBOX_VERSION_NAME` / `TOOLBOX_VERSION_CODE` 传给本次运行里每一次 APK 构建；`app/build.gradle.kts` 里写的值只在本地和 PR 构建、以及 `dev` 还没有任何 APK 时使用。CI 不往 `main` 写回任何内容。收集到的更新说明写进构建记录 `BUILD_RECEIPT.txt`（`CHANGELOG_1`、`CHANGELOG_2`……）和 `dev` 的发布说明。
+
+需要跳级发布正式版时（常规更新说明只能逐级提高），在 `changes/` 下新增 `release-<主>.<次>.<修订>-request.md`（格式同更新说明，正文作为 Release 说明）。计算版本号时若自 `dev` 上次构建以来新增了这个请求，就把 `versionName` 设为文件名里的目标版本（不得低于按 `bump` 算出的常规下一版本，一次构建最多一个请求），`versionCode` 仍只加 1；引入请求的提交在 Android CI 构建并发布到 `dev` 成功后，`release.yml` 会自动创建对应标签的正式 Release。详见 [changes/README.md](changes/README.md)。
 
 PR 检查看不到它运行之后别的 PR 合并进来的改动，所以计算版本号时会再查一次：自 `dev` 那次构建以来有会打进 APK 的改动却没有任何新增更新说明时失败，不构建也不发布（补一个只加更新说明的 PR 即可）。读取 `dev` 时只有“发布不存在”（HTTP 404）或其中还没有 APK 才退回 `app/build.gradle.kts` 的值，其它读取失败重试后即失败，不会按猜测的版本号构建。推送到 `main` 的运行一次只跑一个；手动运行可能与推送运行重叠，所以发布前再确认 `dev` 在算出版本号之后没有被别的构建更新，否则不发布，需要重新运行全部任务。
 

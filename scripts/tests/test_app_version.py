@@ -83,6 +83,36 @@ class ComputeTest(unittest.TestCase):
         # Without a fragment the published version stands; the written one alone is not a new build.
         self.assertEqual(("0.13.10", 86, []), app_version.compute("0.13.10", 86, [], [], floor=("0.13.14", 90)))
 
+    def test_release_request_sets_an_explicit_target_version(self):
+        fragments = [("changes/fix.md", "patch", "修正甲。"),
+                     ("changes/release-0.50.0-request.md", "minor", "ToolBox 0.50.0 正式版。")]
+        self.assertEqual(("0.50.0", 210, ["修正甲。", "ToolBox 0.50.0 正式版。"]),
+                         app_version.compute("0.44.4", 209, fragments, ["app/x.kt"]))
+        # A request equal to the regular next version is still explicit, but never lowers it.
+        same = [("changes/release-0.45.0-request.md", "minor", "ToolBox 0.45.0 正式版。")]
+        self.assertEqual(("0.45.0", 91, ["ToolBox 0.45.0 正式版。"]),
+                         app_version.compute("0.44.4", 90, same, []))
+        for target in ("0.44.5", "0.44.4"):
+            with self.subTest(target=target):
+                lower = [(f"changes/release-{target}-request.md", "minor", "ToolBox 正式版。")]
+                with self.assertRaises(ValueError):
+                    app_version.compute("0.44.4", 90, lower, [])
+
+    def test_more_than_one_release_request_is_refused(self):
+        fragments = [("changes/release-0.50.0-request.md", "patch", "甲。"),
+                     ("changes/release-0.51.0-request.md", "patch", "乙。")]
+        with self.assertRaises(ValueError) as raised:
+            app_version.compute("0.44.4", 90, fragments, [])
+        self.assertIn("More than one release request", str(raised.exception))
+
+    def test_release_request_never_drops_below_the_gradle_floor(self):
+        fragments = [("changes/release-0.50.0-request.md", "minor", "ToolBox 0.50.0 正式版。")]
+        self.assertEqual(("0.50.0", 210, ["ToolBox 0.50.0 正式版。"]),
+                         app_version.compute("0.44.4", 209, fragments, [], floor=("0.13.18", 94)))
+        with self.assertRaises(ValueError):
+            app_version.compute("0.12.0", 50, [("changes/release-0.13.0-request.md", "minor", "旧。")], [],
+                                floor=("0.13.18", 94))
+
     def test_versions_count_numerically(self):
         self.assertEqual("0.9.10", app_version.bump_version("0.9.9", ["patch"]))
         self.assertEqual("0.10.0", app_version.bump_version("0.9.9", ["minor", "patch"]))
@@ -213,6 +243,16 @@ class ComputeFromHistoryTest(unittest.TestCase):
         self.assertEqual(("0.14.0", "91", "0.13.14", "90", self.published),
                          (values["name"], values["code"], values["base_name"], values["base_code"], values["base_commit"]))
         self.assertEqual(["修正甲。", "新增乙。"], json.loads(values["changes"]))
+
+    def test_release_request_fragment_sets_the_explicit_target(self):
+        self.commit("release request", {
+            "app/src/main/a.kt": "a",
+            "changes/release-0.50.0-request.md": fragment("minor", "ToolBox 0.50.0 正式版。"),
+        })
+        code, values, _ = self.compute(self.dev())
+        self.assertEqual((0, "0.50.0", "91", "0.13.14", "90"),
+                         (code, values["name"], values["code"], values["base_name"], values["base_code"]))
+        self.assertEqual(["ToolBox 0.50.0 正式版。"], json.loads(values["changes"]))
 
     def test_nothing_new_keeps_the_published_version(self):
         self.commit("docs", {"README.md": "x", ".github/workflows/x.yml": "y"})

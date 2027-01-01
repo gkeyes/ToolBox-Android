@@ -71,15 +71,18 @@ jobs:
           if [[ "$EVENT_NAME" == workflow_run ]]; then
             [[ "$BUILD_SHA" =~ ^[0-9a-f]{40}$ && "$BUILD_RUN" =~ ^[0-9]+$ ]]
             git merge-base --is-ancestor "$BUILD_SHA" HEAD
-            request=changes/release-0.35.4-request.md
-            # Only the commit introducing this explicit request may publish.
-            if ! git cat-file -e "$BUILD_SHA:$request" 2>/dev/null || git cat-file -e "$BUILD_SHA^:$request" 2>/dev/null; then
+            # Only a commit that adds changes/release-<version>-request.md may publish; its filename names
+            # the target version and its body is the release notes. Ordinary builds exit here.
+            notes_file="${RUNNER_TEMP:-/tmp}/release-request-notes.md"
+            request_version="$(python3 scripts/ci/stable_release.py request --revision "$BUILD_SHA" --notes-file "$notes_file")"
+            if [[ -z "$request_version" ]]; then
               exit 0
             fi
-            REQUESTED_TAG=v0.35.4
+            [[ "$request_version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+            REQUESTED_TAG="v${request_version}"
             REQUESTED_RUN="$BUILD_RUN"
             REQUESTED_REUSE=""
-            REQUESTED_NOTES="$(git show "$BUILD_SHA:$request" | sed '1,3d')"
+            REQUESTED_NOTES="$(cat "$notes_file")"
             # A concurrent manual release of the same version is not a new request.
             if gh release view "$REQUESTED_TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
               exit 0

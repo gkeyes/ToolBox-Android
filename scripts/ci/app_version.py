@@ -10,7 +10,10 @@ and BUILD_COMMIT in the `dev` release's BUILD_RECEIPT.txt (written by verify_rel
 publish-test-release.sh together with the APK and the tag move). It collects the fragments added between
 that commit and HEAD and raises the version by the largest bump among them (major > minor > patch; the
 lower parts reset to 0) with versionCode + 1, never below the version written in app/build.gradle.kts
-(which only matters for a bump written there before this scheme and not yet published). Without a new fragment the version stays the published one,
+(which only matters for a bump written there before this scheme and not yet published). A release request
+fragment (changes/release-MAJOR.MINOR.PATCH-request.md, added since the last published build) names an
+explicit target version for an official release: it must not be lower than the regular next version, and it
+becomes versionName while versionCode still increases by 1. Without a new fragment the version stays the published one,
 which the publisher skips as already published; but a change that ships in the APK without a fragment
 fails. Only a missing `dev` release (HTTP 404), or one without an app build yet, falls back to the values
 written in app/build.gradle.kts, counted from the commit that last set them; any other lookup failure is
@@ -83,12 +86,24 @@ def bump_version(name, bumps):
     return f"{major}.{minor}.{patch + 1}"
 
 
+def explicit_release(fragments):
+    """(path, version) of the single release request fragment in fragments, or None; more than one is an error."""
+    requests = [(path, version) for path, _, _ in fragments
+                if (version := version_bump.release_request_version(path))]
+    if len(requests) > 1:
+        listed = ", ".join(path for path, _ in requests)
+        raise ValueError(f"More than one release request was added since the last published build: {listed}")
+    return requests[0] if requests else None
+
+
 def compute(base_name, base_code, fragments, shipped, floor=None):
     """(name, code, changelog lines) for a build whose last published version is base_name (base_code).
 
     fragments: [(path, bump, line)] added since that build, oldest first; shipped: paths changed since then
     that go into the APK. floor: (name, code) written in app/build.gradle.kts; a new version is never below
     it, so a bump written there before versions were computed (and not yet published) is not undone.
+    A release request fragment sets the target versionName explicitly; it may not lower the regular next
+    version, and versionCode still only increases by 1.
     """
     if not fragments:
         if shipped:
@@ -100,9 +115,22 @@ def compute(base_name, base_code, fragments, shipped, floor=None):
                 f"Add one in a follow-up PR (see {version_bump.FRAGMENTS_README}); this build is not published.")
         return base_name, base_code, []
     name, code = bump_version(base_name, [bump for _, bump, _ in fragments]), base_code + 1
+    release = explicit_release(fragments)
+    if release:
+        path, version = release
+        if version_bump.parse_semver(version) < version_bump.parse_semver(name):
+            raise ValueError(
+                f"Release request {path} asks for {version}, but the fragments added since the last published "
+                f"build ({base_name}, {base_code}) raise the regular version to {name}; a release request cannot "
+                "lower the next version.")
+        name = version
     if floor:
         # Each part separately: a minor bump over an old dev build can pass the floor's name but not its code.
         if version_bump.parse_semver(floor[0]) > version_bump.parse_semver(name):
+            if release:
+                raise ValueError(
+                    f"Release request {release[0]} asks for {release[1]}, below the version written in "
+                    f"{version_bump.APP_BUILD}: {floor[0]} ({floor[1]})")
             name = floor[0]
         code = max(code, floor[1])
     return name, code, [line for _, _, line in fragments]

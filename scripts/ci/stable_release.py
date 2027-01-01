@@ -6,9 +6,14 @@ check-tag:   the new tag must be strictly higher, by MAJOR.MINOR.PATCH, than the
 collect-tbx: puts every registered mini-tool's .tbx, at exactly the version its manifest has at the released
              commit, into the release folder. Each package comes from the first source folder that has it
              (the `dev` test channel first, then an earlier release named by the person publishing); a
-             source's SHA256SUMS.txt must list and match it, and the package's own manifest must name the same
-             tool and version. A tool no source has at that version fails the release instead of shipping an
-             old package.
+source's SHA256SUMS.txt must list and match it, and the package's own manifest must name the same
+tool and version. A tool no source has at that version fails the release instead of shipping an
+old package.
+
+request:     prints the target version of the single release request fragment
+             (changes/release-MAJOR.MINOR.PATCH-request.md) added by a commit, or nothing when the commit
+             added none; its body is written to --notes-file as the release notes. release.yml uses this
+             to publish the official release requested by a successful Android CI run on main.
 """
 
 import argparse
@@ -20,6 +25,9 @@ import shutil
 import subprocess
 import sys
 import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import version_bump  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = "scripts/ci/tbx-targets.json"
@@ -103,9 +111,49 @@ def collect(registry, manifests, sources, out):
     return problems, chosen
 
 
-def git_reader(revision):
+def release_request_from_paths(paths, read):
+    """(version, notes) of the single release request among paths, or None when there is none.
+
+    Release requests are fragments named changes/release-MAJOR.MINOR.PATCH-request.md; the fragment must
+    pass the normal fragment validation and its body becomes the release notes.
+    """
+    requests = []
+    for path in paths:
+        version = version_bump.release_request_version(path)
+        if version is None:
+            continue
+        text = read(path)
+        if text is None:
+            raise ValueError(f"Cannot read release request {path}")
+        version_bump.parse_fragment(text)  # Raises ValueError when the front matter or body is malformed.
+        requests.append((version, version_bump.fragment_notes(text), path))
+    if len(requests) > 1:
+        raise ValueError("More than one release request was added by this commit: "
+                         + ", ".join(item[2] for item in requests))
+    return (requests[0][0], requests[0][1]) if requests else None
+
+
+def added_paths(revision, cwd=None):
+    """Paths added by revision compared with its first parent (also works for a merge commit)."""
+    cwd = cwd or ROOT
+    parent = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{revision}^1"], cwd=cwd, capture_output=True)
+    args = ["git", "diff-tree", "-r", "--no-commit-id", "--name-only", "--diff-filter=A"]
+    if parent.returncode == 0:
+        args += [f"{revision}^1", revision]
+    else:
+        args += ["--root", revision]
+    args += ["--", version_bump.FRAGMENTS]
+    result = subprocess.run(args, cwd=cwd, capture_output=True)
+    if result.returncode != 0:
+        raise ValueError(f"Cannot list files added by {revision}: {result.stderr.decode('utf-8', 'replace').strip()}")
+    return [line for line in result.stdout.decode("utf-8").splitlines() if line]
+
+
+def git_reader(revision, cwd=None):
+    cwd = cwd or ROOT
+
     def read(path):
-        result = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=ROOT, capture_output=True)
+        result = subprocess.run(["git", "show", f"{revision}:{path}"], cwd=cwd, capture_output=True)
         if result.returncode != 0:
             raise ValueError(f"Cannot read {path} at {revision}: {result.stderr.decode('utf-8', 'replace').strip()}")
         return result.stdout.decode("utf-8")
@@ -136,6 +184,9 @@ def main(argv=None):
     tbx.add_argument("--revision", required=True, help="The commit being released")
     tbx.add_argument("--out", required=True, type=Path)
     tbx.add_argument("sources", nargs="+", type=Path, help="Folders of .tbx files, most preferred first")
+    request = commands.add_parser("request", help="Print the explicit version of a release request added by a commit")
+    request.add_argument("--revision", required=True, help="The commit built by the successful Android CI run")
+    request.add_argument("--notes-file", type=Path, help="Write the request body here as release notes")
     args = parser.parse_args(argv)
 
     if args.command == "check-tag":
@@ -144,6 +195,20 @@ def main(argv=None):
             print(problem, file=sys.stderr)
             return 1
         print(f"{args.tag} is higher than the latest release {args.latest or '(none)'}.")
+        return 0
+
+    if args.command == "request":
+        try:
+            found = release_request_from_paths(added_paths(args.revision), git_reader(args.revision))
+        except ValueError as failure:
+            print(f"Cannot resolve the release request: {failure}", file=sys.stderr)
+            return 2
+        if found is None:
+            return 0
+        version, notes = found
+        if args.notes_file:
+            args.notes_file.write_text(notes + "\n", encoding="utf-8")
+        print(version)
         return 0
 
     try:
