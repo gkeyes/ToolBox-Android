@@ -108,7 +108,6 @@ internal fun BrowserFindBar(state: BrowserUiState, page: WebView, close: () -> U
             Modifier.weight(1f).heightIn(min = 52.dp)
                 .browserChromeGlass(
                     RoundedCornerShape(26.dp),
-                    tint = browserChromeTint(),
                     edge = colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha),
                 ).padding(horizontal = 12.dp),
             contentAlignment = Alignment.CenterStart,

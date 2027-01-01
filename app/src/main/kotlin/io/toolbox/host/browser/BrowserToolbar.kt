@@ -53,69 +53,61 @@ internal const val BrowserControlEdgeAlpha = 0.5f
 private fun browserControlEdge(): Color = ToolBoxThemeTokens.colors.textPrimary.copy(alpha = BrowserControlEdgeAlpha)
 
 /**
- * The browser controls float over a live WebView in their own process, so there is no page
- * backdrop to blur. Instead of an opaque pill, draw the floating glass tint straight over the
- * page: dark chrome is roughly 0.36 opaque, light chrome 0.24, while reduced transparency keeps
- * the opaque surface token. The hairline rim, soft shadow and opposite-tone text/icon shadow
- * carry the contrast on white, black and coloured pages.
+ * The browser controls float over a live WebView in their own process, where there is no page
+ * backdrop to refract. Normal chrome is completely transparent: no fill and no blur, just a
+ * faint rim, a very light shadow and opposite-tone text/icon shadows so the controls stay
+ * readable on white, black and coloured pages. Reduced transparency or low-power modes fall back
+ * to the opaque surface token.
  */
-internal const val BrowserChromeDarkAlpha = 0.36f
-internal const val BrowserChromeLightAlpha = 0.24f
+internal const val BrowserChromeRimAlpha = 0.10f
 
-internal fun browserChromeTint(glassTint: Color, realBlurEnabled: Boolean, dark: Boolean): Color =
-    if (!realBlurEnabled) glassTint
-    else glassTint.copy(alpha = if (dark) BrowserChromeDarkAlpha else BrowserChromeLightAlpha)
-
-@Composable
-internal fun browserChromeTint(): Color {
-    val materials = ToolBoxThemeTokens.materials
-    return browserChromeTint(
-        glassTint = materials.glassTint,
-        realBlurEnabled = materials.realBlurEnabled,
-        dark = ToolBoxThemeTokens.colors.surface.luminance() < 0.5f,
-    )
-}
+internal fun browserChromeTint(glassTint: Color, realBlurEnabled: Boolean): Color =
+    if (!realBlurEnabled) glassTint else Color.Transparent
 
 @Composable
 internal fun browserChromeTextShadow(): Shadow {
     val dark = ToolBoxThemeTokens.colors.surface.luminance() < 0.5f
     return remember(dark) {
         Shadow(
-            color = if (dark) Color.Black.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.85f),
-            offset = Offset(0f, 1f),
+            color = if (dark) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.95f),
+            offset = Offset(0f, 0f),
             blurRadius = 3f,
         )
     }
 }
 
 /**
- * Browser controls draw their own clear glass instead of `toolBoxClearGlass`:
- * the browser process has no page backdrop (`LocalToolBoxButtonBackdrop`
- * is null), so there is nothing to refract or blur. Plain tint, rim and a soft shadow over the live
- * page avoid an empty backdrop draw (and any black fallback), and work even without hardware layers.
+ * Browser controls draw no fill at all in normal mode. The browser process has no page backdrop
+ * (`LocalToolBoxButtonBackdrop` is null), so there is nothing to refract or blur; a transparent
+ * shape with only an extremely light rim and shadow avoids any visible pill or black fallback,
+ * and works even without hardware layers. With reduced transparency or low power the controls
+ * fall back to the opaque surface token and the control edge.
  */
 @Composable
 internal fun Modifier.browserChromeGlass(
     shape: Shape,
-    tint: Color = browserChromeTint(),
     edge: Color = browserControlEdge(),
 ): Modifier {
     val materials = ToolBoxThemeTokens.materials
-    val glass = if (materials.realBlurEnabled && materials.shadowsEnabled) {
+    val opaque = browserChromeTint(materials.glassTint, materials.realBlurEnabled)
+    if (opaque.alpha > 0f) {
+        return clip(shape).background(opaque, shape).border(1.dp, edge, shape)
+    }
+    val glass = if (materials.shadowsEnabled) {
         this.shadow(
-            elevation = 8.dp,
+            elevation = 1.dp,
             shape = shape,
             clip = false,
-            ambientColor = Color.Black.copy(alpha = 0.22f),
-            spotColor = Color.Black.copy(alpha = 0.30f),
+            ambientColor = Color.Black.copy(alpha = 0.06f),
+            spotColor = Color.Black.copy(alpha = 0.08f),
         )
     } else {
         this
     }
-    return glass.clip(shape).background(tint, shape).border(1.dp, edge, shape)
+    return glass.clip(shape).border(1.dp, edge.copy(alpha = BrowserChromeRimAlpha), shape)
 }
 
-/** Glyph with a one-pixel opposite-tone shadow, matching the address text on arbitrary pages. */
+/** Glyph with a slightly enlarged opposite-tone outline, readable without a background fill. */
 @Composable
 internal fun BrowserChromeIcon(icon: ToolBoxIconKey, tint: Color, size: Dp) {
     val shadow = browserChromeTextShadow()
@@ -124,8 +116,8 @@ internal fun BrowserChromeIcon(icon: ToolBoxIconKey, tint: Color, size: Dp) {
             icon,
             contentDescription = null,
             modifier = Modifier.size(size).graphicsLayer {
-                translationX = 1f
-                translationY = 2f
+                scaleX = 1.22f
+                scaleY = 1.22f
             },
             tint = shadow.color,
         )
@@ -254,13 +246,11 @@ private fun BrowserAddressCapsule(
     val blocked = filters.blockedCount
     val hostColor = if (state.interaction.unresponsive) colors.danger else colors.textPrimary
     Row(
-        // Clear glass rim and soft shadow over the page; there is no backdrop to blur here, so
-        // the low-opacity glass tint lets the page show through under the text shadow and edge.
+        // Fully transparent chrome: no fill over the page, only a faint rim plus text/icon shadows.
         modifier.fillMaxHeight()
             .testTag("browser_address")
             .browserChromeGlass(
                 RoundedCornerShape(26.dp),
-                tint = browserChromeTint(),
                 edge = browserControlEdge(),
             )
             .padding(horizontal = if (narrow) 2.dp else 4.dp),
@@ -397,7 +387,6 @@ internal fun BrowserGlassCircle(
             .toolBoxGlassPress(interaction, enabled = enabled)
             .browserChromeGlass(
                 CircleShape,
-                tint = browserChromeTint(),
                 edge = browserControlEdge(),
             )
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)

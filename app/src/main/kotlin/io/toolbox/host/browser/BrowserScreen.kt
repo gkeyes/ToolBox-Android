@@ -87,7 +87,8 @@ internal fun BrowserScreen(
     val navigationBottom = WindowInsets.navigationBars.getBottom(density)
     // Never record the WebView as a glass backdrop: re-drawing a live page into a Compose layer makes
     // it flash white while it repaints (scrolling, video) and cannot capture a video surface at all.
-    // The toolbar controls draw their low-opacity glass tint straight over the page instead.
+    // The toolbar controls draw fully transparent chrome over the page instead, with only faint
+    // rims and text/icon shadows for contrast.
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.fillMaxSize().imePadding().clipToBounds()) {
