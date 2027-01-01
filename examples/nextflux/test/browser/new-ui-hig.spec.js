@@ -924,11 +924,14 @@ test("2.1.9 removes top scrim, simplifies cards, and hides/reveals reader chrome
       return Math.abs(rect.width / rect.height - 4 / 3);
     };
     const ratios = [measureThumb("rowThumb"), measureThumb("asCard rowThumb"), measureThumb("rowThumb bigger")];
+    // Read/selected title colors animate over 200ms; measure the settled states.
+    title.style.transition = "none";
     row.classList.add("read");
     const read = { color: getComputedStyle(title).color, weight: getComputedStyle(title).fontWeight };
     row.classList.add("selected");
     const selected = { color: getComputedStyle(title).color, weight: getComputedStyle(title).fontWeight };
     row.classList.remove("read", "selected");
+    title.style.transition = "";
     return {
       dots: document.querySelectorAll(".unreadDot").length,
       titleWeight: titleStyle.fontWeight,
@@ -952,7 +955,7 @@ test("2.1.9 removes top scrim, simplifies cards, and hides/reveals reader chrome
   expect(card.cardPadding).toBe("14px");
   expect(card.cardRadius).toBe("20px");
   for (const ratio of card.ratios) expect(ratio).toBeLessThan(0.02);
-  expect(card.read.color).toBe("rgb(100, 107, 123)");
+  expect(card.read.color).toBe("rgb(87, 93, 106)");
   expect(Number(card.read.weight)).toBe(450);
   expect(card.selected.color).toBe("rgb(17, 19, 24)");
   expect(Number(card.selected.weight)).toBe(600);
@@ -1138,16 +1141,22 @@ test("2.1.9 preserves narrow unread count, hides idle AI when empty, slims menu 
   await page.locator(".sheetBody .v2Row", { hasText: "AI 配置" }).first().click();
   const box = page.locator('.sheetBox[aria-label="AI 配置"]');
   const advanced = box.getByRole("button", { name: /高级参数/ });
+  const contextPicker = box.locator(".fontPickerRow", { hasText: "上下文预设" });
+  const reasoningPicker = box.locator(".fontPickerRow", { hasText: "思考强度" });
   await expect(advanced).toHaveAttribute("aria-expanded", "false");
-  await expect(box.getByRole("button", { name: "1M", exact: true })).toHaveCount(0);
-  await expect(box.locator(".v2Field", { hasText: "思考强度" })).toHaveCount(0);
+  await expect(contextPicker).toHaveCount(0);
+  await expect(reasoningPicker).toHaveCount(0);
   await expect(box.getByRole("button", { name: "保存并启用此配置" })).toBeVisible();
   await advanced.click();
   await expect(advanced).toHaveAttribute("aria-expanded", "true");
-  await expect(box.getByRole("button", { name: "1M", exact: true })).toBeVisible();
-  await expect(box.locator(".v2Field", { hasText: "输出上限（tokens）" })).toBeVisible();
-  await expect(box.locator(".v2Field", { hasText: "思考强度" })).toBeVisible();
+  await expect(contextPicker).toBeVisible();
+  await expect(box.locator(".fontPickerRow", { hasText: "输出上限" })).toBeVisible();
+  await expect(reasoningPicker).toBeVisible();
   await expect(box.locator(".v2Field", { hasText: "摘要提示词 (Prompt)" })).toBeVisible();
+  await contextPicker.click();
+  await expect(page.getByRole("option", { name: "1M", exact: true })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("option", { name: "1M", exact: true })).toHaveCount(0);
   await page.locator('.sheetBox button[aria-label="关闭"]').click();
   await expect(page.locator(".sheetBox")).toHaveCount(0);
   if (await page.locator(".sidebar").isVisible().catch(() => false)) {

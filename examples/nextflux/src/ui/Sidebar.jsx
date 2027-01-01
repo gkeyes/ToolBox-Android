@@ -545,6 +545,10 @@ export default function Sidebar({ open, route, nav }) {
   const startSidebarSwipe = (event) => {
     if (event.pointerType === "touch") return;
     if (event.pointerType === "mouse" && event.button !== 0) return;
+    if (swipeRef.current) {
+      cancelSidebarSwipe(true);
+      return;
+    }
     if (!event.isPrimary) return;
     beginSidebarGesture("pointer", event.pointerId, event.clientX, event.clientY, event.target);
   };

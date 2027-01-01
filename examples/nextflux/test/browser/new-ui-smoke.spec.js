@@ -200,6 +200,9 @@ test("a sheet accepts the first drag after a missed touch end reuses the same to
   await page.getByRole("button", { name: "阅读外观" }).click();
   const sheet = page.locator(".sheetBox");
   const handle = sheet.locator(".sheetHandle");
+  await expect(sheet).toBeVisible();
+  // Let the 290ms sheet entrance finish before measuring the drag origin.
+  await page.waitForTimeout(350);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type, x, y) => cdp.send("Input.dispatchTouchEvent", {
     type, touchPoints: type === "touchEnd" ? [] : [{ id: 0, x, y }],
@@ -520,7 +523,9 @@ test("sidebar scroll restore corrects to the visible feed anchor after layout gr
       offset: anchor ? anchor.getBoundingClientRect().top - rect.top : null,
     };
   }, { key: saved.key });
-  expect(Math.abs(restored.offset - saved.offset)).toBeLessThanOrEqual(2);
+  // Re-anchoring stops once the visible row is within its 8px convergence
+  // deadband (Sidebar.jsx applyAnchor), and CI font metrics add a few pixels.
+  expect(Math.abs(restored.offset - saved.offset)).toBeLessThanOrEqual(8);
   expect(restored.top).toBeGreaterThan(saved.top + 90);
 });
 
@@ -667,17 +672,24 @@ test("AI model refresh ignores a late catalog after its endpoint changes", async
   await expect(box.getByRole("button", { name: "刷新模型列表" })).toBeEnabled();
   await page.evaluate(() => window.__resolveAi(0, [{ id: "shared-model", context_length: 1000000 }]));
   await page.waitForTimeout(250);
-  await expect(box.getByRole("button", { name: /模型列表/ })).toHaveCount(0);
+  await expect(box.getByRole("button", { name: /^选择模型/ })).toHaveCount(0);
+  await expect(page.locator('.sheetBox[aria-label^="选择模型"]')).toHaveCount(0);
 
-  // A fresh request for the new endpoint applies normally.
+  // A fresh request for the new endpoint applies normally and opens the picker.
   await box.getByRole("button", { name: "刷新模型列表" }).click();
   await expect.poll(() => page.evaluate(() => window.__aiCalls.length)).toBe(2);
   expect(await page.evaluate(() => window.__aiCalls[1].request.url)).toBe("https://api.example.test/v1/models");
   await page.evaluate(() => window.__resolveAi(1, [{ id: "shared-model", context_length: 200000 }]));
-  await expect(box.getByRole("button", { name: /模型列表/ })).toBeVisible();
-  await box.getByRole("button", { name: /模型列表/ }).click();
-  await expect(box.locator(".fontMenuOpt")).toHaveCount(1);
-  await expect(box.locator(".fontMenuOpt")).toContainText("shared-model");
+  const picker = page.locator('.sheetBox[aria-label^="选择模型"]');
+  await expect(picker).toBeVisible();
+  await expect(picker).toContainText("shared-model");
+  await picker.locator('button[aria-label="关闭"]').click();
+  await expect(picker).toHaveCount(0);
+  const chooseModel = box.getByRole("button", { name: /^选择模型/ });
+  await expect(chooseModel).toBeVisible();
+  await chooseModel.click();
+  await expect(picker).toBeVisible();
+  await expect(picker).toContainText("shared-model");
 });
 
 test("AI settings expose context window/output max so large merges stay in one batch", async ({ page }) => {
@@ -692,15 +704,18 @@ test("AI settings expose context window/output max so large merges stay in one b
 
   // Advanced parameters are collapsed by default; open them before pinning limits.
   const advanced = box.getByRole("button", { name: /高级参数/ });
+  const contextPicker = box.locator(".fontPickerRow", { hasText: "上下文预设" });
   await expect(advanced).toHaveAttribute("aria-expanded", "false");
-  await expect(box.getByRole("button", { name: "1M", exact: true })).toHaveCount(0);
+  await expect(contextPicker).toHaveCount(0);
   await advanced.click();
   await expect(advanced).toHaveAttribute("aria-expanded", "true");
 
-  // Type a model, then pin 1M context and maximum output (old v1.63 settings).
+  // Type a model, then pin 1M context and maximum output.
   await box.locator(".v2Field", { hasText: "模型名称" }).locator("input").fill("gpt-4.1");
-  await box.getByRole("button", { name: "1M", exact: true }).click();
-  await box.locator(".v2Field", { hasText: "输出上限（tokens）" }).locator("select").first().selectOption("max");
+  await contextPicker.click();
+  await page.getByRole("option", { name: "1M", exact: true }).click();
+  await box.locator(".fontPickerRow", { hasText: "输出上限" }).click();
+  await page.getByRole("option", { name: /^最大值/ }).click();
   await box.getByRole("button", { name: "保存并启用此配置" }).click();
 
   await expect.poll(() => page.evaluate(async () => {

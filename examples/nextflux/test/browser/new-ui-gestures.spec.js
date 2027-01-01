@@ -173,15 +173,19 @@ test("left-edge swipe on Today opens the drawer, sidebar left swipe dismisses an
   expect(errors).toEqual([]);
 });
 
-test("open overlays and the system-edge zone do not trigger swipe back", async ({ page }) => {
+test("open overlays stay put while an edge start still follows the finger", async ({ page }) => {
   await prepare(page);
   await page.evaluate(() => { location.hash = "#/search"; });
   await expect(page.locator('input[aria-label="搜索"]')).toBeVisible();
   await page.waitForTimeout(250);
 
-  // 0–10px belongs to the Android system back gesture.
+  // 2.4.14: a near-edge start is no longer discarded as a system gesture; it
+  // locks at 18px and returns, while a system takeover would arrive as touchcancel.
   await firePointer(page, ".nf-stage", dragEvents({ startX: 4, startY: 300, midX: 120, midY: 300, endX: 220, endY: 300 }));
-  await expect(page).toHaveURL(/#\/search$/);
+  await expect(page).toHaveURL(/#\/today$/);
+  await page.evaluate(() => { location.hash = "#/search"; });
+  await expect(page.locator('input[aria-label="搜索"]')).toBeVisible();
+  await page.waitForTimeout(250);
 
   // An ancestor that actually scrolls horizontally keeps its horizontal drag.
   await page.evaluate(() => {
