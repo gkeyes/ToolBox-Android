@@ -66,7 +66,6 @@ import { startProgressiveReading } from "@/reading/client.js";
 import { getPrefetchedReading, prefetchArticleReading, replayPrefetchedReading } from "@/reading/prefetch.js";
 import { createReadingRenderer } from "@/reading/renderer.js";
 import { createReadingPipeline } from "@/reading/pipeline.mjs";
-import { shouldAutoFullText } from "@/reading/autoFullText.mjs";
 import {
   acquireImage,
   approvedImageSource,
@@ -1963,25 +1962,20 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
     };
   }, [article?.id, numericId, settings.rememberReading]);
 
-  // Per-feed 进入自动全文 and Telegram posts: opening an article extracts
-  // the full text once, exactly like tapping the 全文 button. Telegram posts
-  // default to this without opting the feed in. One attempt per article per
-  // reader mount: a failure never loops, and the manual toggle (including
-  // switching back to the subscription version) stays untouched.
-  const autoFullAttemptedRef = useRef(new Set());
+  // Per-feed 进入自动全文: opening an article from an opted-in feed extracts
+  // the full text once, exactly like tapping the 全文 button. One attempt per
+  // article per reader mount: a failure never loops, and the manual toggle
+  // (including switching back to the subscription version) stays untouched.
+  const autoFullAttemptedRef = useRef(null);
   useEffect(() => {
     const feedId = article?.feedId ?? article?.feed?.id ?? article?.feed_id;
-    if (article?.id == null || article.shownOriginal) return;
-    if (autoFullAttemptedRef.current.has(article.id)) return;
+    if (article?.id == null || feedId == null || article.shownOriginal) return;
+    if (autoFullAttemptedRef.current === article.id) return;
     if (loadingFullTextId != null) return;
-    if (!shouldAutoFullText({
-      article,
-      feedId,
-      feedEnabled: feedId != null && feedAutoFullTextEnabled(settings, feedId),
-    })) return;
-    autoFullAttemptedRef.current.add(article.id);
+    if (!feedAutoFullTextEnabled(settings, feedId)) return;
+    autoFullAttemptedRef.current = article.id;
     void handleToggleContent(article);
-  }, [article?.id, article?.url, article?.shownOriginal, article?.feedId, article?.feed?.id, article?.feed_id, settings.feedAutoFullText, loadingFullTextId]);
+  }, [article?.id, article?.feedId, article?.feed?.id, article?.feed_id, settings.feedAutoFullText, loadingFullTextId]);
 
   // Load online reading font subsets incrementally after the push animation lands.
   useEffect(() => {

@@ -239,9 +239,3 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 - Telegram 全文在 embed 页解析成功时立即返回，不再等待 Miniflux/Defuddle；embed 无消息或失败时回退 Defuddle+Miniflux，普通站点仍保留多候选选择并受 2.4.21 垃圾候选护栏约束。
 - Today 空闲预取改为线性扫描 `selectPrefetchTargets`：排除分组与已读，按显示顺序命中两篇即停；`articleHandlers` 两处重复提取抽为共用 `extractFullText`，保持切号/切篇取消、重入不并发与旧请求晚返回语义。
 - 版本升至 2.4.25/351，锁文件哈希与关于页同步。
-
-## 2.4.26 — Telegram 默认自动全文
-
-- Telegram 文章（`t.me` / `telegram.me`）在阅读页打开时默认自动触发一次全文提取，无需先在订阅源设置中开启「进入自动全文」；非 Telegram 源继续只遵循 `feedAutoFullText` 开关。
-- 每篇文章每次阅读页挂载只自动尝试一次，失败不循环；手动「提取全文/切回订阅版」语义不变，不写入 `feedAutoFullText`，加载中与切文取消沿用原请求管理。
-- 新增 `isTelegramArticleUrl` 与 `shouldAutoFullText` 纯函数和 3 项单测；版本升至 2.4.26/352。
