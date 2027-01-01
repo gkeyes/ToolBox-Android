@@ -226,3 +226,9 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 ## 2.4.22 — 内联视频原位补源
 
 - Telegram 占位/过期视频与 Miniflux 视频附件改为原位补源播放，失败保留原文与重试（合入冬至候选补丁）。
+
+## 2.4.23 — 内联视频补源加固
+
+- Miniflux 视频附件（enclosures）分配 videoIndex，并按 telesco.pe 稳定媒体身份/精确 URL/索引匹配刷新视频源，修复附件失败后无法补源；正文与附件为同一视频的不同签名地址时按 path 去重，只保留一个播放器。
+- 同文章同轮共享一次 embed 请求（引用计数，全部取消才中止），多视频失败不再各拉一次；刷新中失败外壳按钮禁用并显示“正在获取视频…”，纯文字/空 embed 结果保留原文与重试入口。
+- 移除误提交的 `examples/nextflux/node_modules` 符号链接；`examples/nextflux/.gitignore` 改为 `node_modules` 同时覆盖目录与符号链接；版本升至 2.4.23/349。
