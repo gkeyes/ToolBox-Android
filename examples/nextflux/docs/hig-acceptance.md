@@ -251,3 +251,9 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 - `telegramPostEmbedUrl` 兼容 `t.me/s/<channel>/<post>`（归一化为标准 embed）与 `t.me/c/<channel>/<post>`；`extractTelegramEmbed` 按 `data-post` 严格匹配（私密路径兼容 `c/` 前缀）。
 - 真实公网 `t.me/aigc1024/28910` 与 `t.me/s/aigc1024/28910?single` 验证：embed 200、`data-post` 匹配、真实 Telesco 视频 Range 206 `video/mp4`；Headless Chromium 播放 `readyState=4`、720×1280、paused=false。私密 `t.me/c/` 无公开 widget（Telegram 限制），仅做解析/匹配，真实请求会安全失败。
 - 版本升至 2.4.28/354。
+
+## 2.4.29 — 底部上滑全部标为已读可再次触发
+
+- 修复今日/订阅/分类/全部列表底部上滑弹出的「全部标为已读」确认在取消、关闭或回弹后无法再次触发：防重锁在确认弹层关闭（取消/确认/X/Escape/下滑）、视图/源/筛选切换或未读数变化时释放；弹层打开期间与同一次手势仍防重复。
+- 新增 `new-ui-hig` 2.4.29 回归 2 项：取消/X/滚离底部/切筛选/切源后再次底部上滑能重新打开；确认后未读清零再上滑不再弹出。
+- 版本升至 2.4.29/355，锁文件哈希与关于页同步。

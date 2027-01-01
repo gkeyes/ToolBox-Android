@@ -1771,3 +1771,132 @@ test("2.1.10 top bar has zero title/progress clipping across seven widths", asyn
     mergeState.set({});
   });
 });
+
+// 2.4.29 regression: the bottom pull-up mark-all confirm must be re-armable.
+async function scrollBottomListToEnd(page) {
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    await page.evaluate(() => {
+      const scroller = document.querySelector('.v2ListBody [data-virtuoso-scroller="true"]');
+      if (!scroller) return;
+      scroller.scrollTop = scroller.scrollHeight;
+      scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+    });
+    await page.waitForTimeout(300);
+    const atBottom = await page.evaluate(() => {
+      const scroller = document.querySelector('.v2ListBody [data-virtuoso-scroller="true"]');
+      return Boolean(scroller && scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 8);
+    });
+    if (atBottom) {
+      await page.waitForTimeout(160);
+      return true;
+    }
+  }
+  return false;
+}
+
+async function pullBottomListUp(page, cdp, distance = 140) {
+  const box = await page.locator('.v2ListBody [data-virtuoso-scroller="true"]').boundingBox();
+  expect(box, "bottom list scroller should be visible").not.toBeNull();
+  const x = Math.round(box.x + box.width / 2);
+  const startY = Math.round(box.y + box.height * 0.55);
+  const send = (type, touchPoints) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+  await send("touchStart", [{ x, y: startY, id: 1 }]);
+  for (let step = 1; step <= 8; step += 1) {
+    await send("touchMove", [{ x, y: Math.round(startY - (distance * step) / 8), id: 1 }]);
+    await page.waitForTimeout(18);
+  }
+  await send("touchEnd", []);
+  await page.waitForTimeout(450);
+}
+
+test("2.4.29 bottom pull mark-all reopens after cancel, close, scroll and scope changes", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.setViewportSize({ width: 393, height: 560 });
+  await page.waitForTimeout(300);
+  const cdp = await page.context().newCDPSession(page);
+  const sheet = page.locator('.sheetBox[aria-label="全部标为已读"]');
+
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await expect(page.locator(".listEndHint")).toContainText("继续上滑");
+
+  // First pull opens the confirm; cancel closes it.
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Pulling again at the same bottom position must reopen it.
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+
+  // The X (panel-motion dismiss) close path also re-arms the latch.
+  await sheet.locator('button[aria-label="关闭"]').click();
+  await expect(sheet).toHaveCount(0);
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Leaving the bottom and coming back re-arms the pull.
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.v2ListBody [data-virtuoso-scroller="true"]');
+    if (scroller) {
+      scroller.scrollTop = 0;
+      scroller.dispatchEvent(new Event("scroll", { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(250);
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Switching the list filter re-arms the pull in the new scope.
+  await page.locator(".scopeTitle").click();
+  await expect(page.locator(".sheetBox")).toBeVisible();
+  await page.locator(".sheetBox").getByRole("tab", { name: "全部" }).click();
+  await expect(page.locator(".sheetBox")).toHaveCount(0);
+  await expect(page.locator(".scopeTitle")).toContainText("今日全部");
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Switching to a feed source re-arms the pull as well.
+  await page.evaluate(() => { location.hash = "#/feed/1"; });
+  await expect(page.locator(".scopeTitle")).toContainText("城市交通报");
+  await page.waitForTimeout(350);
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("2.4.29 bottom pull mark-all confirm clears unread and stays closed afterwards", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.setViewportSize({ width: 393, height: 560 });
+  await page.waitForTimeout(300);
+  const cdp = await page.context().newCDPSession(page);
+  const sheet = page.locator('.sheetBox[aria-label="全部标为已读"]');
+
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "全部标为已读" }).click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.locator(".articleRow")).toHaveCount(0);
+  await expect(page.locator(".v2Empty")).toContainText("今日未读已清空");
+  await expect(page.locator(".listEndHint")).toHaveCount(0);
+
+  // With zero unread left the same pull must not open the confirm again.
+  await pullBottomListUp(page, cdp).catch(() => {});
+  await page.waitForTimeout(350);
+  await expect(sheet).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

@@ -694,6 +694,8 @@ export default function ListView({ route, nav, onArticlesChange }) {
   const barRef = useRef(null);
   const bottomMarkLatchRef = useRef(null);
   const bottomMarkStateRef = useRef({ eligible: false, count: 0, latchKey: "" });
+  const markAllConfirmOpenRef = useRef(false);
+  markAllConfirmOpenRef.current = markAllConfirmOpen;
   const [narrowScope, setNarrowScope] = useState(false);
 
   const account = todayAccount($auth);
@@ -1217,7 +1219,7 @@ export default function ListView({ route, nav, onArticlesChange }) {
       if (dy > 0 && isAtBottom()) current.postBottomUp += dy;
       if (current.postBottomUp <= thresholdPx()) return;
       const state = bottomMarkStateRef.current;
-      if (!state.eligible || state.count <= 0) return;
+      if (markAllConfirmOpenRef.current || !state.eligible || state.count <= 0) return;
       if (bottomMarkLatchRef.current === state.latchKey) return;
       bottomMarkLatchRef.current = state.latchKey;
       setMarkAllConfirmOpen(true);
@@ -1294,6 +1296,17 @@ export default function ListView({ route, nav, onArticlesChange }) {
     count: scopeUnreadCount,
     latchKey: `${view}|${sourceId ?? ""}|${effectiveFilter}`,
   };
+
+  // Release the pull-up latch whenever its trigger is no longer current:
+  // closing the sheet (cancel/confirm/Escape/drag) allows an immediate retry
+  // at the bottom, and a scope or unread-count change makes stale latches
+  // invalid. A still-open sheet and the same in-flight gesture stay guarded.
+  useEffect(() => {
+    if (!markAllConfirmOpen) bottomMarkLatchRef.current = null;
+  }, [markAllConfirmOpen]);
+  useEffect(() => {
+    bottomMarkLatchRef.current = null;
+  }, [view, sourceId, effectiveFilter, scopeUnreadCount]);
 
   const editionLeft = useMemo(() => (isToday ? formatEditionDate() : ""), [isToday]);
 
