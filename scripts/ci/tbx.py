@@ -244,6 +244,9 @@ def selected_tests(name, changed, requested_filter, full, registry=None):
                 return {**result, "full_tests": True}
             elif relative in {"manifest.json", "package.json", "package-lock.json", "README.md", "THIRD_PARTY_NOTICES.txt"}:
                 continue
+            elif name == "nextflux" and relative.startswith("docs/"):
+                # Docs are not shipped and do not need the (legacy) browser suite rerun.
+                continue
             elif name == "nextflux" and relative in NEXTFLUX_CSS_TESTS:
                 selected |= NEXTFLUX_CSS_TESTS[relative] & browser_files
             elif name == "nextflux" and relative.startswith("test/browser/fixtures/"):

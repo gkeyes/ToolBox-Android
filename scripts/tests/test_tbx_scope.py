@@ -66,6 +66,12 @@ class TbxScopeTest(unittest.TestCase):
             ui["browser_test_filter"],
         )
 
+    def test_nextflux_docs_do_not_select_legacy_browser_suite(self):
+        result = tbx.selected_tests("nextflux", ["examples/nextflux/docs/hig-acceptance.md"], "", False)
+        self.assertFalse(result["full_tests"])
+        self.assertEqual("", result["unit_test_filter"])
+        self.assertEqual("", result["browser_test_filter"])
+
     def test_shared_host_change_uses_nextflux_smoke_browser_suite(self):
         result = tbx.selected_tests("nextflux", ["core-data/src/main/kotlin/io/toolbox/core/data/ToolRecords.kt"], "", False)
         self.assertFalse(result["full_tests"])
