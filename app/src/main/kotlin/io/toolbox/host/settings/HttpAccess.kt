@@ -10,12 +10,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import io.toolbox.core.ui.component.ToolBoxIconKey
+import io.toolbox.host.BuildConfig
 import io.toolbox.host.runtime.NetworkStreamCancellation
 
 internal class HttpAccess(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("host_network", Context.MODE_PRIVATE)
 
-    fun enabled(): Boolean = prefs.getBoolean("allow_http", false)
+    fun enabled(): Boolean = prefs.getBoolean("allow_http", BuildConfig.BUILD_TYPE == "localHttp")
 
     fun setEnabled(value: Boolean) {
         prefs.edit().putBoolean("allow_http", value).apply()

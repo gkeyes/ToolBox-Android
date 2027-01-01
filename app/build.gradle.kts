@@ -166,6 +166,15 @@ android {
             )
         }
 
+        // Separate non-debuggable package with the global HTTP switch on by default.
+        create("localHttp") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".localhttp"
+            isDebuggable = false
+            signingConfig = signingConfigs.getByName("debug")
+            matchingFallbacks.add("debug")
+        }
+
         if (verifyWebViewDebugging) {
             create("verification") {
                 initWith(getByName("debug"))
