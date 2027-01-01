@@ -19,7 +19,6 @@ internal class BrowserNavigationController(
     private val navigate: (WebView, String) -> Unit,
     private val notify: (String) -> Unit,
 ) {
-    val hasPrompt: Boolean get() = false
     /** When the page was last tapped; WebView may report no gesture for a request a tap started. */
     private var lastTapAt = Long.MIN_VALUE / 2
 
@@ -69,6 +68,10 @@ internal class BrowserNavigationController(
     }
 
     fun safeBrowsing(page: WebView, request: WebResourceRequest, response: SafeBrowsingResponse) {
+        if (!isCurrentPage(page)) {
+            response.backToSafety(false)
+            return
+        }
         response.proceed(false)
     }
 
@@ -96,9 +99,6 @@ internal class BrowserNavigationController(
 
     fun cancelPage(page: WebView) = Unit
 
-    @Suppress("unused")
-    @androidx.compose.runtime.Composable
-    fun Prompt() = Unit
 }
 
 /** One key per app a page can hand off to: the intent's package when it names one, else its scheme. */

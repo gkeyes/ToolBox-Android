@@ -59,7 +59,7 @@ class BrowserActivity : ComponentActivity() {
         navigate = ::navigatePage,
         notify = { ToolBoxToasts.show(this, it, long = true) },
     )
-    private val hasBrowserPrompt get() = ssl.hasPrompt || capabilities.hasPrompt || navigation.hasPrompt
+    private val hasBrowserPrompt get() = capabilities.hasPrompt
     private val browserPreferences by lazy { getSharedPreferences(BROWSER_PREFERENCES, MODE_PRIVATE) }
 
     private val pageHost = object : BrowserPageHost {

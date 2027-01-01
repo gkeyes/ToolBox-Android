@@ -187,10 +187,8 @@ internal class BrowserWebViewFactory(
                 state.diagnostics.documentStarted()
                 if (state.fullScreenView != null) host.hideFullScreen()
                 mainFrameFailed = false
-                if (ssl.onNavigationStarted(view, url)) {
-                    capabilities.cancelPage(view)
-                    navigation.cancelPage(view)
-                }
+                capabilities.cancelPage(view)
+                navigation.cancelPage(view)
                 validBrowserUrl(url)?.let { state.address = it }
                 state.finding = false
                 filters.navigated(url)
