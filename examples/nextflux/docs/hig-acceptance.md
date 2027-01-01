@@ -100,7 +100,7 @@
 
 - 系统左侧 0–10px 留给 Android 系统返回；仅 `x > 10px` 才进入网页手势。
 - `all / search / board / feed / category / starred`（且未打开正文、抽屉或任何 `.sheetVeil`/`.lightbox`/`dialog[open]`、未命中 `pre/table/input/textarea/select/[role=slider]` 等横滚元素、单指）右滑：`.nf-stage` 跟手 `translate3d(x,0,0)`，超过 `宽度×0.30` 或新鲜快滑（`x>50 && v>0.6 && 末次移动距今 <100ms`）调用 `nav.goToday()`；未超阈值、回拉 ≥28px 或长按后松手弹回；减弱动效/低性能跳过回弹过渡；多指、resize、路由变化、弹层出现、失焦/隐藏立即复位且不导航；滑动后抑制一次误触 click。
-- 正文打开时由 ReaderView 右滑返回处理，屏幕级手势让位，不双触发；2.4.20 起改为挂在 window capture 的顶层控制器：仅跳过 `.v2Bar`/`.dock`/`.speechBar`、表单/可编辑元素、`pre`/`table` 与已打开弹层；正文/链接/图片/`<video>`/选区/调用 stopPropagation 的子节点以及开文入场动画期间均可起滑，其余内容一律可触发。单栏正文右滑锁轴角比为 1.2（左缘 18px 锁轴），2.4.19 起取消距离/快滑/回拉阈值：识别为右滑并在松手时即返回列表，再短也不回弹；仅 touchcancel/中断/弹层等 cancelled 情形保留 280ms 回弹。
+- 正文打开时由 ReaderView 右滑返回处理，屏幕级手势让位，不双触发；2.4.20 起改为挂在 window capture 的顶层控制器：仅跳过 `.v2Bar`/`.dock`/`.speechBar`、表单/可编辑元素、`pre`/`table` 与已打开弹层；正文/链接/图片/`<video>`/选区/调用 stopPropagation 的子节点以及开文入场动画期间均可起滑，其余内容一律可触发。单栏正文右滑锁轴角比为 1.2（左缘 18px 锁轴），2.4.19 起取消距离/快滑/回拉阈值：识别为右滑并在松手时即返回列表，再短也不回弹；仅 touchcancel/中断/弹层等 cancelled 情形保留 280ms 回弹。 2.4.24：提交前重查全部可见遮罩，项目内弹层由 MutationObserver 在出现当帧即中断；`pre`/`table` 横滚由顶层控制器接管（阻止 Chromium overscroll 历史导航且只滚文章不返回）；移除返回专用速度/时间采样与每次移动的弹层扫描，2000 段长文 121 次移动取消路径中位 26.8ms→2.0ms（查询 121→1 次）。
 - 正文文末 `.articleScroll` 上拉：仅当本次 `touchstart` 时已满足 `scrollTop + clientHeight >= scrollHeight - 6`（或直接按在 `.nextRow`）才成为候选；单指纵向锁定，16px 死区，80px 阈值，松手时峰值回拉 <12px 才提交一次；多指、横向滚动祖先、选区、控件、预格式块、弹层、文章/路由变化、取消、非底部均复位且不提交；同一次手势滚动到/甩到底不误切；末篇没有下一篇按钮也不回绕；按钮点击仍可切换下一篇。
 - `today` 且未打开抽屉时，左侧 `10–36px` 右滑打开侧栏；侧栏打开后支持左滑跟随位移，超过 `min(108px, 面板宽×0.30)` 或快滑关闭，未超阈值/多指/取消回弹；关闭时用 `usePanelMotion().dismiss()` 保持退出动画与无障碍语义。
 - `设置 → 阅读 → 滚动时标记为已读` 绑定既有 `settings.markAsReadOnScroll`（默认关，不改存储 schema），与列表滚动观察使用同一配置项；写入即持久化并可重载恢复。

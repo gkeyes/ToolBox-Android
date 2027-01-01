@@ -1231,11 +1231,16 @@ test("2.1.9 reader swipe-back works over wide article content while table swipes
   const table = await page.locator("#swipe-table").boundingBox();
   const tx = Math.round(table.x + 50);
   const ty = Math.round(table.y + Math.min(table.height / 2, 30));
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("table")?.id || "", [tx, ty])).toBe("swipe-table");
+  const beforeTable = await page.evaluate(() => ({ len: history.length, sl: document.querySelector(".articleScroll").scrollLeft }));
   await send("touchStart", { x: tx, y: ty, id: 1 });
   await send("touchMove", { x: tx + 140, y: ty, id: 1 });
   await send("touchEnd");
   await page.waitForTimeout(350);
   await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+  const afterTable = await page.evaluate(() => ({ len: history.length, sl: document.querySelector(".articleScroll").scrollLeft }));
+  expect(afterTable.len).toBe(beforeTable.len);
+  expect(afterTable.sl).toBe(beforeTable.sl);
 
   // 2.4.19: after the horizontal axis locks, any release inside the reader
   // returns to the list — even a short 24px pull (well under the old 30%
@@ -1361,6 +1366,167 @@ test("2.4.20 reader swipe-back is a window-capture controller independent of tou
   expect(animating).toBe(true);
   await swipeFrom(160, 420, [70, 140]);
   await expect(page).toHaveURL(/#\/today$/, { timeout: 5000 });
+  await cdp.detach();
+  expect(errors).toEqual([]);
+});
+
+test("2.4.24 wide table drags stay inside the article without history navigation", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.evaluate(() => { location.hash = "#/today/article/9101"; });
+  await expect(page.locator("h1.articleTitle")).toBeVisible();
+  await page.waitForTimeout(400);
+  await page.evaluate(() => {
+    document.querySelector("#wide-content-fixture")?.remove();
+    const copy = document.querySelector(".copy");
+    const title = copy.querySelector(".articleTitle");
+    const p = document.createElement("p");
+    p.id = "swipe-paragraph";
+    p.textContent = "普通段落滑动测试";
+    const wrapper = document.createElement("div");
+    wrapper.id = "wide-content-fixture";
+    wrapper.style.cssText = "width:1200px;height:80px";
+    wrapper.innerHTML = '<table id="swipe-table" style="width:1100px;height:70px"><tbody><tr><td>宽表格</td><td>宽表格2</td><td>宽表格3</td></tr></tbody></table>';
+    title.after(p);
+    p.after(wrapper);
+    document.querySelector(".articleScroll").scrollTop = 0;
+    window.__swipeHist = [];
+    window.addEventListener("popstate", () => window.__swipeHist.push(location.hash));
+  });
+  await page.waitForTimeout(200);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const metrics = () => page.evaluate(() => ({
+    hash: location.hash,
+    len: history.length,
+    sl: document.querySelector(".articleScroll").scrollLeft,
+    pane: document.querySelector(".nf-pane-reader")?.style.transform || "",
+    hist: window.__swipeHist,
+  }));
+  const box = await page.locator("#swipe-table td").first().boundingBox();
+  const sx = Math.round(box.x + Math.min(40, box.width / 2));
+  const sy = Math.round(box.y + Math.min(30, box.height / 2));
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.closest("table")?.id || "", [sx, sy])).toBe("swipe-table");
+
+  // Dragging left scrolls the wide table content through the article scroller.
+  await send("touchStart", { x: sx, y: sy, id: 1 });
+  await send("touchMove", { x: sx - 80, y: sy, id: 1 });
+  await send("touchMove", { x: sx - 220, y: sy, id: 1 });
+  await send("touchEnd");
+  await page.waitForTimeout(250);
+  let m = await metrics();
+  expect(m.hash).toBe("#/today/article/9101");
+  expect(m.pane).toBe("");
+  expect(m.sl).toBeGreaterThan(60);
+  expect(m.hist).toEqual([]);
+
+  // Dragging right back to the left edge and beyond must not trigger the
+  // browser's overscroll history gesture.
+  const lenAtEdge = m.len;
+  await send("touchStart", { x: 90, y: sy, id: 1 });
+  await send("touchMove", { x: 210, y: sy, id: 1 });
+  await send("touchMove", { x: 350, y: sy, id: 1 });
+  await send("touchEnd");
+  await page.waitForTimeout(450);
+  m = await metrics();
+  expect(m.hash).toBe("#/today/article/9101");
+  expect(m.sl).toBe(0);
+  expect(m.len).toBe(lenAtEdge);
+  expect(m.hist).toEqual([]);
+
+  for (let i = 0; i < 2; i += 1) {
+    await send("touchStart", { x: 70, y: sy, id: 1 });
+    await send("touchMove", { x: 160, y: sy, id: 1 });
+    await send("touchMove", { x: 260, y: sy, id: 1 });
+    await send("touchEnd");
+    await page.waitForTimeout(300);
+    m = await metrics();
+    expect(m.hash).toBe("#/today/article/9101");
+    expect(m.len).toBe(lenAtEdge);
+    expect(m.hist).toEqual([]);
+  }
+  await cdp.detach();
+  expect(errors).toEqual([]);
+});
+
+test("2.4.24 reader swipe rejects overlays opened mid-drag and cancels on blur/multitouch", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.evaluate(() => { location.hash = "#/today/article/9101"; });
+  await expect(page.locator("h1.articleTitle")).toBeVisible();
+  await page.waitForTimeout(350);
+  const cdp = await page.context().newCDPSession(page);
+  const send = (type, ...points) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const reader = page.locator(".nf-pane-reader");
+  const moving = () => reader.evaluate((el) => Boolean(el.style.transform));
+  const para = page.locator(".articleScroll .copy p").first();
+  await para.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await page.waitForTimeout(200);
+  const box = await para.boundingBox();
+  const px = Math.round(box.x + Math.min(40, box.width / 2));
+  const py = Math.round(box.y + box.height / 2);
+  const startDrag = async () => {
+    await send("touchStart", { x: px, y: py, id: 1 });
+    await send("touchMove", { x: px + 90, y: py, id: 1 });
+    await expect.poll(moving).toBe(true);
+  };
+  const settle = () => page.waitForTimeout(320);
+
+  // A native dialog appearing after the last touchmove interrupts the drag
+  // and stays open instead of being left behind on the list.
+  await startDrag();
+  await page.evaluate(() => {
+    const dialog = document.createElement("dialog");
+    dialog.id = "mid-swipe-dialog";
+    dialog.textContent = "mid-swipe dialog";
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+  await expect.poll(moving).toBe(false);
+  await send("touchEnd");
+  await settle();
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+  expect(await page.evaluate(() => Boolean(document.querySelector("#mid-swipe-dialog")?.open))).toBe(true);
+  await page.evaluate(() => document.querySelector("#mid-swipe-dialog")?.remove());
+
+  // An overlay that opens and closes mid-drag still cancels that drag.
+  await startDrag();
+  await page.evaluate(() => {
+    const veil = document.createElement("div");
+    veil.id = "mid-swipe-veil";
+    veil.className = "sheetVeil";
+    document.body.append(veil);
+  });
+  await expect.poll(moving).toBe(false);
+  await page.evaluate(() => document.querySelector("#mid-swipe-veil")?.remove());
+  await send("touchEnd");
+  await settle();
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+
+  // Losing focus mid-drag cancels the gesture.
+  await startDrag();
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect.poll(moving).toBe(false);
+  await send("touchEnd");
+  await settle();
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+
+  // A second finger cancels the gesture.
+  await startDrag();
+  await send("touchStart", { x: px + 90, y: py, id: 1 }, { x: px - 30, y: py + 40, id: 2 });
+  await expect.poll(moving).toBe(false);
+  await send("touchEnd");
+  await settle();
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
+
+  // A system touchcancel resets the pane without navigating.
+  await startDrag();
+  await send("touchCancel");
+  await expect.poll(moving).toBe(false);
+  await settle();
+  await expect(page).toHaveURL(/#\/today\/article\/9101$/);
   await cdp.detach();
   expect(errors).toEqual([]);
 });

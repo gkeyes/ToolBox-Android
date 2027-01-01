@@ -2204,8 +2204,10 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       resetStyle();
     };
 
+    const OVERLAY_SELECTOR = ".sheetVeil, .veil, .lightbox, dialog[open], [role='dialog'][aria-modal='true'], [data-nf-popover='open'], .fontMenuVeil";
+    const OVERLAY_CANDIDATE = ".sheetVeil, .veil, .lightbox, dialog, [role='dialog'], .fontMenuVeil";
     const overlayOpen = () => {
-      const layers = document.querySelectorAll(".sheetVeil, .veil, .lightbox, dialog[open], [role='dialog'][aria-modal='true'], [data-nf-popover='open'], .fontMenuVeil");
+      const layers = document.querySelectorAll(OVERLAY_SELECTOR);
       for (const el of layers) {
         if (el.closest("[data-exiting='true'], [data-nextflux-released]")) continue;
         const style = window.getComputedStyle(el);
@@ -2216,7 +2218,18 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
     };
     const blocked = () => swipeBlockedRef.current || overlayOpen();
     const ignoreTarget = (target) => target instanceof Element
-      && Boolean(target.closest(".v2Bar, .dock, .speechBar, input, textarea, select, [contenteditable]:not([contenteditable='false']), pre, table"));
+      && Boolean(target.closest(".v2Bar, .dock, .speechBar, input, textarea, select, [contenteditable]:not([contenteditable='false'])"));
+    const horizontalScroller = (start) => {
+      let node = start instanceof Element ? start : null;
+      while (node && node !== pane && node !== document.body) {
+        if (node.scrollWidth > node.clientWidth + 2) {
+          const overflowX = window.getComputedStyle(node).overflowX;
+          if (overflowX === "auto" || overflowX === "scroll") return node;
+        }
+        node = node.parentElement;
+      }
+      return null;
+    };
 
     const onTouchStart = (e) => {
       if (e.touches.length !== 1 || blocked()) return interrupt();
@@ -2227,6 +2240,23 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       // its identifier after dropping the preceding end or cancel event.
       if (gesture) interrupt();
       if (ignoreTarget(e.target)) return;
+      // Code blocks and tables keep native horizontal scrolling, but still run
+      // through this controller so an edge drag cannot fall through to the
+      // browser's overscroll history navigation.
+      const block = e.target instanceof Element ? e.target.closest("pre, table") : null;
+      if (block) {
+        const scroller = horizontalScroller(block);
+        gesture = {
+          mode: "horizontal",
+          id: touch.identifier,
+          startX: touch.clientX,
+          startY: touch.clientY,
+          axis: "",
+          scroller,
+          scrollLeft: scroller ? scroller.scrollLeft : 0,
+        };
+        return;
+      }
       const tuning = resolveSurfaceTuning("swipeBack");
       // Left-edge starts are accepted with a larger axis lock below instead
       // of being ignored: real finger contact centers often land inside the
@@ -2240,19 +2270,29 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
         startX: touch.clientX,
         startY: touch.clientY,
         axis: "",
-        x: 0,
-        velocity: 0,
-        lastTime: performance.now(),
       };
     };
 
     const onTouchMove = (e) => {
       if (!gesture) return;
-      if (!e.touches.length || e.touches.length !== 1 || blocked()) return interrupt();
+      if (e.touches.length !== 1 || swipeBlockedRef.current) return interrupt();
       const touch = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!touch) return;
       const dx = touch.clientX - gesture.startX;
       const dy = touch.clientY - gesture.startY;
+      if (gesture.mode === "horizontal") {
+        if (!gesture.axis) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 8) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.2) gesture.axis = "h";
+          else { gesture = null; return; }
+        }
+        if (e.cancelable) e.preventDefault();
+        if (gesture.scroller) {
+          const max = Math.max(0, gesture.scroller.scrollWidth - gesture.scroller.clientWidth);
+          gesture.scroller.scrollLeft = Math.max(0, Math.min(max, gesture.scrollLeft - dx));
+        }
+        return;
+      }
       if (!gesture.axis) {
         const lockPx = gesture.edgeStart
           ? Math.max(gesture.tuning.axisLockPx, 18)
@@ -2267,7 +2307,6 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
           toast.dismiss();
           clearSettle();
           gesture.base = Math.max(0, grabReader(pane));
-          gesture.x = gesture.base;
           if (gesture.parallax) list.style.transition = "none";
           pane.style.transition = "none";
         } else if (dx > 0 && dx >= Math.abs(dy) * 0.8) {
@@ -2276,7 +2315,7 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
           if (e.cancelable) e.preventDefault();
           return;
         } else {
-          gesture.axis = "skip";
+          gesture = null;
           return;
         }
       }
@@ -2284,24 +2323,20 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       if (e.cancelable) e.preventDefault();
       const width = gesture.width;
       const nextX = Math.max(0, Math.min(width, gesture.base + dx));
-      const now = performance.now();
-      const dt = Math.max(12, now - gesture.lastTime);
-      gesture.velocity = (nextX - gesture.x) / dt;
-      gesture.lastTime = now;
-      gesture.x = nextX;
       if (gesture.parallax) Object.assign(list.style, listFrame(nextX / width));
       pane.style.transform = `translate3d(${nextX.toFixed(1)}px, 0, 0)`;
     };
 
     // Once a right swipe locks the horizontal axis, releasing it always
-    // returns to the list; only cancellation/interruption springs back.
+    // returns to the list; only cancellation, interruption or an overlay that
+    // appeared after the last move keeps the reader in place.
     const finishSwipe = (cancelled) => {
       const g = gesture;
       gesture = null;
       g?.releaseMoving?.();
       if (!g || g.axis !== "x") return;
       const reduce = isReducedMotion();
-      const commit = !cancelled && !swipeBlockedRef.current;
+      const commit = !cancelled && !blocked();
 
       if (commit) {
         // A right swipe that began on .nextRow must not also activate its click.
@@ -2331,14 +2366,47 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       if (!gesture) return;
       const match = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!match) return;
+      if (gesture.mode === "horizontal") { gesture = null; return; }
       finishSwipe(false);
     };
     const onTouchCancel = (e) => {
       if (!gesture) return;
       const match = [...e.changedTouches].find((item) => item.identifier === gesture.id);
       if (!match) return;
+      if (gesture.mode === "horizontal") { gesture = null; return; }
       finishSwipe(true);
     };
+
+    // Interrupt in the same frame an overlay appears mid-drag. The observer
+    // only reacts to overlay candidates, so pane/list style updates stay cheap.
+    const observer = typeof MutationObserver === "function"
+      ? new MutationObserver((records) => {
+          if (!gesture || gesture.mode === "horizontal") return;
+          for (const record of records) {
+            if (record.type === "childList") {
+              for (const node of record.addedNodes) {
+                if (node.nodeType === 1
+                  && (node.matches?.(OVERLAY_CANDIDATE) || node.querySelector?.(OVERLAY_CANDIDATE))
+                  && overlayOpen()) {
+                  interrupt();
+                  return;
+                }
+              }
+            } else if (record.target instanceof Element
+              && record.target.matches?.(OVERLAY_CANDIDATE)
+              && overlayOpen()) {
+              interrupt();
+              return;
+            }
+          }
+        })
+      : null;
+    observer?.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["open", "class", "style", "hidden"],
+    });
 
     const unsubReset = subscribeGestureReset(() => {
       suppressNextRowClickRef.current = 0;
@@ -2351,9 +2419,12 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
     window.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
     window.addEventListener("touchcancel", onTouchCancel, { capture: true, passive: true });
     window.addEventListener("resize", interrupt);
+    window.addEventListener("blur", interrupt);
     return () => {
+      observer?.disconnect();
       unsubReset();
       window.removeEventListener("resize", interrupt);
+      window.removeEventListener("blur", interrupt);
       interrupt();
       window.removeEventListener("touchstart", onTouchStart, true);
       window.removeEventListener("touchmove", onTouchMove, true);
