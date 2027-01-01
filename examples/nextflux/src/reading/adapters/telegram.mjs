@@ -78,6 +78,14 @@ export function matchesTelegramArticle({ baseUrl }) {
   return telegramHost(baseUrl);
 }
 
+/** True when the article URL belongs to a Telegram post host (t.me / telegram.me). */
+export function isTelegramArticleUrl(value) {
+  let parsed;
+  try { parsed = new URL(value); } catch { return false; }
+  if (!["https:", "http:"].includes(parsed.protocol) || parsed.username || parsed.password) return false;
+  return telegramHost(parsed.href);
+}
+
 export function adaptTelegramArticle({ html, title }) {
   const source = String(html || "");
   const document = parseDocument(source, { decodeEntities: true });
