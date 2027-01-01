@@ -178,18 +178,19 @@ NEXTFLUX_SHARED_BROWSER_TESTS = {"test/browser/new-ui-smoke.spec.js"}
 # Targeted source-prefix -> browser spec mapping for NextFlux. Matched entries still run all fast Node unit tests
 # (for JS/JSX changes); unmapped core files (e.g. src/App.jsx, src/main.jsx, src/unknown.js) fall back to all specs.
 NEXTFLUX_SOURCE_BROWSER_RULES = (
-    (("src/ui/", "src/App.jsx", "src/main.jsx", "src/render.jsx"),
+    (("src/reading/media", "src/reading/hls", "src/reading/youtube"), {"test/browser/media-compat.spec.js"}),
+    (("src/ui/", "src/reading/", "src/App.jsx", "src/main.jsx", "src/render.jsx"),
      {"test/browser/new-ui-smoke.spec.js", "test/browser/new-ui-sync.spec.js", "test/browser/new-ui-hig.spec.js", "test/browser/new-ui-icons.spec.js", "test/browser/new-ui-gestures.spec.js"}),
     (("src/toolbox/board/", "src/components/Board/"), {"test/browser/board.spec.js", "test/browser/interval-board.spec.js"}),
     (("src/toolbox/today/", "src/stores/today", "src/components/ArticleList/useTodayList.jsx"), {"test/browser/today.spec.js", "test/browser/startup.spec.js"}),
     (("src/toolbox/backlog/", "src/stores/backlog", "src/components/ArticleList/useBacklogList.jsx"), {"test/browser/backlog.spec.js"}),
     (("src/toolbox/title-filter/", "src/components/ArticleList/components/FeedTitleFilterButton.jsx"), {"test/browser/title-filter.spec.js"}),
     (("src/toolbox/feed-notifications.js", "src/components/FeedList/components/SidebarFeedNotifications.jsx", "src/components/FeedList/components/FeedNotifyPrompts.jsx"), {"test/browser/sidebar-notifications.spec.js"}),
-    (("src/toolbox/media", "src/reading/media", "src/reading/hls", "src/reading/youtube"), {"test/browser/media-compat.spec.js"}),
+    (("src/toolbox/media",), {"test/browser/media-compat.spec.js"}),
     (("src/toolbox/touch-press.js", "src/toolbox/touch-drag.js"), {"test/browser/touch-press.spec.js", "test/browser/gallery-swipe.spec.js"}),
     (("src/components/ArticleView/components/ImageGallery",), {"test/browser/gallery-swipe.spec.js"}),
     (("src/toolbox/cache", "src/toolbox/native-cache.js", "src/db/storage.js"), {"test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js", "test/browser/today.spec.js"}),
-    (("src/components/ArticleView/", "src/reading/", "src/hooks/useArticleSwipeBack.js"), {"test/browser/reading.spec.js", "test/browser/article-navigation.spec.js", "test/browser/controls.spec.js", "test/browser/media-compat.spec.js"}),
+    (("src/components/ArticleView/", "src/hooks/useArticleSwipeBack.js"), {"test/browser/reading.spec.js", "test/browser/article-navigation.spec.js", "test/browser/controls.spec.js", "test/browser/media-compat.spec.js"}),
     (("src/components/Settings/", "src/stores/settingsStore.js", "src/toolbox/preferences.js"), {"test/browser/controls.spec.js", "test/browser/startup.spec.js", "test/browser/packaged-startup.spec.js"}),
     (("src/components/FeedList/", "src/stores/feedsStore.js"), {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/sidebar-notifications.spec.js"}),
     (("src/components/ArticleList/", "src/stores/articlesStore.js", "src/stores/searchStore.js", "src/components/Search/"), {"test/browser/startup.spec.js", "test/browser/controls.spec.js", "test/browser/today.spec.js"}),
