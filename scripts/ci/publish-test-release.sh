@@ -35,6 +35,17 @@ asset_id() {
     --jq ".[] | select(.name == \"$1\") | .id"
 }
 
+# GitHub can end a write reply early; gh then prints "unexpected end of JSON input" and exits 1
+# without a status. Retry idempotent writes so a transient cut reply does not fail the publish.
+retry_write() {
+  local attempt
+  for attempt in 1 2 3; do
+    if "$@"; then return 0; fi
+    sleep $((attempt * 5))
+  done
+  return 1
+}
+
 # `--clobber` deletes the old asset before the new one finishes uploading, so a phone that is
 # downloading it meanwhile gets a 404 or a file that no longer matches its checksum. Upload under a
 # temporary name first, then swap: the name is missing only between the delete and the rename.
@@ -53,7 +64,7 @@ publish_asset() {
   gh release upload "$tag" "$staging/$temp" --clobber
   new="$(asset_id "$temp")"
   gh api -X DELETE "repos/$GH_REPO/releases/assets/$old"
-  gh api -X PATCH "repos/$GH_REPO/releases/assets/$new" -f name="$name" >/dev/null
+  retry_write gh api -X PATCH "repos/$GH_REPO/releases/assets/$new" -f name="$name" >/dev/null
 }
 
 # Uploads files, then removes older assets matching the pattern, so the release is never empty.
@@ -135,12 +146,12 @@ case "$kind" in
       replace_assets '^toolbox-v.*\.apk$' "$staging/toolbox-v${version}-dev.apk"
     fi
     publish_asset "$dir/BUILD_RECEIPT.txt"
-    gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+    retry_write gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$tag" -f sha="$GITHUB_SHA" -F force=true >/dev/null
     # The receipt carries the changelog lines of the fragments this version was computed from
     # (CHANGELOG_1, CHANGELOG_2, ... in order) and the version it was raised from.
     changes="$(sed -n 's/^CHANGELOG_[0-9][0-9]*=\(.*\)$/- \1/p' "$dir/BUILD_RECEIPT.txt")"
     base="$(sed -n 's/^VERSION_BASE=\(..*\)$/\1/p' "$dir/BUILD_RECEIPT.txt")"
-    gh release edit "$tag" --notes "main 分支最新通过 CI 的构建，供应用内“测试版”更新渠道使用。
+    retry_write gh release edit "$tag" --notes "main 分支最新通过 CI 的构建，供应用内“测试版”更新渠道使用。
 
 - ToolBox ${version}，提交 ${GITHUB_SHA:0:7}，[构建记录](${GITHUB_SERVER_URL:-https://github.com}/${GH_REPO}/actions/runs/${GITHUB_RUN_ID:-})
 - 小工具在各自通过 TBX CI 后单独更新。${changes:+
