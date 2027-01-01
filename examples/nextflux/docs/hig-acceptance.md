@@ -232,3 +232,10 @@ NEXTFLUX_CHROMIUM=/usr/bin/chromium npx playwright test \
 - Miniflux 视频附件（enclosures）分配 videoIndex，并按 telesco.pe 稳定媒体身份/精确 URL/索引匹配刷新视频源，修复附件失败后无法补源；正文与附件为同一视频的不同签名地址时按 path 去重，只保留一个播放器。
 - 同文章同轮共享一次 embed 请求（引用计数，全部取消才中止），多视频失败不再各拉一次；刷新中失败外壳按钮禁用并显示“正在获取视频…”，纯文字/空 embed 结果保留原文与重试入口。
 - 移除误提交的 `examples/nextflux/node_modules` 符号链接；`examples/nextflux/.gitignore` 改为 `node_modules` 同时覆盖目录与符号链接；版本升至 2.4.23/349。
+
+## 2.4.25 — 冬至 P2 候选质量、全文与预取
+
+- `articleCandidateQuality` 只把带有效 `src` 的 `img`/`video`/`audio`（含视频内 `<source>`）计为可渲染媒体，拒绝空 `img`、微小 data 占位、仅 `<br>`/空白段落及空白占位；仅视频、短正文和代码教程正例保留。
+- Telegram 全文在 embed 页解析成功时立即返回，不再等待 Miniflux/Defuddle；embed 无消息或失败时回退 Defuddle+Miniflux，普通站点仍保留多候选选择并受 2.4.21 垃圾候选护栏约束。
+- Today 空闲预取改为线性扫描 `selectPrefetchTargets`：排除分组与已读，按显示顺序命中两篇即停；`articleHandlers` 两处重复提取抽为共用 `extractFullText`，保持切号/切篇取消、重入不并发与旧请求晚返回语义。
+- 版本升至 2.4.25/351，锁文件哈希与关于页同步。
