@@ -69,7 +69,7 @@ class BrowserChromeGestureTest {
         assertTrue(gesture.hidden)
         gesture.touch(MotionEvent.ACTION_UP, 452f, scrollY = 0, canScroll = false)
         gesture.touch(MotionEvent.ACTION_DOWN, 500f, scrollY = 0, canScroll = false)
-        gesture.touch(MotionEvent.ACTION_MOVE, 478f, scrollY = 0, canScroll = false) // 22px >= show threshold
+        gesture.touch(MotionEvent.ACTION_MOVE, 522f, scrollY = 0, canScroll = false) // finger down 22px >= show threshold
         assertFalse(gesture.hidden)
     }
 
