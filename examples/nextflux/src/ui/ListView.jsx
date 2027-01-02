@@ -1741,20 +1741,22 @@ export default function ListView({ route, nav, onArticlesChange }) {
         <p style={{ color: "var(--muted)", margin: "0 0 14px", lineHeight: 1.65 }}>
           已到底。当前范围还有未读文章{scopeUnreadCount > 0 ? `（已加载 ${scopeUnreadCount} 篇）` : ""}，确认后将全部标为已读。
         </p>
-        <button
-          type="button"
-          className="v2PrimaryBtn"
-          onClick={() => {
-            setMarkAllConfirmOpen(false);
-            void handleMarkScopeRead();
-          }}
-        >
-          <CheckCheck size={18} />
-          <span>全部标为已读</span>
-        </button>
-        <button type="button" className="v2SecondaryBtn" onClick={() => setMarkAllConfirmOpen(false)}>
-          <span>取消</span>
-        </button>
+        <div className="markAllActions">
+          <button type="button" className="v2SecondaryBtn" onClick={() => setMarkAllConfirmOpen(false)}>
+            <span>取消</span>
+          </button>
+          <button
+            type="button"
+            className="v2PrimaryBtn"
+            onClick={() => {
+              setMarkAllConfirmOpen(false);
+              void handleMarkScopeRead();
+            }}
+          >
+            <CheckCheck size={18} />
+            <span>全部标为已读</span>
+          </button>
+        </div>
       </Sheet>
 
       {/* Filter & View Sheet */}

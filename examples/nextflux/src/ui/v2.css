@@ -2258,6 +2258,29 @@ html.light .v2Chips .v2Chip.on::before {
 }
 .v2SecondaryBtn:disabled { opacity: 0.45; }
 
+.markAllActions {
+  display: flex;
+  gap: 8px;
+}
+.markAllActions > button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding-inline: 4px;
+  white-space: nowrap;
+}
+/* Reserve six characters for the action. Drop the decorative icon before clipping text. */
+.markAllActions > .v2PrimaryBtn {
+  min-width: calc(6em + 10px);
+  container-type: inline-size;
+}
+@container (max-width: 8em) {
+  .markAllActions > .v2PrimaryBtn svg { display: none; }
+}
+
 /* Action grid for Reader More sheet */
 .moreGrid {
   display: grid;

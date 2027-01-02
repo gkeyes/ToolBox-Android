@@ -1824,6 +1824,23 @@ test("2.4.29 bottom pull mark-all reopens after cancel, close, scroll and scope 
   // First pull opens the confirm; cancel closes it.
   await pullBottomListUp(page, cdp);
   await expect(sheet).toBeVisible();
+  for (const [width, scale] of [[320, 1], [320, 2], [393, 2], [393, 1]]) {
+    await page.setViewportSize({ width, height: 560 });
+    const cancel = sheet.getByRole("button", { name: "取消" });
+    const confirm = sheet.getByRole("button", { name: "全部标为已读" });
+    await sheet.locator(".sheetBody button").evaluateAll((buttons, scale) => {
+      for (const button of buttons) button.style.fontSize = scale === 2 ? "31px" : "";
+    }, scale);
+    const left = await cancel.boundingBox();
+    const right = await confirm.boundingBox();
+    if (scale === 1) expect(left.width).toBeCloseTo(right.width, 0);
+    expect(left.y).toBeCloseTo(right.y, 0);
+    expect(left.x + left.width).toBeLessThan(right.x);
+    expect(right.x + right.width).toBeLessThanOrEqual(width);
+    for (const button of [cancel, confirm]) {
+      expect(await button.evaluate(el => el.clientHeight >= 44 && el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
+  }
   await sheet.getByRole("button", { name: "取消" }).click();
   await expect(sheet).toHaveCount(0);
 
