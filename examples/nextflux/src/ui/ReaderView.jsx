@@ -1398,22 +1398,11 @@ function Lightbox({ image, images, initialIndex = 0, onClose }) {
     };
   }, []);
 
-  const previousLightboxIndexRef = useRef(index);
-  useEffect(() => {
+  useLayoutEffect(() => {
     viewRef.current = { scale: 1, x: 0, y: 0 };
     lastTapRef.current = { time: 0, x: 0, y: 0 };
     applyView(false);
-    const switched = previousLightboxIndexRef.current !== index;
-    previousLightboxIndexRef.current = index;
-    const image = imageRef.current;
-    if (switched && image && !isReducedMotion() && typeof image.animate === "function") {
-      image.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
-    }
   }, [index, activeUrl]);
-
-  useEffect(() => {
-    applyView(false);
-  }, []);
 
   const beginPoint = (id, x, y, onStage, onImage) => {
     const img = imageRef.current;
