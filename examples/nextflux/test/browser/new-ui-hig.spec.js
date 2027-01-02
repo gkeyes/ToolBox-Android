@@ -106,8 +106,10 @@ test("HIG: common controls meet the 44px touch target across screens", async ({ 
   await expect(page.locator(".sheetBox")).toBeVisible();
   await page.waitForTimeout(350);
   await expectTouchTargets(page, ".sheetBody .v2Row");
+  const settingsTop = (await page.locator(".sheetBox").boundingBox()).y;
   await page.locator(".v2Row").filter({ hasText: "外观" }).first().click();
   await page.waitForTimeout(350);
+  expect((await page.locator(".sheetBox").boundingBox()).y).toBeCloseTo(settingsTop, 0);
   await expectTouchTargets(page, ".sheetClose,.v2Seg button");
   await page.getByRole("button", { name: "关闭" }).click();
   await page.getByRole("button", { name: "订阅侧栏" }).click();

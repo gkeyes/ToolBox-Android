@@ -30,7 +30,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { FeedDot, LazyBackFallback, LazyChunkBoundary, Sheet, formatRelativeTime, readerSidePadding } from "./shared.jsx";
-import { attachPullNext } from "./pull-next.js";
+import { attachPullNext, turnArticle } from "./pull-next.js";
 import { lightHaptic } from "@/toolbox/haptics.js";
 import QuickAppearanceSheet from "./QuickAppearanceSheet.jsx";
 
@@ -1398,22 +1398,11 @@ function Lightbox({ image, images, initialIndex = 0, onClose }) {
     };
   }, []);
 
-  const previousLightboxIndexRef = useRef(index);
-  useEffect(() => {
+  useLayoutEffect(() => {
     viewRef.current = { scale: 1, x: 0, y: 0 };
     lastTapRef.current = { time: 0, x: 0, y: 0 };
     applyView(false);
-    const switched = previousLightboxIndexRef.current !== index;
-    previousLightboxIndexRef.current = index;
-    const image = imageRef.current;
-    if (switched && image && !isReducedMotion() && typeof image.animate === "function") {
-      image.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 180, easing: "ease-out" });
-    }
   }, [index, activeUrl]);
-
-  useEffect(() => {
-    applyView(false);
-  }, []);
 
   const beginPoint = (id, x, y, onStage, onImage) => {
     const img = imageRef.current;
@@ -1784,8 +1773,6 @@ function Lightbox({ image, images, initialIndex = 0, onClose }) {
   return typeof document !== "undefined" ? createPortal(lightboxNode, document.body) : lightboxNode;
 }
 
-let pendingPullEnter = null;
-
 export default function ReaderView({ articleId, articles = [], nav, isDualPane = false }) {
   const numericId = Number(articleId);
   const currentActive = useStore(activeArticle);
@@ -1827,18 +1814,6 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
   const swipeBlockedRef = useRef(false);
 
   const article = currentActive && Number(currentActive.id) === numericId ? currentActive : null;
-  useLayoutEffect(() => {
-    if (!pendingPullEnter || !article) return;
-    const copy = copyRef.current;
-    if (!copy) return;
-    const animatePull = pendingPullEnter === numericId;
-    pendingPullEnter = null;
-    if (!animatePull || !copy.animate || isReducedMotion()) return;
-    copy.animate(
-      [{ opacity: 0, transform: "translateY(18px)" }, { opacity: 1, transform: "translateY(0)" }],
-      { duration: 260, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-    );
-  }, [numericId, Boolean(article)]);
   const fallbackSummaryItem = useMemo(
     () => (Array.isArray(articles) ? articles.find((item) => Number(item?.id) === numericId) : null),
     [articles, numericId],
@@ -2115,65 +2090,21 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
     };
   }, [article?.id, numericId, nextUnread?.id, nextArticle?.id, prevArticle?.id]);
 
-  // Dedicated Pull-to-Next-Unread mounted ONLY on bottom .nextRow.
   useLayoutEffect(() => {
     const row = nextRowRef.current;
-    if (!row || !nextUnread) return undefined;
-    let cancelLeave;
-    const detach = attachPullNext({
+    const scroller = scrollRef.current;
+    if (!row || !scroller || !nextUnread) return;
+    return attachPullNext({
       row,
-      scroller: scrollRef.current,
+      scroller,
       getCopy: () => copyRef.current,
-      canPull: () => !swipeBlockedRef.current,
+      canPull: () => !swipeBlockedRef.current && !document.documentElement.hasAttribute("data-nf-turn"),
       canStartPull: () => bodyRef.current?.dataset.readingComplete === "true",
-      onCommit: () => {
+      onCommit: (restore) => {
         lightHaptic();
-        const scroller = scrollRef.current;
-        const enter = () => {
-          if (nav?.openArticle?.(nextUnread, numericId) !== false) {
-            pendingPullEnter = Number(nextUnread.id);
-          }
-        };
-        if (!scroller?.animate || isReducedMotion()) {
-          enter();
-          return;
-        }
-        if (scroller.dataset.pullLeaving === "true") return;
-        scroller.dataset.pullLeaving = "true";
-        const releaseMove = acquireMoving();
-        let timer = 0;
-        let animation;
-        const cleanup = () => {
-          if (cancelLeave !== cleanup) return false;
-          cancelLeave = null;
-          clearTimeout(timer);
-          delete scroller.dataset.pullLeaving;
-          releaseMove();
-          try { animation?.cancel(); } catch { /* animation already torn down */ }
-          return true;
-        };
-        const finish = () => {
-          if (cleanup()) enter();
-        };
-        cancelLeave = cleanup;
-        try {
-          animation = scroller.animate(
-            [{ opacity: 1, transform: "translateY(0)" }, { opacity: 0, transform: "translateY(-14px)" }],
-            { duration: 150, easing: "ease-out", fill: "forwards" },
-          );
-          Promise.resolve(animation.finished).then(finish, cleanup);
-          timer = setTimeout(finish, 330);
-        } catch {
-          finish();
-        }
+        turnArticle(scroller, nextUnread.id, () => nav.openArticle(nextUnread, numericId), restore);
       },
     });
-    const unsubReset = subscribeGestureReset(() => cancelLeave?.());
-    return () => {
-      cancelLeave?.();
-      unsubReset();
-      detach();
-    };
   }, [numericId, nextUnread, nav, Boolean(article), notFound, Boolean(loadError)]);
 
   // Top-level, capture-phase right-swipe back for the phone reader
@@ -2627,6 +2558,7 @@ export default function ReaderView({ articleId, articles = [], nav, isDualPane =
       <div
         ref={scrollRef}
         className="articleScroll"
+        data-reader-id={numericId}
         onClick={handleBodyTap}
         style={speechActive ? { paddingBottom: "calc(176px + var(--safe-bottom))" } : undefined}
       >

@@ -944,32 +944,6 @@ export default function ListView({ route, nav, onArticlesChange }) {
     return () => registerMemoryArticleRows([]);
   }, [isToday, todayRows]);
 
-  const listViewMotionKeyRef = useRef("");
-  useLayoutEffect(() => {
-    const key = `${view}|${route?.feedId ?? ""}|${route?.categoryId ?? ""}`;
-    if (!listViewMotionKeyRef.current) {
-      listViewMotionKeyRef.current = key;
-      return;
-    }
-    if (listViewMotionKeyRef.current === key) return;
-    listViewMotionKeyRef.current = key;
-    const root = document.documentElement;
-    if (root.dataset.reduceMotion === "true"
-      || root.dataset.nfPerf === "true"
-      || root.dataset.nfPerfTier === "extreme"
-      || window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return;
-    const list = sectionRef.current?.querySelector(".v2ListBody");
-    if (!list?.animate) return;
-    list.getAnimations?.().forEach((animation) => {
-      if (animation.id === "nf-list-view-in") animation.cancel();
-    });
-    const animation = list.animate([{ opacity: 0 }, { opacity: 1 }], {
-      duration: 220,
-      easing: "cubic-bezier(.22,1,.36,1)",
-    });
-    animation.id = "nf-list-view-in";
-  }, [view, route?.feedId, route?.categoryId]);
-
   const validTodayMerge = useMemo(
     () => (isToday ? validMerge(mergeCache, effectiveTodayRows) : emptyMerge()),
     [isToday, mergeCache, effectiveTodayRows],

@@ -637,6 +637,58 @@ test("pull-to-next commits immediately from the bottom scroller and protects sam
   expect(errors).toEqual([]);
 });
 
+test("pull-to-next keeps the last drag frame and reveals one ready page, even with a delayed read", async ({ page }) => {
+  await prepare(page);
+  await page.locator(".articleRow").first().click();
+  await page.locator('[data-reading-complete="true"]').first().waitFor();
+  const row = page.locator(".nextRow");
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(200);
+  await page.evaluate(() => {
+    const records = window.ToolBox.storage.records;
+    const read = records.get.bind(records);
+    records.get = async (request) => {
+      if (request.ids.some(id => String(id).includes("9102"))) {
+        await new Promise(resolve => setTimeout(resolve, 60));
+      }
+      return read(request);
+    };
+    const start = document.startViewTransition.bind(document);
+    document.startViewTransition = (update) => {
+      const transition = start(update);
+      transition.ready.then(() => {
+        window.turnResult = {
+          ready: Boolean(document.querySelector('[data-font-article-id="9102"][data-reading-ready="true"]')),
+          animated: document.getAnimations().some(animation => animation.animationName === "nfEnter"),
+          readers: document.querySelectorAll(".articleScroll").length,
+        };
+      }, () => { window.turnResult = "skipped"; });
+      return transition;
+    };
+  });
+  const cdp = await page.context().newCDPSession(page);
+  const box = await row.boundingBox();
+  const send = (type, dy) => cdp.send("Input.dispatchTouchEvent", {
+    type, touchPoints: dy == null ? [] : [{ x: box.x + 50, y: box.y + 40 - dy, id: 1 }],
+  });
+  await send("touchStart", 0);
+  await send("touchMove", 60);
+  await send("touchMove", 130);
+  await expect(row).toHaveClass(/pull/);
+  const before = await page.evaluate(() => {
+    const positions = () => [".copy", ".nextRow"].map(selector => document.querySelector(selector).getBoundingClientRect().top);
+    window.addEventListener("touchend", () => { window.releaseFrame = positions(); }, { once: true });
+    return positions();
+  });
+  await send("touchEnd");
+  expect(await page.evaluate(() => window.releaseFrame)).toEqual(before);
+  await expect.poll(() => page.evaluate(() => window.turnResult)).toEqual({ ready: true, animated: true, readers: 1 });
+  await expect(page.locator("html")).not.toHaveAttribute("data-nf-turn", "true");
+  await expect(page).toHaveURL(/#\/today\/article\/9102$/);
+  await expect(page.locator(".articleScroll")).toHaveJSProperty("scrollTop", 0);
+  await cdp.detach();
+});
+
 test("AI model refresh ignores a late catalog after its endpoint changes", async ({ page }) => {
   await prepare(page);
   await page.getByRole("button", { name: "订阅侧栏" }).click();

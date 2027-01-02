@@ -243,8 +243,10 @@ export function attachPullNext({ row, scroller = null, getCopy, canPull = () => 
       if (e.cancelable) e.preventDefault();
     }
     const commit = ready && canPull() && !overlayOpen();
-    reset(!commit);
-    if (commit) onCommit?.();
+    if (!commit) return reset(true);
+    // Keep the final finger position through capture. Only a rejected turn springs back.
+    state = "idle";
+    onCommit(() => reset(true));
   };
 
   const onTouchCancel = () => {
@@ -292,4 +294,75 @@ export function attachPullNext({ row, scroller = null, getCopy, canPull = () => 
     clearClickBlock();
     reset(false);
   };
+}
+
+// Keep only the outgoing pixels, never a second active reader. The incoming
+// reader can use either the prefetched replay or the worker's first batch.
+export function turnArticle(scroller, id, open, restore) {
+  const root = document.documentElement;
+  const pane = scroller.closest(".nf-pane-reader");
+  const navigate = () => {
+    if (!scroller.isConnected || overlayOpen() || !open()) {
+      restore();
+      return false;
+    }
+    return true;
+  };
+  if (!pane || !document.startViewTransition || root.dataset.reduceMotion === "true"
+    || root.dataset.nfPerf === "true"
+    || root.dataset.nfPerfTier === "extreme" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    navigate();
+    return;
+  }
+
+  let transition;
+  let resume;
+  let interrupted = false;
+  const interrupt = () => {
+    interrupted = true;
+    resume?.();
+    transition?.skipTransition();
+  };
+  const unsubscribe = subscribeGestureReset(interrupt);
+  const events = ["resize", "pointerdown", "hashchange", "toolboxback", "keydown"];
+  for (const type of events) window.addEventListener(type, interrupt, true);
+  const cleanup = () => {
+    resume?.();
+    unsubscribe();
+    for (const type of events) window.removeEventListener(type, interrupt, true);
+    delete root.dataset.nfTurn;
+  };
+
+  root.dataset.nfTurn = "true";
+  try {
+    transition = document.startViewTransition(async () => {
+      if (interrupted) return restore();
+      if (!navigate()) return interrupt();
+      await new Promise(resolve => {
+        const ready = () => {
+          const next = pane.querySelector(".articleScroll");
+          if (next === scroller) return;
+          if (!next || Number(next.dataset.readerId) !== Number(id)) return interrupt();
+          if (next.querySelector('[data-reading-ready="true"], .v2Empty h3')) resume();
+        };
+        const observer = new MutationObserver(ready);
+        // A slow store or failed worker must never freeze the view indefinitely.
+        const timer = setTimeout(interrupt, 300);
+        resume = () => {
+          clearTimeout(timer);
+          observer.disconnect();
+          resume = null;
+          resolve();
+        };
+        observer.observe(pane, { subtree: true, childList: true, attributeFilter: ["data-reading-ready"] });
+        ready();
+      });
+    });
+  } catch {
+    cleanup();
+    navigate();
+    return;
+  }
+  transition.ready.catch(() => {});
+  transition.finished.then(cleanup, cleanup);
 }
