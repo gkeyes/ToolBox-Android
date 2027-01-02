@@ -26,7 +26,7 @@ async function seed(page) {
     const sources = ["城市交通报", "海湾新闻", "慢行日记", "城事周刊", "展览手册", "夜读"];
     await db.addFeeds(sources.map((title, i) => ({ id: i + 1, title, categoryId: 7, hide_globally: false })));
     await db.addCategory({ id: 7, title: "日常" });
-    const time = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+    const time = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
     const content = `<p>周六开始，海岸线城际列车将在晚间增加两个班次，分别在 22:40 和 23:30 从南站发车。</p>
       <h2>赶末班车，多了些余地</h2><p>以往从剧场散场，沿着海滨大道走到车站，往往只剩几分钟。调整以后，即使错过第一班夜车，也还有另一班可以选择。</p>
       <p>夜班列车仍从南站的二号站台发车。乘客可以在进站大厅查看列车时刻，也可以从站内的电子屏确认检票口。</p>`;
@@ -45,7 +45,7 @@ async function seed(page) {
         ? content + `<p><img src="${portrait}" width="600" height="1400" alt="灯箱测试竖图：海岸线城际夜班列车从南站缓缓驶出"></p>` + "<p>具体车次以站内公告为准。</p>" + "<p>延伸阅读：夜班列车与城市夜间经济。</p>".repeat(12)
         : `<p>${title}。</p>`,
       url: `https://example.test/reader/${i}`, status: "unread", starred: i < 2 ? 1 : 0,
-      published_at: time(9 + i * 70), created_at: time(9 + i * 70),
+      published_at: time(i + 1), created_at: time(i + 1),
     })));
     await loadFeeds();
   }, { sample });

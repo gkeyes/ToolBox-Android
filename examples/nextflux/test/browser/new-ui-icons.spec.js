@@ -28,10 +28,10 @@ test("feed icons accept Miniflux image/type;base64 data and bad icons fall back"
       { id: 2, title: "海湾新闻", feed_url: "https://example.test/2.xml", site_url: "https://example.test/2", crawler: false, hide_globally: false, category: { id: 7, title: "日常" }, parsing_error_count: 0 },
     ];
     const categories = [{ id: 7, title: "日常" }];
-    const stamp = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+    const stamp = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
     const entries = [
-      { id: 9201, feed_id: 1, feed: { id: 1, title: feeds[0].title }, title: "夜班车加开", author: "编辑部", content: "<p>夜班车加开。</p>", url: "https://example.test/1", status: "unread", starred: false, reading_time: 2, published_at: stamp(10), created_at: stamp(10), changed_at: stamp(10), enclosures: [] },
-      { id: 9202, feed_id: 2, feed: { id: 2, title: feeds[1].title }, title: "海湾新展", author: "编辑部", content: "<p>海湾新展。</p>", url: "https://example.test/2", status: "unread", starred: false, reading_time: 2, published_at: stamp(20), created_at: stamp(20), changed_at: stamp(20), enclosures: [] },
+      { id: 9201, feed_id: 1, feed: { id: 1, title: feeds[0].title }, title: "夜班车加开", author: "编辑部", content: "<p>夜班车加开。</p>", url: "https://example.test/1", status: "unread", starred: false, reading_time: 2, published_at: stamp(1), created_at: stamp(1), changed_at: stamp(1), enclosures: [] },
+      { id: 9202, feed_id: 2, feed: { id: 2, title: feeds[1].title }, title: "海湾新展", author: "编辑部", content: "<p>海湾新展。</p>", url: "https://example.test/2", status: "unread", starred: false, reading_time: 2, published_at: stamp(2), created_at: stamp(2), changed_at: stamp(2), enclosures: [] },
     ];
     const iconCalls = [];
     window.mockIcons = { iconCalls };
@@ -122,9 +122,9 @@ test("feed icon cache is isolated after logout and account switch", async ({ pag
       { id: 1, title: "城市交通报", feed_url: "https://example.test/1.xml", site_url: "https://example.test/1", crawler: false, hide_globally: false, category: { id: 7, title: "日常" }, parsing_error_count: 0 },
     ];
     const categories = [{ id: 7, title: "日常" }];
-    const stamp = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+    const stamp = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
     const entries = [
-      { id: 9301, feed_id: 1, feed: { id: 1, title: feeds[0].title }, title: "账号隔离测试", author: "编辑部", content: "<p>账号图标隔离。</p>", url: "https://example.test/1", status: "unread", starred: false, reading_time: 2, published_at: stamp(10), created_at: stamp(10), changed_at: stamp(10), enclosures: [] },
+      { id: 9301, feed_id: 1, feed: { id: 1, title: feeds[0].title }, title: "账号隔离测试", author: "编辑部", content: "<p>账号图标隔离。</p>", url: "https://example.test/1", status: "unread", starred: false, reading_time: 2, published_at: stamp(1), created_at: stamp(1), changed_at: stamp(1), enclosures: [] },
     ];
     window.iconSwitch = { user: "A", calls: [], iconA: red, iconB: green };
     const raw = window.ToolBox.network.request;

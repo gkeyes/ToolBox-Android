@@ -38,13 +38,13 @@ test("new v2.3 UI syncs Miniflux data, opens reader, and marks read", async ({ p
       ["雨后骑行笔记：绕湖绿道的三个新入口", 1],
       ["港口书店的灯，终于亮到了午夜", 2],
     ];
-    const stamp = (minutes) => new Date(Date.now() - minutes * 60000).toISOString();
+    const stamp = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
     const entries = titles.map(([title, feedId], i) => ({
       id: 9101 + i, feed_id: feedId, feed: { id: feedId, title: feeds[feedId - 1].title },
       title, author: "编辑部", content: i === 0 ? body : `<p>${title}。</p>`,
       url: `https://example.test/reader/${i}`, status: "unread", starred: i < 2,
-      reading_time: 3, published_at: stamp(10 + i * 70), created_at: stamp(10 + i * 70),
-      changed_at: stamp(10 + i * 70), enclosures: [],
+      reading_time: 3, published_at: stamp(i + 1), created_at: stamp(i + 1),
+      changed_at: stamp(i + 1), enclosures: [],
     }));
     const calls = [];
     window.mockFeed = { calls, writes: [] };
