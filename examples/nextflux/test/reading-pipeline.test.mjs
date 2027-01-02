@@ -20,6 +20,60 @@ test("first-pass word count uses body text, block boundaries and mixed scripts",
   assert.equal(createReadingParser('<img alt="caption"><iframe>fallback</iframe>').analysis.wordCount, 0);
 });
 
+test("first-pass word count keeps Han range boundaries and mixed script parity", () => {
+  const legacyWordCount = (text) => {
+    const scripts = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+    const wordChar = /[\p{L}\p{N}]/u;
+    const combining = /\p{M}/u;
+    let count = 0, inWord = false;
+    for (const character of text) {
+      const code = character.codePointAt(0);
+      if (code < 0x80) {
+        if ((code >= 0x30 && code <= 0x39) || (code >= 0x41 && code <= 0x5a) || (code >= 0x61 && code <= 0x7a)) {
+          if (!inWord) count++;
+          inWord = true;
+        } else inWord = false;
+        continue;
+      }
+      const kind = scripts.test(character) ? 1 : wordChar.test(character) ? 2 : combining.test(character) ? 3 : 0;
+      if (kind === 1) { count++; inWord = false; }
+      else if (kind === 2) { if (!inWord) count++; inWord = true; }
+      else if (kind !== 3) inWord = false;
+    }
+    return count;
+  };
+  const words = (html) => analyzeArticle(html, { countWords: true }).wordCount;
+  const textWords = (text) => words(`<p>${text}</p>`);
+  const cases = [
+    ["", 0],
+    ["，。！？…—", 0],
+    ["😀🎉", 0],
+    ["\u3400", 1],
+    ["\u4dbf", 1],
+    ["\u4e00", 1],
+    ["\u9fff", 1],
+    ["\u3400\u4dbf\u4dc0\u4e00\u9fff", 4],
+    ["\u9fff\ua000", 2],
+    ["\u{20000}\u{20bb7}", 2],
+    ["一鿿㐀䶿", 4],
+    ["あア한", 3],
+    ["A一B", 3],
+    ["A㐀B", 3],
+    ["A䷀B", 2],
+    ["e\u0301", 1],
+    ["a\u0301b", 1],
+    ["Привет", 1],
+    ["汉字A𠮷，e\u0301😀あア한", 8],
+  ];
+  for (const [text, expected] of cases) {
+    assert.equal(textWords(text), expected, JSON.stringify(text));
+    assert.equal(textWords(text), legacyWordCount(text), `legacy parity ${JSON.stringify(text)}`);
+  }
+  assert.equal(analyzeArticle("", { countWords: true }).wordCount, 0);
+  assert.equal(words("<p>一<b>鿿</b>㐀</p>"), 3);
+  assert.equal(words("<p>一<b>鿿</b>㐀</p>"), legacyWordCount("一鿿㐀"));
+});
+
 test("WordPress lazy YouTube embeds become one safe inline media node", () => {
   const id = "c2w8iDQNxLs";
   const html = `<p>前文</p><figure class="wp-block-embed-youtube"><div class="wp-block-embed__wrapper"><div class="rll-youtube-player" data-src="https://www.youtube.com/embed/${id}?feature=oembed" data-id="${id}"></div></div></figure><p>后文</p>`;

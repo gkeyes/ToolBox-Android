@@ -32,6 +32,12 @@ function addWords(counter, text) {
       } else inWord = false;
       continue;
     }
+    // CJK Unified Ideographs + Extension A: every code point is Script=Han.
+    if ((code >= 0x4e00 && code <= 0x9fff) || (code >= 0x3400 && code <= 0x4dbf)) {
+      count++;
+      inWord = false;
+      continue;
+    }
     const kind = charClass(character);
     if (kind === 1) { count++; inWord = false; }
     else if (kind === 2) { if (!inWord) count++; inWord = true; }
