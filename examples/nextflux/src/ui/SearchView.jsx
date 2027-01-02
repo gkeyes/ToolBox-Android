@@ -7,7 +7,7 @@ import { feeds, feedTitleIndex, starredCounts, unreadCounts } from "@/stores/fee
 import { getAcknowledgedArticleState } from "@/stores/articlesStore.js";
 import { settingsState } from "@/stores/settingsStore.js";
 import { registerBackHandler } from "@/toolbox/systemBack.js";
-import { FeedDot, SafeThumb, formatRelativeTime, revealInScroller } from "./shared.jsx";
+import { FeedDot, SafeThumb, formatRelativeTime, revealInScroller, updateScrollProgress } from "./shared.jsx";
 
 export default function SearchView({ nav, activeArticleId = null, onArticlesChange }) {
   const allFeeds = useStore(feeds);
@@ -28,6 +28,7 @@ export default function SearchView({ nav, activeArticleId = null, onArticlesChan
   const inputRef = useRef(null);
   const scrollRef = useRef(null);
   const barRef = useRef(null);
+  const progressRef = useRef(null);
   const prevReaderIdRef = useRef(activeArticleId != null ? Number(activeArticleId) : null);
   const iterRef = useRef(null);
   const abortRef = useRef(null);
@@ -98,6 +99,23 @@ export default function SearchView({ nav, activeArticleId = null, onArticlesChan
       }
     };
   }, [query, tab, settings.showHiddenFeeds, settings.sortField]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return undefined;
+    const update = () => updateScrollProgress(progressRef.current, el);
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
+  useEffect(() => {
+    updateScrollProgress(progressRef.current, scrollRef.current);
+  }, [query, tab, articles, loading, loadingMore, totalArticles]);
 
   const handleLoadMore = async () => {
     if (!iterRef.current || loadingMore || !hasMore) return;
@@ -344,6 +362,7 @@ export default function SearchView({ nav, activeArticleId = null, onArticlesChan
           </div>
         )}
       </div>
+      <div ref={progressRef} className="readerProgress searchProgress" aria-hidden="true" />
     </section>
   );
 }

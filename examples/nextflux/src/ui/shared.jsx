@@ -882,6 +882,14 @@ export function formatEditionDate() {
   return `${d.getMonth() + 1} 月 ${d.getDate()} 日 · ${wk[d.getDay()]}`;
 }
 
+export function updateScrollProgress(bar, scroller) {
+  if (!bar) return;
+  const range = scroller ? Math.max(0, scroller.scrollHeight - scroller.clientHeight) : 0;
+  const progress = range > 0 ? Math.min(1, Math.max(0, scroller.scrollTop / range)) : 0;
+  bar.style.setProperty("--p", progress.toFixed(4));
+  bar.dataset.bottom = progress >= 0.995 ? "true" : "false";
+}
+
 export function revealInScroller(scroller, target, { topInset = 72, bottomInset = 16 } = {}) {
   if (!scroller || !target) return false;
   const sr = scroller.getBoundingClientRect();

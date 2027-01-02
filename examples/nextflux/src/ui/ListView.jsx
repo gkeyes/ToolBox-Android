@@ -110,6 +110,7 @@ import {
   formatRelativeTime,
   revealInScroller,
   SafeThumb,
+  updateScrollProgress,
   Sheet,
 } from "./shared.jsx";
 import { lightHaptic } from "@/toolbox/haptics.js";
@@ -861,6 +862,7 @@ export default function ListView({ route, nav, onArticlesChange }) {
   const reveal = useListMotion(`${view}:${sourceId}:${effectiveFilter}:${$todayDay}`);
   const listScrollerRef = useRef(null);
   const sectionRef = useRef(null);
+  const progressRef = useRef(null);
   const [scrollerNode, setScrollerNode] = useState(null);
   const scrollMotionRef = useRef({ last: 0, up: 0, down: 0 });
   const dualPane = useSyncExternalStore(watchWidth, isWide);
@@ -1140,9 +1142,20 @@ export default function ListView({ route, nav, onArticlesChange }) {
   holdListBarVisibleRef.current = holdListBarVisible;
 
   useEffect(() => {
+    const scroller = listScrollerRef.current;
+    if (scroller) scroller.scrollTop = 0;
     setListChromeHidden(sectionRef.current, false);
-    scrollMotionRef.current = { last: listScrollerRef.current?.scrollTop || 0, up: 0, down: 0 };
-  }, [view, sourceId, effectiveFilter, $todayDay]);
+    scrollMotionRef.current = { last: 0, up: 0, down: 0 };
+    updateScrollProgress(progressRef.current, null);
+    const frame = requestAnimationFrame(() => {
+      updateScrollProgress(progressRef.current, listScrollerRef.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, sourceId, effectiveFilter, $todayDay, account]);
+
+  useEffect(() => {
+    updateScrollProgress(progressRef.current, listScrollerRef.current);
+  }, [displayItems.length, $loading, $loadingMore, todayLoading, mergeViewOn]);
 
   useEffect(() => {
     if (holdListBarVisible) setListChromeHidden(sectionRef.current, false);
@@ -1157,6 +1170,7 @@ export default function ListView({ route, nav, onArticlesChange }) {
       const section = sectionRef.current;
       if (!section) return;
       const now = Math.max(0, scroller.scrollTop);
+      updateScrollProgress(progressRef.current, scroller);
       const delta = now - motion.last;
       motion.last = now;
       if (delta > 0) {
@@ -1172,9 +1186,13 @@ export default function ListView({ route, nav, onArticlesChange }) {
         setListChromeHidden(section, true);
       }
     };
+    updateScrollProgress(progressRef.current, scroller);
+    const onResize = () => updateScrollProgress(progressRef.current, scroller);
     scroller.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     return () => {
       scroller.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
       setListChromeHidden(sectionRef.current, false);
     };
   }, [scrollerNode]);
@@ -1711,6 +1729,8 @@ export default function ListView({ route, nav, onArticlesChange }) {
           }}
         />
       </div>
+
+      <div ref={progressRef} className="readerProgress listProgress" aria-hidden="true" />
 
       <Sheet
         open={markAllConfirmOpen}

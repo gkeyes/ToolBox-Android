@@ -1900,3 +1900,194 @@ test("2.4.29 bottom pull mark-all confirm clears unread and stays closed afterwa
   await expect(sheet).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test("2.4.31 list bottom progress tracks scrolling, resets, and leaves gestures intact", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.setViewportSize({ width: 393, height: 560 });
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const time = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+    await db.addCategory({ id: 8, title: "空分类" });
+    await db.addArticles(Array.from({ length: 24 }, (_, i) => ({
+      id: 9301 + i,
+      title: `进度条测试文章 ${String(i + 1).padStart(2, "0")}`,
+      feedId: (i % 6) + 1,
+      author: "编辑部",
+      reading_time: 2,
+      content: `<p>列表进度条滚动测试 ${i + 1}。</p>`,
+      url: `https://example.test/progress/${i}`,
+      status: "unread",
+      starred: 0,
+      published_at: time(20 + i),
+      created_at: time(20 + i),
+    })));
+  });
+  await page.reload();
+  await expect(page.locator(".articleRow").first()).toBeVisible({ timeout: 15000 });
+
+  const progress = () => page.evaluate(() => {
+    const scroller = document.querySelector('.v2ListBody [data-virtuoso-scroller="true"]');
+    const bar = document.querySelector(".listProgress");
+    if (!scroller || !bar) return null;
+    const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    return {
+      p: Number(bar.style.getPropertyValue("--p") || 0),
+      bottom: bar.dataset.bottom,
+      range,
+      top: scroller.scrollTop,
+      ratio: range > 0 ? scroller.scrollTop / range : 0,
+      pointerEvents: getComputedStyle(bar).pointerEvents,
+    };
+  });
+  await expect.poll(async () => (await progress())?.range || 0).toBeGreaterThan(300);
+
+  // Halfway through the list: the bar fills in proportion to the real range.
+  await page.evaluate(() => {
+    const scroller = document.querySelector('.v2ListBody [data-virtuoso-scroller="true"]');
+    const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    scroller.scrollTop = Math.round(range * 0.5);
+    scroller.dispatchEvent(new Event("scroll"));
+  });
+  await page.waitForTimeout(180);
+  const mid = await progress();
+  expect(mid.range).toBeGreaterThan(300);
+  expect(mid.ratio).toBeGreaterThan(0.35);
+  expect(mid.ratio).toBeLessThan(0.65);
+  expect(Math.abs(mid.p - mid.ratio)).toBeLessThan(0.05);
+  expect(mid.bottom).toBe("false");
+  expect(mid.pointerEvents).toBe("none");
+  expect(await page.locator(".listProgress").evaluate((el) => getComputedStyle(el).height)).toBe("2.5px");
+  const extremeDisplay = await page.evaluate(() => {
+    const root = document.documentElement;
+    root.dataset.nfPerfTier = "extreme";
+    const display = getComputedStyle(document.querySelector(".listProgress")).display;
+    delete root.dataset.nfPerfTier;
+    return display;
+  });
+  expect(extremeDisplay).toBe("none");
+
+  // At the bottom the bar completes and switches to its stronger end state.
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  const bottom = await progress();
+  expect(bottom.p).toBeGreaterThanOrEqual(0.995);
+  expect(bottom.bottom).toBe("true");
+  expect(await page.locator(".listProgress").evaluate((el) => getComputedStyle(el).height)).toBe("3px");
+
+  // The overlay does not intercept row clicks at the bottom edge.
+  await page.locator(".articleRow").last().click();
+  await expect(page).toHaveURL(/#\/today\/article\/\d+$/);
+  await expect(page.locator("h1.articleTitle")).toBeVisible();
+  await page.getByRole("button", { name: "返回" }).click();
+  await expect(page.locator(".listProgress")).toBeVisible();
+
+  // Nor does it break the bottom pull-up mark-all gesture.
+  const cdp = await page.context().newCDPSession(page);
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  const sheet = page.locator('.sheetBox[aria-label="全部标为已读"]');
+  await pullBottomListUp(page, cdp);
+  await expect(sheet).toBeVisible();
+  await sheet.getByRole("button", { name: "取消" }).click();
+  await expect(sheet).toHaveCount(0);
+
+  // Switching filters returns the new list to the top and resets the bar.
+  expect(await scrollBottomListToEnd(page)).toBe(true);
+  await page.locator(".scopeTitle").click();
+  await expect(page.locator(".sheetBox")).toBeVisible();
+  await page.locator(".sheetBox").getByRole("tab", { name: "全部" }).click();
+  await expect(page.locator(".sheetBox")).toHaveCount(0);
+  await expect(page.locator(".scopeTitle")).toContainText("今日全部");
+  await page.waitForTimeout(250);
+  const filtered = await progress();
+  expect(filtered.range).toBeGreaterThan(300);
+  expect(filtered.top).toBe(0);
+  expect(filtered.p).toBe(0);
+  expect(filtered.bottom).toBe("false");
+
+  // A filter whose content fits the viewport also stays at zero.
+  await page.locator(".scopeTitle").click();
+  await expect(page.locator(".sheetBox")).toBeVisible();
+  await page.locator(".sheetBox").getByRole("tab", { name: "收藏" }).click();
+  await expect(page.locator(".sheetBox")).toHaveCount(0);
+  await expect(page.locator(".scopeTitle")).toContainText("今日收藏");
+  await page.waitForTimeout(200);
+  const starred = await progress();
+  expect(starred.range).toBe(0);
+  expect(starred.p).toBe(0);
+  expect(starred.bottom).toBe("false");
+
+  // An empty category keeps the bar at zero.
+  await page.evaluate(() => { location.hash = "#/category/8"; });
+  await expect(page.locator(".scopeTitle")).toContainText("空分类");
+  await expect(page.locator(".v2Empty")).toBeVisible();
+  await page.waitForTimeout(180);
+  const empty = await progress();
+  expect(empty.range).toBe(0);
+  expect(empty.p).toBe(0);
+  expect(empty.bottom).toBe("false");
+  expect(errors).toEqual([]);
+});
+
+test("2.4.31 search results list gets the same bottom progress bar", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await page.setViewportSize({ width: 393, height: 480 });
+  await page.evaluate(async () => {
+    const db = await import("/src/db/storage.js");
+    const time = (seconds) => new Date(Date.now() - seconds * 1000).toISOString();
+    await db.addArticles(Array.from({ length: 24 }, (_, i) => ({
+      id: 9401 + i,
+      title: `搜索进度条文章 ${String(i + 1).padStart(2, "0")}`,
+      feedId: (i % 6) + 1,
+      author: "编辑部",
+      reading_time: 2,
+      content: `<p>搜索列表进度条测试 ${i + 1}。</p>`,
+      url: `https://example.test/search-progress/${i}`,
+      status: "unread",
+      starred: 0,
+      published_at: time(20 + i),
+      created_at: time(20 + i),
+    })));
+  });
+  await page.evaluate(() => { location.hash = "#/search"; });
+  const input = page.locator('.searchInputWrap input[type="search"]');
+  await expect(input).toBeVisible();
+  await input.fill("搜索进度条文章");
+  await expect(page.locator(".searchScroll .articleRow").first()).toBeVisible({ timeout: 10000 });
+  await expect.poll(() => page.evaluate(() => {
+    const scroller = document.querySelector(".searchScroll");
+    return scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+  })).toBeGreaterThan(200);
+
+  const state = () => page.evaluate(() => {
+    const scroller = document.querySelector(".searchScroll");
+    const bar = document.querySelector(".searchProgress");
+    if (!scroller || !bar) return null;
+    const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    return {
+      p: Number(bar.style.getPropertyValue("--p") || 0),
+      bottom: bar.dataset.bottom,
+      range,
+      ratio: range > 0 ? scroller.scrollTop / range : 0,
+    };
+  });
+  await page.locator(".searchScroll").evaluate((el) => {
+    el.scrollTop = el.scrollHeight - el.clientHeight;
+    el.dispatchEvent(new Event("scroll"));
+  });
+  await page.waitForTimeout(180);
+  const bottom = await state();
+  expect(bottom.p).toBeGreaterThanOrEqual(0.995);
+  expect(bottom.bottom).toBe("true");
+
+  await input.fill("没有这样的文章标题");
+  await expect(page.locator(".searchScroll .articleRow")).toHaveCount(0);
+  await page.waitForTimeout(250);
+  const empty = await state();
+  expect(empty.range).toBe(0);
+  expect(empty.p).toBe(0);
+  expect(empty.bottom).toBe("false");
+  expect(errors).toEqual([]);
+});
