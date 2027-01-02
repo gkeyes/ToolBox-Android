@@ -10,7 +10,14 @@ const cacheRoot = {
   lastSyncTime: null, transaction: null,
   tables: { articles: null, feeds: null, categories: null, feedIcons: null },
 };
-const now = () => new Date().toISOString();
+async function fixTodayTestClock(page) {
+  const noon = await page.evaluate(() => new Date(2027, 0, 2, 12, 0, 0, 0).getTime());
+  await page.clock.setFixedTime(noon);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fixTodayTestClock(page);
+});
 
 test("new v2.3 UI syncs Miniflux data, opens reader, and marks read", async ({ page }) => {
   const errors = [];

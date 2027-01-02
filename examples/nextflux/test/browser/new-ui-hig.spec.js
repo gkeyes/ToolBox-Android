@@ -19,6 +19,15 @@ const sample = [
   "港口书店的灯，终于亮到了午夜",
 ];
 
+async function fixTodayTestClock(page) {
+  const noon = await page.evaluate(() => new Date(2027, 0, 2, 12, 0, 0, 0).getTime());
+  await page.clock.setFixedTime(noon);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fixTodayTestClock(page);
+});
+
 async function seed(page) {
   await page.evaluate(async ({ sample }) => {
     const db = await import("/src/db/storage.js");
@@ -52,6 +61,7 @@ async function seed(page) {
 }
 
 async function prepare(page, options = {}) {
+  await fixTodayTestClock(page);
   await page.setViewportSize(options.viewport || { width: 393, height: 852 });
   await page.emulateMedia({ colorScheme: options.scheme || "light", reducedMotion: options.reducedMotion || "no-preference" });
   await installNativeBoundary(page, { auth, settings, persistStorage: true, enableRecords: true, cacheRoot });
@@ -1937,8 +1947,8 @@ test("2.4.31 list bottom progress tracks scrolling, resets, and leaves gestures 
       url: `https://example.test/progress/${i}`,
       status: "unread",
       starred: 0,
-      published_at: time(20 + i),
-      created_at: time(20 + i),
+      published_at: time(i + 1),
+      created_at: time(i + 1),
     })));
   });
   await page.reload();
@@ -2046,6 +2056,26 @@ test("2.4.31 list bottom progress tracks scrolling, resets, and leaves gestures 
   expect(errors).toEqual([]);
 });
 
+test("Today list clears previous-day rows after a fixed local midnight rollover", async ({ page }) => {
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await prepare(page);
+  await expect(page.locator(".articleRow")).toHaveCount(6);
+  const nextMidnight = await page.evaluate(() => new Date(2027, 0, 3, 0, 2, 0, 0).getTime());
+  await page.clock.setFixedTime(nextMidnight);
+  await page.evaluate(async () => {
+    const { runtimeForeground } = await import("/src/toolbox/foreground.js");
+    runtimeForeground.set(false);
+    runtimeForeground.set(true);
+  });
+  await expect(page.locator(".v2Empty")).toContainText("今日未读已清空");
+  await expect(page.locator(".articleRow")).toHaveCount(0);
+  await expect.poll(() => page.locator(".listProgress").evaluate((el) => ({
+    p: el.style.getPropertyValue("--p"), bottom: el.dataset.bottom,
+  }))).toEqual({ p: "0.0000", bottom: "false" });
+  expect(errors).toEqual([]);
+});
+
 test("2.4.31 search results list gets the same bottom progress bar", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -2064,8 +2094,8 @@ test("2.4.31 search results list gets the same bottom progress bar", async ({ pa
       url: `https://example.test/search-progress/${i}`,
       status: "unread",
       starred: 0,
-      published_at: time(20 + i),
-      created_at: time(20 + i),
+      published_at: time(i + 1),
+      created_at: time(i + 1),
     })));
   });
   await page.evaluate(() => { location.hash = "#/search"; });

@@ -12,6 +12,15 @@ const cacheRoot = {
 };
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAFklEQVR42mP4b2xMEmIY1TCqYfhqAACXHWUQdfT2ygAAAABJRU5ErkJggg==";
 
+async function fixTodayTestClock(page) {
+  const noon = await page.evaluate(() => new Date(2027, 0, 2, 12, 0, 0, 0).getTime());
+  await page.clock.setFixedTime(noon);
+}
+
+test.beforeEach(async ({ page }) => {
+  await fixTodayTestClock(page);
+});
+
 test("feed icons accept Miniflux image/type;base64 data and bad icons fall back", async ({ page }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));

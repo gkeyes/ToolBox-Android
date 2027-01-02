@@ -19,7 +19,13 @@ const sample = [
   "港口书店的灯，终于亮到了午夜",
 ];
 
+async function fixTodayTestClock(page) {
+  const noon = await page.evaluate(() => new Date(2027, 0, 2, 12, 0, 0, 0).getTime());
+  await page.clock.setFixedTime(noon);
+}
+
 async function prepare(page) {
+  await fixTodayTestClock(page);
   await page.setViewportSize({ width: 393, height: 852 });
   await page.emulateMedia({ colorScheme: "light" });
   await installNativeBoundary(page, { auth, settings, persistStorage: true, enableRecords: true, cacheRoot });
