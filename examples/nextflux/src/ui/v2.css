@@ -1383,6 +1383,32 @@ html[data-theme="nord-dark"] .copy pre {
   display: none;
 }
 
+/* Only the article viewport turns. Both snapshots share a single vertical seam. */
+html[data-nf-turn] { view-transition-name: none; }
+html[data-nf-turn] .nf-pane-reader .articleScroll {
+  view-transition-name: nf-page;
+  background: var(--paper);
+}
+html[data-nf-turn] .nf-pane-reader .v2Bar { view-transition-name: nf-bar; }
+html[data-nf-turn] .nf-pane-reader .toolWrap { view-transition-name: nf-tools; }
+html[data-nf-turn]::view-transition { pointer-events: none; }
+html[data-nf-turn]::view-transition-group(*) { animation: none; }
+html[data-nf-turn]::view-transition-group(nf-page) { overflow: clip; }
+html[data-nf-turn]::view-transition-group(nf-bar),
+html[data-nf-turn]::view-transition-group(nf-tools) { z-index: 1; }
+html[data-nf-turn]::view-transition-old(nf-bar),
+html[data-nf-turn]::view-transition-old(nf-tools),
+html[data-nf-turn]::view-transition-new(nf-bar),
+html[data-nf-turn]::view-transition-new(nf-tools) { animation-duration: 180ms; }
+html[data-nf-turn]::view-transition-old(nf-page),
+html[data-nf-turn]::view-transition-new(nf-page) {
+  animation: nfTurn 280ms cubic-bezier(.30,.20,.22,1) both;
+  mix-blend-mode: normal;
+}
+html[data-nf-turn]::view-transition-new(nf-page) { animation-name: nfEnter; }
+@keyframes nfTurn { from { transform: translateY(0); } to { transform: translateY(-100%); } }
+@keyframes nfEnter { from { transform: translateY(100%); } to { transform: translateY(0); } }
+
 /* End-of-article dedicated Pull-to-Next-Unread card (.nextRow) */
 .nextRow {
   position: relative;
