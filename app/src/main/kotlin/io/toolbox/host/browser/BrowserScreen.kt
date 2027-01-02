@@ -15,8 +15,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.toolbox.core.ui.component.ToolBoxIconKey
@@ -80,25 +81,16 @@ internal fun BrowserScreen(
         animationSpec = spring(dampingRatio = 1f, stiffness = Spring.StiffnessMediumLow, visibilityThreshold = 0.001f),
         label = "browserChrome",
     )
-    // The bar slides over the page on its own layer; the page is resized once per toggle
-    // (at once when the bar returns, after it is gone when it leaves), never per frame.
+    // The page stays full height under the floating chrome; the bar slides away on its own layer
+    // when scrolling. Never record the WebView as a glass backdrop: re-drawing a live page into a
+    // Compose layer makes it flash white while it repaints (scrolling, video) and cannot capture a
+    // video surface at all. The chrome itself is fully transparent, with only a faint rim/shadow
+    // and text/icon outlines for contrast over the live page.
     val reserveChrome by remember(chromeVisible) { derivedStateOf { chromeVisible || chromeShown > 0.001f } }
-    var bottomBarHeight by remember { mutableIntStateOf(0) }
-    val navigationBottom = WindowInsets.navigationBars.getBottom(density)
-    // Never record the WebView as a glass backdrop: re-drawing a live page into a Compose layer makes
-    // it flash white while it repaints (scrolling, video) and cannot capture a video surface at all.
-    // The toolbar controls draw fully transparent chrome over the page instead, with only faint
-    // rims and text/icon shadows for contrast.
 
     Box(Modifier.fillMaxSize().background(colors.background)) {
         Box(Modifier.fillMaxSize().imePadding().clipToBounds()) {
-            Box(
-                Modifier.fillMaxSize().padding(
-                    bottom = with(density) {
-                        if (reserveChrome) (bottomBarHeight + if (typing) 0 else navigationBottom).toDp() else 0.dp
-                    },
-                ),
-            ) {
+            Box(Modifier.fillMaxSize()) {
                 state.webView?.let { page -> key(page) { AndroidView(factory = { page }, modifier = Modifier.fillMaxSize()) } }
                 BrowserErrorOverlay(state, actions)
                 BrowserLoadProgress(state)
@@ -106,6 +98,15 @@ internal fun BrowserScreen(
             if (reserveChrome) {
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        // Swallow touches in the chrome band and its gaps so they never hit the page
+                        // behind the transparent controls; child buttons handle their own taps first.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    awaitPointerEvent(PointerEventPass.Final).changes.forEach { it.consume() }
+                                }
+                            }
+                        }
                         .windowInsetsPadding(
                             WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
                                 .union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)),
@@ -113,8 +114,6 @@ internal fun BrowserScreen(
                         .graphicsLayer { translationY = size.height * (1f - chromeShown) },
                 ) {
                     BrowserFilterControls(filters, state.resumed)
-                    // Only the address bar reserves page space. Filter glass floats over the page;
-                    // opening/closing it must not resize the WebView and move the selected advert.
                     if (state.fullScreenView == null) {
                         val page = state.webView
                         val locating = state.finding && page != null
@@ -123,7 +122,7 @@ internal fun BrowserScreen(
                         // Retire the old controls immediately so a hidden field never owns the IME.
                         // Animate the new toolbar on its own layer without resizing the page.
                         Box(
-                            Modifier.onSizeChanged { bottomBarHeight = it.height }.graphicsLayer {
+                            Modifier.graphicsLayer {
                                 val offset = target - findMotion
                                 translationY = offset * 8.dp.toPx()
                                 alpha = 1f - kotlin.math.abs(offset) * 0.45f
