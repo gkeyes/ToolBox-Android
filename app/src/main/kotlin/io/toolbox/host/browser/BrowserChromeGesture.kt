@@ -45,6 +45,8 @@ internal class BrowserChromeGesture(hiddenState: MutableState<Boolean> = mutable
      * @param locked a dialog, sheet, IME or error keeps the toolbars visible.
      * @param scrollY the page's current vertical scroll offset in px.
      * @param topThresholdPx a scroll offset at or below this value means the page counts as scrolled to the top.
+     * @param canScroll whether the page itself can scroll vertically; non-scrollable and inner-scroll pages
+     * still hide the chrome on an upward swipe so fixed bottom controls can be reached.
      * @param action [MotionEvent.getActionMasked].
      */
     fun onTouch(
@@ -57,13 +59,16 @@ internal class BrowserChromeGesture(hiddenState: MutableState<Boolean> = mutable
         density: Float,
         rawX: Float,
         touchSlopPx: Float,
+        canScroll: Boolean = true,
     ) {
         if (locked) {
             show()
             return
         }
 
-        if (scrollY <= topThresholdPx) reachedTop()
+        // A page that cannot scroll itself (short page or inner scroll container) still keeps a
+        // top scrollY of 0; do not reset its hidden chrome on every gesture there.
+        if (scrollY <= topThresholdPx && canScroll) reachedTop()
 
         if (pointerCount > 1) {
             reset()
@@ -107,7 +112,7 @@ internal class BrowserChromeGesture(hiddenState: MutableState<Boolean> = mutable
                         downPx += delta
                         upPx = 0f
                         if (!hidden &&
-                            scrollY > topThresholdPx &&
+                            (!canScroll || scrollY > topThresholdPx) &&
                             downPx >= hideThreshold
                         ) {
                             hidden = true

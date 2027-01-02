@@ -216,6 +216,7 @@ class BrowserActivity : ComponentActivity() {
             rawX = event.rawX,
             touchSlopPx = slop.toFloat(),
             density = resources.displayMetrics.density,
+            canScroll = page.canScrollVertically(1) || page.canScrollVertically(-1),
         )
     }
 

@@ -25,7 +25,8 @@ class BrowserChromeGestureTest {
         locked: Boolean = false,
         pointers: Int = 1,
         rawX: Float = 100f,
-    ) = onTouch(locked, scrollY, top, pointers, action, rawY, density, rawX, touchSlopPx = 16f)
+        canScroll: Boolean = true,
+    ) = onTouch(locked, scrollY, top, pointers, action, rawY, density, rawX, touchSlopPx = 16f, canScroll = canScroll)
 
     @Test fun deliberateDownwardScrollHidesOncePerGesture() {
         val gesture = newGesture()
@@ -56,6 +57,19 @@ class BrowserChromeGestureTest {
         val gesture = newGesture()
         gesture.touch(MotionEvent.ACTION_DOWN, 500f, scrollY = top)
         gesture.touch(MotionEvent.ACTION_MOVE, 300f, scrollY = top)
+        assertFalse(gesture.hidden)
+    }
+
+    @Test fun nonScrollableShortPageStillHidesAndShowsChrome() {
+        val gesture = newGesture()
+        // A 100vh page or inner scroll container reports scrollY=0 always; an upward swipe still
+        // hides the bar so fixed bottom buttons are reachable, and a downward swipe brings it back.
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f, scrollY = 0, canScroll = false)
+        gesture.touch(MotionEvent.ACTION_MOVE, 452f, scrollY = 0, canScroll = false)
+        assertTrue(gesture.hidden)
+        gesture.touch(MotionEvent.ACTION_UP, 452f, scrollY = 0, canScroll = false)
+        gesture.touch(MotionEvent.ACTION_DOWN, 500f, scrollY = 0, canScroll = false)
+        gesture.touch(MotionEvent.ACTION_MOVE, 478f, scrollY = 0, canScroll = false) // 22px >= show threshold
         assertFalse(gesture.hidden)
     }
 
