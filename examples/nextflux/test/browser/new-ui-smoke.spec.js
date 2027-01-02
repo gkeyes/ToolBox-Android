@@ -544,6 +544,7 @@ test("pull-to-next commits immediately from the bottom scroller and protects sam
     await page.locator(".articleRow").first().click();
     await expect(page.locator("h1.articleTitle")).toContainText("海岸线城际");
     await expect(page.locator(".articleScroll")).toBeVisible();
+    await expect(page.locator('.articleScroll [data-reading-complete="true"]').first()).toBeAttached();
     await page.evaluate(() => {
       const sc = document.querySelector(".articleScroll");
       const host = sc.querySelector(".copy") || sc;
@@ -585,6 +586,7 @@ test("pull-to-next commits immediately from the bottom scroller and protects sam
   await expect.poll(() => page.locator(".articleRow").count()).toBeGreaterThan(0);
   await page.locator(".articleRow").first().click();
   await expect(page.locator(".articleScroll")).toBeVisible();
+  await expect(page.locator('.articleScroll [data-reading-complete="true"]').first()).toBeAttached();
   const guardHash = page.url();
   await page.evaluate(() => {
     const sc = document.querySelector(".articleScroll");
